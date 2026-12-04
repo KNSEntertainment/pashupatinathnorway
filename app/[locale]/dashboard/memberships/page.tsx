@@ -460,7 +460,15 @@ export default function MembershipsPage() {
 
 	const filteredMemberships =
 		memberships?.filter((member: Membership) => {
-			const matchesSearch = `${member.firstName} ${member.middleName ? member.middleName + " " : ""}${member.lastName}`.toLowerCase().includes(search.toLowerCase()) || member.email?.toLowerCase().includes(search.toLowerCase()) || member.phone?.toLowerCase().includes(search.toLowerCase());
+			const normalizedSearch = search.trim().toLowerCase();
+			const compactSearch = normalizedSearch.replace(/\s+/g, "");
+			const matchesSearch =
+				!normalizedSearch ||
+				`${member.firstName} ${member.middleName ? member.middleName + " " : ""}${member.lastName}`.toLowerCase().includes(normalizedSearch) ||
+				member.email?.toLowerCase().includes(normalizedSearch) ||
+				member.phone?.toLowerCase().includes(normalizedSearch) ||
+				member.personalNumber?.toLowerCase().includes(normalizedSearch) ||
+				(/^\d+$/.test(compactSearch) && (member.personalNumber?.includes(compactSearch) ?? false));
 			const matchesStatus = statusFilter ? member.membershipStatus === statusFilter : true;
 			const matchesType = typeFilter ? member.membershipType === typeFilter : true;
 			return matchesSearch && matchesStatus && matchesType;
@@ -1046,7 +1054,16 @@ export default function MembershipsPage() {
 					<div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-6">
 						<div className="flex flex-col lg:flex-row gap-4">
 							<div className="flex-1">
-								<input type="text" placeholder="Search members by name, email, phone..." className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={search} onChange={(e) => setSearch(e.target.value)} />
+								<input
+									type="text"
+									placeholder="Search members by name, email, phone, or personal number..."
+									className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+									value={search}
+									onChange={(e) => {
+										setSearch(e.target.value);
+										setCurrentPage(1);
+									}}
+								/>
 							</div>
 							<div className="flex gap-3">
 								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>

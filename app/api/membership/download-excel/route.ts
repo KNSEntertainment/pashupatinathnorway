@@ -114,6 +114,7 @@ export async function GET(request: NextRequest) {
 				lastName?: { $regex: string; $options: string };
 				email?: { $regex: string; $options: string };
 				phone?: { $regex: string; $options: string };
+				personalNumber?: { $regex: string; $options: string };
 			}>;
 		} = {};
 
@@ -125,8 +126,18 @@ export async function GET(request: NextRequest) {
 			query.membershipType = typeFilter;
 		}
 
-		if (search) {
-			query.$or = [{ firstName: { $regex: search, $options: "i" } }, { lastName: { $regex: search, $options: "i" } }, { email: { $regex: search, $options: "i" } }, { phone: { $regex: search, $options: "i" } }];
+		const trimmedSearch = search.trim();
+		if (trimmedSearch) {
+			const escapedSearch = trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			const compactDigits = trimmedSearch.replace(/\s+/g, "");
+			const personalNumberPattern = /^\d+$/.test(compactDigits) ? compactDigits : escapedSearch;
+			query.$or = [
+				{ firstName: { $regex: escapedSearch, $options: "i" } },
+				{ lastName: { $regex: escapedSearch, $options: "i" } },
+				{ email: { $regex: escapedSearch, $options: "i" } },
+				{ phone: { $regex: escapedSearch, $options: "i" } },
+				{ personalNumber: { $regex: personalNumberPattern, $options: "i" } },
+			];
 		}
 
 		const memberships = await Membership.find(query).sort({ createdAt: -1 });
