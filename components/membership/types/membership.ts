@@ -1,4 +1,5 @@
 // types/membership.ts
+import type { MembershipStatus, MembershipType } from "@/lib/membership/constants";
 
 export interface FamilyMember {
 	id: string;
@@ -23,8 +24,8 @@ export interface FormData {
 	kommune: string;
 	fylke: string;
 	personalNumber: string;
-	membershipStatus: string;
-	membershipType: string;
+	membershipStatus: MembershipStatus;
+	membershipType: MembershipType;
 	agreeTerms: boolean;
 	familyMembers: FamilyMember[];
 }

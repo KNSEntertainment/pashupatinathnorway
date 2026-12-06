@@ -48,12 +48,21 @@ export async function verifyPassword(password: string, hashedPassword: string): 
 	return await bcrypt.compare(password, hashedPassword);
 }
 
-// Find user or member by email
+// Find user or login-eligible member by email (excludes Children records that may share a parent's email)
 export async function findUserOrMember(email: string): Promise<{ user?: any; member?: any; model: 'User' | 'Membership' | null }> {
 	const normalizedEmail = email.toLowerCase();
 	
-	// Try Membership first
-	const member = await Membership.findOne({ email: normalizedEmail });
+	// Try approved non-Children Membership first, then any non-Children Membership
+	const member =
+		(await Membership.findOne({
+			email: normalizedEmail,
+			membershipType: { $ne: 'Children' },
+			membershipStatus: 'approved',
+		})) ||
+		(await Membership.findOne({
+			email: normalizedEmail,
+			membershipType: { $ne: 'Children' },
+		}));
 	if (member) {
 		return { member, model: 'Membership' };
 	}
@@ -163,6 +172,54 @@ export async function clearTokens(email: string): Promise<void> {
 			setupToken: undefined,
 			setupTokenExpiry: undefined,
 		});
+	}
+}
+
+// Update password (and optionally email) strictly by Membership _id so shared emails never collide
+export async function updateMemberPasswordById(
+	memberId: string,
+	newPassword: string,
+	newEmail?: string
+): Promise<PasswordResetResult> {
+	try {
+		const member = await Membership.findById(memberId);
+		if (!member) {
+			return { success: false, error: 'Member not found' };
+		}
+
+		const updateFields: Record<string, unknown> = {
+			password: await hashPassword(newPassword),
+			passwordResetToken: undefined,
+			passwordResetTokenExpiry: undefined,
+			passwordSetupToken: undefined,
+			passwordSetupTokenExpiry: undefined,
+		};
+
+		if (newEmail && newEmail.trim()) {
+			const cleanEmail = newEmail.trim().toLowerCase();
+			const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+			if (!emailRegex.test(cleanEmail)) {
+				return { success: false, error: 'Invalid email format' };
+			}
+
+			if (cleanEmail !== member.email?.toLowerCase()) {
+				const existingOtherMember = await Membership.findOne({
+					_id: { $ne: member._id },
+					email: { $regex: `^${cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+				});
+				const existingUser = await User.findOne({ email: cleanEmail });
+				if (existingOtherMember || existingUser) {
+					return { success: false, error: 'This email address is already used by another account. Please use your own unique email.' };
+				}
+				updateFields.email = cleanEmail;
+			}
+		}
+
+		await Membership.findByIdAndUpdate(member._id, updateFields);
+		return { success: true, message: 'Password updated successfully' };
+	} catch (error) {
+		console.error('Error updating member password by ID:', error);
+		return { success: false, error: 'Failed to update password' };
 	}
 }
 

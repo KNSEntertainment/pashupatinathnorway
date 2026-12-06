@@ -5,6 +5,7 @@ import { Users, TrendingUp, MapPin, Activity } from "lucide-react";
 
 interface MemberStats {
   totalMembers: number;
+  childrenMembersCount: number;
   generalMembersCount: number;
   activeMembersCount: number;
   recentRegistrations: number;
@@ -200,12 +201,12 @@ export default function MemberStatistics() {
         </div>
 
         {/* Member Type Distribution */}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-3 gap-3">
           <div className="text-center p-3 bg-green-50 rounded-lg border border-green-200">
             <CircularProgress
               value={stats.activeMembersCount}
               max={stats.totalMembers}
-              size={100}
+              size={90}
               strokeWidth={6}
               color="#10b981"
               label="Active"
@@ -215,10 +216,20 @@ export default function MemberStatistics() {
             <CircularProgress
               value={stats.generalMembersCount}
               max={stats.totalMembers}
-              size={100}
+              size={90}
               strokeWidth={6}
               color="#3b82f6"
               label="General"
+            />
+          </div>
+          <div className="text-center p-3 bg-pink-50 rounded-lg border border-pink-200">
+            <CircularProgress
+              value={stats.childrenMembersCount || 0}
+              max={stats.totalMembers}
+              size={90}
+              strokeWidth={6}
+              color="#ec4899"
+              label="Children"
             />
           </div>
         </div>

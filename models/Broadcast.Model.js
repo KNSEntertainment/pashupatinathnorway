@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { MEMBERSHIP_TYPES } from "@/lib/membership/constants";
 
 const BroadcastSchema = new mongoose.Schema({
 	subject: { type: String, required: true },
@@ -21,7 +22,7 @@ const BroadcastSchema = new mongoose.Schema({
 	recipientGroups: [
 		{
 			type: String,
-			enum: ["General", "Active", "Executive", "Advisor"],
+			enum: [...MEMBERSHIP_TYPES],
 		},
 	],
 	individualRecipients: [

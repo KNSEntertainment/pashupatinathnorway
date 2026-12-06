@@ -4,62 +4,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import Membership from "@/models/Membership.Model";
 import AuditLog from "@/models/AuditLog.Model";
 import connectDB from "@/lib/mongodb";
-
-const escapeCsvValue = (value: unknown) => {
-	const stringValue = String(value ?? "");
-	return `"${stringValue.replace(/"/g, '""')}"`;
-};
-
-const toCsv = (rows: Record<string, unknown>[]) => {
-	if (rows.length === 0) return "";
-	const headers = Object.keys(rows[0]);
-	return [headers.map(escapeCsvValue).join(","), ...rows.map((row) => headers.map((header) => escapeCsvValue(row[header])).join(","))].join("\n");
-};
-
-const calculateAgeFromPersonalNumber = (personalNumber: string): number | null => {
-	if (!personalNumber || personalNumber.length !== 11 || !/^\d{11}$/.test(personalNumber)) {
-		return null;
-	}
-
-	const day = parseInt(personalNumber.substring(0, 2));
-	const month = parseInt(personalNumber.substring(2, 4)) - 1;
-	const yearShort = parseInt(personalNumber.substring(4, 6));
-	const individualNumber = parseInt(personalNumber.substring(6, 9));
-	const currentYear = new Date().getFullYear();
-
-	let fullYear: number;
-
-	if (yearShort === 0) {
-		fullYear = 2000;
-	} else if (individualNumber >= 500 && individualNumber <= 999 && yearShort <= 39) {
-		fullYear = 2000 + yearShort;
-	} else {
-		// Everyone else in 0-99 age range → born 1900–1999
-		fullYear = 1900 + yearShort;
-	}
-
-	// Safety check: if resolved year is somehow in the future, step back
-	if (fullYear > currentYear) {
-		fullYear -= 100;
-	}
-
-	// Calculate exact age
-	const birthDate = new Date(fullYear, month, day);
-	const today = new Date();
-
-	let age = today.getFullYear() - birthDate.getFullYear();
-	const monthDiff = today.getMonth() - birthDate.getMonth();
-	if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-		age--;
-	}
-
-	// Reject if outside supported range
-	if (age < 0 || age > 99) {
-		return null;
-	}
-
-	return age;
-};
+import { calculateAgeFromPersonalNumber, toCsv } from "@/lib/membership";
 
 export async function GET(request: NextRequest) {
 	let auditLog = null;

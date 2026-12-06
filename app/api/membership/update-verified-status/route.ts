@@ -1,13 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/lib/mongodb';
 import Membership from '@/models/Membership.Model';
 import { sendBRREGVerificationApprovalEmail } from '@/lib/email';
-import crypto from 'crypto';
 import { requireAdmin } from '@/lib/apiAuth';
+import {
+  calculateAgeFromPersonalNumber,
+  createPasswordSetupToken,
+  isAdultAge,
+  isChildAge,
+  normalizePersonalNumber,
+  resolveMembershipUpdate,
+} from '@/lib/membership';
 
 export async function POST(request: NextRequest) {
   try {
     const auth = await requireAdmin();
     if (auth.response) return auth.response;
+
+    await connectDB();
 
     const { verifiedPersonalNumbers } = await request.json();
 
@@ -18,86 +28,130 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get verified members details for email sending
-    const verifiedMembers = await Membership.find({
-      personalNumber: { $in: verifiedPersonalNumbers },
-      membershipType: 'General'
-    }).select('firstName lastName email personalNumber');
+    const normalizedVerifiedPNs = verifiedPersonalNumbers
+      .map((pn: unknown) => normalizePersonalNumber(String(pn ?? '')))
+      .filter((pn: string) => /^\d{11}$/.test(pn));
 
-    // Generate setup tokens and update verified members
-    const emailPromises = [];
-    const updatedMembers = [];
+    // Fetch all matched non-blocked members (Children, General, Active, Executive, Advisor)
+    const verifiedMembers = await Membership.find({
+      personalNumber: { $in: normalizedVerifiedPNs },
+      membershipStatus: { $ne: 'blocked' },
+    }).select(
+      'firstName lastName email personalNumber membershipType membershipStatus osloVerificationStatus activeMemberSince generalMemberSince boardTermStart',
+    );
+
+    const emailResults: Array<{ email: string; status: 'sent' | 'failed'; error?: string }> = [];
+    let promotedToActiveCount = 0;
+    let childrenVerifiedCount = 0;
+    let alreadyApprovedVerifiedCount = 0;
 
     for (const member of verifiedMembers) {
-      const setupToken = crypto.randomBytes(32).toString('hex');
-      const setupTokenExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+      const age = calculateAgeFromPersonalNumber(member.personalNumber);
+      const isChild = isChildAge(age);
+      const isAdult = isAdultAge(age);
 
-      // Update member with approval status and setup token
-      await Membership.updateOne(
-        { _id: member._id },
-        {
-          $set: {
-            membershipStatus: 'approved',
-            osloVerificationStatus: 'verified',
-            passwordSetupToken: setupToken,
-            passwordSetupTokenExpiry: setupTokenExpiry
-          }
-        }
-      );
+      // Determine target transition via Single Source of Truth:
+      // - Under 16: keep as Children + approved, mark osloVerificationStatus = 'verified' (no login/setup email)
+      // - 16+ General (or aged-out Children who turned 16): promote to Active + approved + setup email
+      // - Already Active/Executive/Advisor: mark osloVerificationStatus = 'verified' without re-sending setup email
+      const patch = isChild
+        ? { membershipType: 'Children', membershipStatus: 'approved' }
+        : member.membershipType === 'General' || (member.membershipType === 'Children' && isAdult)
+          ? { membershipType: 'Active', membershipStatus: 'approved' }
+          : { membershipStatus: 'approved' };
 
-      // Add email sending promise
-      emailPromises.push(
-        sendBRREGVerificationApprovalEmail({
-          name: `${member.firstName} ${member.lastName}`,
-          email: member.email,
-          setupToken
-        }).catch(error => {
+      const transition = resolveMembershipUpdate(member, patch);
+      if (!transition.ok) {
+        console.warn(`Skipping verification update for ${member.membershipId || member._id}: ${transition.error}`);
+        continue;
+      }
+
+      const updateFields: Record<string, unknown> = {
+        membershipType: transition.membershipType,
+        membershipStatus: transition.membershipStatus,
+        osloVerificationStatus: 'verified',
+      };
+
+      const now = new Date();
+      if (transition.setActiveMemberSince) {
+        updateFields.activeMemberSince = now;
+      }
+      if (transition.setGeneralMemberSince) {
+        updateFields.generalMemberSince = now;
+      }
+      if (transition.setBoardTermStart) {
+        updateFields.boardTermStart = now;
+      }
+
+      let setupToken: string | null = null;
+      if (transition.shouldIssueSetupToken) {
+        const created = createPasswordSetupToken(24);
+        setupToken = created.token;
+        updateFields.passwordSetupToken = created.token;
+        updateFields.passwordSetupTokenExpiry = created.expiry;
+      }
+
+      await Membership.updateOne({ _id: member._id }, { $set: updateFields });
+
+      if (transition.membershipType === 'Children') {
+        childrenVerifiedCount++;
+      } else if (transition.shouldSendApprovalEmail && setupToken) {
+        promotedToActiveCount++;
+        try {
+          await sendBRREGVerificationApprovalEmail({
+            name: `${member.firstName} ${member.lastName}`,
+            email: member.email,
+            setupToken,
+          });
+          emailResults.push({ email: member.email, status: 'sent' });
+        } catch (error) {
           console.error(`Failed to send email to ${member.email}:`, error);
-          return { email: member.email, status: 'failed', error: error.message };
-        })
-      );
-
-      updatedMembers.push({
-        email: member.email,
-        name: `${member.firstName} ${member.lastName}`
-      });
+          emailResults.push({
+            email: member.email,
+            status: 'failed',
+            error: error instanceof Error ? error.message : 'Unknown error',
+          });
+        }
+      } else {
+        alreadyApprovedVerifiedCount++;
+      }
     }
 
-    // Update unverified General members: set osloVerificationStatus to "follow_up_needed"
+    // Update unverified non-blocked members: set osloVerificationStatus to "follow_up_needed"
     const unverifiedUpdateResult = await Membership.updateMany(
       {
-        personalNumber: { $nin: verifiedPersonalNumbers },
-        membershipType: 'General',
-        osloVerificationStatus: { $ne: 'verified' } // Don't update already verified ones
+        personalNumber: { $nin: normalizedVerifiedPNs },
+        membershipStatus: { $ne: 'blocked' },
+        osloVerificationStatus: { $ne: 'verified' },
       },
       {
         $set: {
-          osloVerificationStatus: 'follow_up_needed'
-        }
-      }
+          osloVerificationStatus: 'follow_up_needed',
+        },
+      },
     );
 
-    // Send all emails
-    const emailResults = await Promise.allSettled(emailPromises);
-    const successfulEmails = emailResults.filter(result => result.status === 'fulfilled').length;
-    const failedEmails = emailResults.filter(result => result.status === 'rejected').length;
+    const successfulEmails = emailResults.filter((r) => r.status === 'sent').length;
+    const failedEmails = emailResults.filter((r) => r.status === 'failed').length;
 
     return NextResponse.json({
       success: true,
       results: {
         verifiedUpdated: verifiedMembers.length,
+        promotedToActiveCount,
+        childrenVerifiedCount,
+        alreadyApprovedVerifiedCount,
         unverifiedUpdated: unverifiedUpdateResult.modifiedCount,
         emailsSent: successfulEmails,
         emailsFailed: failedEmails,
-        message: `Updated ${verifiedMembers.length} members to approved status and sent ${successfulEmails} approval emails. ${failedEmails} emails failed. ${unverifiedUpdateResult.modifiedCount} members marked for follow-up.`
-      }
+        message: `Verified ${verifiedMembers.length} members (${promotedToActiveCount} General → Active with ${successfulEmails} approval emails, ${childrenVerifiedCount} Children verified, ${alreadyApprovedVerifiedCount} already-active verified). ${failedEmails} emails failed. ${unverifiedUpdateResult.modifiedCount} members marked for follow-up.`,
+      },
     });
-
   } catch (error) {
     console.error('Update verified status error:', error);
     return NextResponse.json(
       { error: 'Internal server error while updating verification status' },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

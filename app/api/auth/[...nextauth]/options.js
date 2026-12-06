@@ -53,16 +53,18 @@ export const authOptions = {
 						};
 					}
 
-					// If not admin, check if it's a member in Membership model
+					// If not admin, check if it's a login-eligible member in Membership model (exclude Children)
 					const member = await Membership.findOne({ 
 						email: credentials.email,
-						membershipStatus: "approved" // Only allow approved members to login
+						membershipStatus: "approved", // Only allow approved members to login
+						membershipType: { $ne: "Children" },
 					});
 					
 					if (!member) {
 						// Also check if there's a member with the pending email (after email change)
 						const pendingMember = await Membership.findOne({ 
 							email: credentials.email,
+							membershipType: { $ne: "Children" },
 							pendingEmail: { $exists: true } // Check if this email was set as pending
 						});
 						

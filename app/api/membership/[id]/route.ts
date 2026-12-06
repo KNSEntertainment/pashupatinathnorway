@@ -1,54 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
-import crypto from "crypto";
 import { sendActiveMemberApprovalEmail, sendActiveMemberApprovalEmailEnglish } from "@/lib/email";
 import { requireAdmin } from "@/lib/apiAuth";
-
-const calculateAgeFromPersonalNumber = (personalNumber: string): number | null => {
-	if (!personalNumber || personalNumber.length !== 11 || !/^\d{11}$/.test(personalNumber)) {
-		return null;
-	}
-
-	const rawDay = parseInt(personalNumber.substring(0, 2), 10);
-	const day = rawDay > 40 && rawDay <= 71 ? rawDay - 40 : rawDay;
-	const month = parseInt(personalNumber.substring(2, 4), 10) - 1;
-	const yearShort = parseInt(personalNumber.substring(4, 6), 10);
-	const individualNumber = parseInt(personalNumber.substring(6, 9), 10);
-	const today = new Date();
-	const currentYear = today.getFullYear();
-	const currentYearShort = currentYear % 100;
-
-	let fullYear: number;
-	if (yearShort === 0) {
-		fullYear = 2000;
-	} else if (individualNumber >= 500 && individualNumber <= 999 && yearShort <= 39) {
-		fullYear = 2000 + yearShort;
-	} else if (yearShort <= currentYearShort && currentYear - (1900 + yearShort) > 100) {
-		fullYear = 2000 + yearShort;
-	} else {
-		fullYear = 1900 + yearShort;
-	}
-
-	if (fullYear > currentYear) {
-		fullYear -= 100;
-	}
-
-	const birthDate = new Date(fullYear, month, day);
-	if (isNaN(birthDate.getTime())) return null;
-
-	let age = today.getFullYear() - birthDate.getFullYear();
-	const monthDiff = today.getMonth() - birthDate.getMonth();
-	if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-		age--;
-	}
-
-	if (age < 0 || age > 115) {
-		return null;
-	}
-
-	return age;
-};
+import { createPasswordSetupToken, resolveMembershipUpdate } from "@/lib/membership";
 
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
 	const auth = await requireAdmin();
@@ -111,53 +66,37 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 		}
 	}
 
+	// Single Source of Truth for membership type & status transitions
+	const transition = resolveMembershipUpdate(existingMembership, {
+		membershipType: data.membershipType,
+		membershipStatus: data.membershipStatus,
+	});
+
+	if (!transition.ok) {
+		return NextResponse.json({ error: transition.error }, { status: 400 });
+	}
+
+	updateData.membershipType = transition.membershipType;
+	updateData.membershipStatus = transition.membershipStatus;
+
+	const nowIso = new Date().toISOString();
+	if (transition.setBoardTermStart) {
+		updateData.boardTermStart = nowIso;
+	}
+	if (transition.setGeneralMemberSince) {
+		updateData.generalMemberSince = nowIso;
+	}
+	if (transition.setActiveMemberSince) {
+		updateData.activeMemberSince = nowIso;
+	}
+
+	if (transition.shouldIssueSetupToken) {
+		const { token, expiry } = createPasswordSetupToken(24);
+		updateData.passwordSetupToken = token;
+		updateData.passwordSetupTokenExpiry = expiry;
+	}
+
 	console.log("Update data being sent to MongoDB:", JSON.stringify(updateData, null, 2));
-
-	// When a member is assigned to the board, record when their term started (unless already set)
-	if (["Executive", "Advisor"].includes(updateData.membershipType) && !existingMembership.boardTermStart) {
-		updateData.boardTermStart = new Date().toISOString();
-	}
-
-	// Determine if member is being activated / approved:
-	// 1. Status is changing to approved/active (from non-approved)
-	// 2. OR Type is being upgraded to Active/Executive/Advisor (from General or non-active)
-	// Note: We don't activate if the status is explicitly being set to blocked
-	const isStatusApproved = data.membershipStatus === "approved" || data.membershipStatus === "active";
-	const wasStatusApproved = existingMembership.membershipStatus === "approved";
-	const isTypeActive = ["Active", "Executive", "Advisor"].includes(data.membershipType);
-	const wasTypeActive = ["Active", "Executive", "Advisor"].includes(existingMembership.membershipType);
-
-	const isStatusBeingApproved = isStatusApproved && !wasStatusApproved;
-	const isTypeBeingUpgradedToActive = isTypeActive && !wasTypeActive;
-
-	const isActivatingMember = (isStatusBeingApproved || isTypeBeingUpgradedToActive) && data.membershipStatus !== "blocked";
-
-	if (isActivatingMember) {
-		const age = calculateAgeFromPersonalNumber(existingMembership.personalNumber);
-
-		if (age !== null && age < 15) {
-			return NextResponse.json({ error: "Cannot approve membership for members under 15 years old. They must wait until they turn 15 to become an Active member." }, { status: 400 });
-		}
-
-		// Ensure membershipStatus is set to approved
-		updateData.membershipStatus = "approved";
-
-		// Set membership type to Active for approved members 15+ if not already set to Executive/Advisor
-		if (!["Executive", "Advisor"].includes(updateData.membershipType)) {
-			updateData.membershipType = "Active";
-		}
-
-		// Set activeMemberSince when activating a member
-		if (!existingMembership.activeMemberSince) {
-			updateData.activeMemberSince = new Date().toISOString();
-		}
-
-		// Generate setup token for membership password setup (valid for 24 hours)
-		const setupToken = crypto.randomBytes(32).toString("hex");
-		const setupTokenExpiry = new Date(Date.now() + 1000 * 60 * 60 * 24); // 24 hours
-		updateData.passwordSetupToken = setupToken;
-		updateData.passwordSetupTokenExpiry = setupTokenExpiry;
-	}
 
 	const membership = await Membership.findByIdAndUpdate(id, updateData, { new: true });
 
@@ -181,7 +120,7 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 	let emailError: string | null = null;
 
 	// If membership is being approved or upgraded to Active
-	if (isActivatingMember && updateData.passwordSetupToken) {
+	if (transition.shouldSendApprovalEmail && updateData.passwordSetupToken) {
 		try {
 			// Send Active Member approval email with password setup link
 			const fullName = [membership.firstName, membership.middleName, membership.lastName].filter(Boolean).join(" ");

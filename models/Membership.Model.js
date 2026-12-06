@@ -1,4 +1,9 @@
 import mongoose from "mongoose";
+import {
+	MEMBERSHIP_STATUSES,
+	MEMBERSHIP_TYPES,
+	OSLO_VERIFICATION_STATUSES,
+} from "@/lib/membership/constants";
 
 const MembershipSchema = new mongoose.Schema({
 	firstName: { type: String, required: true },
@@ -14,12 +19,12 @@ const MembershipSchema = new mongoose.Schema({
 	kommune: { type: String },
 	fylke: { type: String },
 	personalNumber: { type: String, required: true, validate: { validator: function(v) { return /^\d{11}$/.test(v); }, message: 'Personal number must be exactly 11 digits' } },
-	membershipStatus: { type: String, enum: ["blocked", "pending", "approved"], required: true },
-	membershipType: { type: String, enum: ["General", "Active", "Executive", "Advisor"], default: "General" },
+	membershipStatus: { type: String, enum: [...MEMBERSHIP_STATUSES], required: true },
+	membershipType: { type: String, enum: [...MEMBERSHIP_TYPES], default: "General" },
 	position: { type: String },
 	displayOrder: { type: Number, default: 0 }, // For executive member hierarchy ordering
 	boardTermStart: { type: Date }, // When the current Executive/Advisor term began
-	osloVerificationStatus: { type: String, enum: ["pending", "verified", "rejected", "follow_up_needed"], default: "pending" },
+	osloVerificationStatus: { type: String, enum: [...OSLO_VERIFICATION_STATUSES], default: "pending" },
 	agreeTerms: { type: Boolean, required: false, default: true },
 	profilePhoto: { type: String },
 	familyMembers: [{
@@ -40,6 +45,7 @@ const MembershipSchema = new mongoose.Schema({
 	emailVerificationTokenExpiry: { type: Date }, // For email change verification
 	generalMemberSince: { type: Date },
 	activeMemberSince: { type: Date },
+	age16PromotionEmailSentAt: { type: Date },
 	createdAt: { type: Date, default: Date.now },
 });
 

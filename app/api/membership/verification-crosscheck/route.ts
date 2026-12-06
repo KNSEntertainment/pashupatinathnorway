@@ -4,6 +4,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import Membership from '@/models/Membership.Model';
 import AuditLog from '@/models/AuditLog.Model';
 import connectDB from '@/lib/mongodb';
+import { normalizePersonalNumber, parseCsvText } from '@/lib/membership';
 
 export async function POST(request: NextRequest) {
   let auditLog = null;
@@ -63,11 +64,11 @@ export async function POST(request: NextRequest) {
 
     await auditLog.save();
 
-    // Read and parse CSV file
+    // Read and parse CSV file using shared CSV parser
     const text = await file.text();
-    const lines = text.split('\n').filter(line => line.trim());
-    
-    if (lines.length < 2) {
+    const { headers, rows: dataRows } = parseCsvText(text);
+
+    if (headers.length === 0 || dataRows.length < 1) {
       // Update audit log for empty file error
       await AuditLog.findByIdAndUpdate(auditLog._id, {
         status: 'failed',
@@ -80,16 +81,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
-    const dataRows = lines.slice(1);
-
     // Find the personal number column (could be named various ways)
-    const personalNumberColumn = headers.find(header => 
-      header.toLowerCase().includes('personal') || 
-      header.toLowerCase().includes('number') ||
-      header.toLowerCase().includes('personnummer') ||
-      header.toLowerCase().includes('fødselsnummer')
-    );
+    const personalNumberColumn = headers.find(header => {
+      const lower = header.toLowerCase();
+      return (
+        lower.includes('personal') ||
+        lower.includes('number') ||
+        lower.includes('personnummer') ||
+        lower.includes('fødselsnummer') ||
+        lower.includes('fodselsnummer')
+      );
+    });
 
     if (!personalNumberColumn) {
       // Update audit log for missing column error
@@ -106,15 +108,13 @@ export async function POST(request: NextRequest) {
 
     const personalNumberIndex = headers.indexOf(personalNumberColumn);
 
-    // Extract verified personal numbers from Oslo kommune file
+    // Extract verified personal numbers from Oslo kommune / BRREG file
     const verifiedPersonalNumbers = new Set<string>();
-    
-    for (let i = 0; i < dataRows.length; i++) {
-      const row = dataRows[i];
-      if (!row.trim()) continue;
 
-      const values = row.split(',').map(v => v.trim().replace(/^"|"$/g, ''));
-      const personalNumber = values[personalNumberIndex];
+    for (let i = 0; i < dataRows.length; i++) {
+      const values = dataRows[i];
+      const rawPersonalNumber = values[personalNumberIndex] || '';
+      const personalNumber = normalizePersonalNumber(rawPersonalNumber);
 
       if (personalNumber && /^\d{11}$/.test(personalNumber)) {
         verifiedPersonalNumbers.add(personalNumber);
@@ -134,20 +134,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get all General and Executive members from database
-    const allMembers = await Membership.find({ 
-      membershipType: { $in: ['General', 'Executive'] }
-    }).select('firstName lastName personalNumber email membershipType');
+    // Crosscheck all non-blocked members (Children, General, Active, Executive, Advisor)
+    const allMembers = await Membership.find({
+      membershipStatus: { $ne: 'blocked' }
+    }).select('firstName lastName personalNumber email membershipType membershipStatus osloVerificationStatus');
 
     if (allMembers.length === 0) {
       // Update audit log for no members error
       await AuditLog.findByIdAndUpdate(auditLog._id, {
         status: 'failed',
-        errorMessage: 'No General or Executive members found in the database'
+        errorMessage: 'No active or pending members found in the database'
       });
 
       return NextResponse.json(
-        { error: 'No General or Executive members found in the database' },
+        { error: 'No active or pending members found in the database' },
         { status: 404 }
       );
     }
@@ -158,6 +158,7 @@ export async function POST(request: NextRequest) {
       lastName: string;
       personalNumber: string;
       email: string;
+      membershipType: string;
     }> = [];
 
     const unverifiedList: Array<{
@@ -165,6 +166,7 @@ export async function POST(request: NextRequest) {
       lastName: string;
       personalNumber: string;
       email: string;
+      membershipType: string;
     }> = [];
 
     for (const member of allMembers) {
@@ -172,10 +174,11 @@ export async function POST(request: NextRequest) {
         firstName: member.firstName,
         lastName: member.lastName,
         personalNumber: member.personalNumber,
-        email: member.email
+        email: member.email,
+        membershipType: member.membershipType,
       };
 
-      if (verifiedPersonalNumbers.has(member.personalNumber)) {
+      if (verifiedPersonalNumbers.has(normalizePersonalNumber(member.personalNumber))) {
         verifiedList.push(memberData);
       } else {
         unverifiedList.push(memberData);
@@ -205,7 +208,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       results,
-      message: `Crosscheck completed. Found ${verifiedList.length} verified and ${unverifiedList.length} unverified members out of ${allMembers.length} total General and Executive members.`
+      message: `Crosscheck completed. Found ${verifiedList.length} verified and ${unverifiedList.length} unverified members out of ${allMembers.length} non-blocked members.`
     });
 
   } catch (error) {

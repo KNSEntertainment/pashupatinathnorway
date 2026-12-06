@@ -12,6 +12,7 @@ export interface Download {
 	title?: string;
 }
 import { ObjectId } from "mongodb";
+import type { MembershipStatus, MembershipType } from "@/lib/membership/constants";
 
 export interface Blog {
 	_id: ObjectId;
@@ -57,8 +58,8 @@ export interface Membership {
 	gender: string;
 	fylke?: string;
 	kommune?: string;
-	membershipType: "General" | "Active" | "Executive" | "Advisor";
-	membershipStatus: "blocked" | "pending" | "approved";
+	membershipType: MembershipType;
+	membershipStatus: MembershipStatus;
 	agreeTerms: boolean;
 	profilePhoto?: string;
 	position?: string;

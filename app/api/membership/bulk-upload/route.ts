@@ -6,7 +6,14 @@ import AuditLog from "@/models/AuditLog.Model";
 import connectDB from "@/lib/mongodb";
 import generateMembershipId from "@/lib/membershipIdGenerator";
 import { sendWelcomeEmail } from "@/lib/email";
-import crypto from "crypto";
+import {
+	createPasswordSetupToken,
+	isValidMembershipStatus,
+	normalizeMembershipType,
+	normalizePersonalNumber,
+	parseCsvText,
+	resolveInitialMembership,
+} from "@/lib/membership";
 
 interface FamilyMemberData {
 	firstName?: string;
@@ -177,11 +184,11 @@ export async function POST(request: NextRequest) {
 
 		await auditLog.save();
 
-		// Read CSV content
+		// Read and parse CSV content using shared CSV helper
 		const csvText = await file.text();
-		const lines = csvText.split("\n").filter((line) => line.trim());
+		const { headers, rows: dataRows } = parseCsvText(csvText);
 
-		if (lines.length < 2) {
+		if (headers.length === 0 || dataRows.length < 1) {
 			// Update audit log for empty file error
 			await AuditLog.findByIdAndUpdate(auditLog._id, {
 				status: "failed",
@@ -191,33 +198,8 @@ export async function POST(request: NextRequest) {
 			return NextResponse.json({ error: "CSV file must contain headers and at least one data row" }, { status: 400 });
 		}
 
-		// Parse headers and data
-		const headers = lines[0].split(",").map((h) => h.trim());
-		const dataRows = lines.slice(1);
-
 		console.log("CSV Headers:", headers);
 		console.log("Total data rows:", dataRows.length);
-
-		// Helper function to parse CSV row with quoted fields
-		const parseCSVRow = (row: string): string[] => {
-			const result: string[] = [];
-			let current = "";
-			let inQuotes = false;
-
-			for (let i = 0; i < row.length; i++) {
-				const char = row[i];
-				if (char === '"') {
-					inQuotes = !inQuotes;
-				} else if (char === "," && !inQuotes) {
-					result.push(current.trim().replace(/^"|"$/g, ""));
-					current = "";
-				} else {
-					current += char;
-				}
-			}
-			result.push(current.trim().replace(/^"|"$/g, ""));
-			return result;
-		};
 
 		const results = {
 			success: 0,
@@ -229,10 +211,7 @@ export async function POST(request: NextRequest) {
 
 		// Process each row
 		for (let i = 0; i < dataRows.length; i++) {
-			const row = dataRows[i];
-			if (!row.trim()) continue;
-
-			const values = parseCSVRow(row);
+			const values = dataRows[i];
 
 			// Skip completely empty rows
 			if (values.every((value) => !value || value.trim() === "")) {
@@ -286,15 +265,17 @@ export async function POST(request: NextRequest) {
 							memberData.middleName = value || undefined;
 							break;
 						case "membershipStatus":
-							if (["blocked", "pending", "approved"].includes(value)) {
+							if (isValidMembershipStatus(value)) {
 								memberData.membershipStatus = value;
 							}
 							break;
-						case "membershipType":
-							if (["General", "Active", "Executive"].includes(value)) {
-								memberData.membershipType = value;
+						case "membershipType": {
+							const normalizedType = normalizeMembershipType(value);
+							if (normalizedType) {
+								memberData.membershipType = normalizedType;
 							}
 							break;
+						}
 						case "agreeTerms":
 							memberData.agreeTerms = value.toLowerCase() === "true";
 							break;
@@ -311,7 +292,7 @@ export async function POST(request: NextRequest) {
 
 				// Validate personal number format (only validation)
 				// Strip all non-digit characters before validation
-				const cleanPersonalNumber = memberData.personalNumber?.replace(/\D/g, "");
+				const cleanPersonalNumber = normalizePersonalNumber(memberData.personalNumber || "");
 				if (!cleanPersonalNumber || cleanPersonalNumber.length !== 11) {
 					results.failed++;
 					const originalValue = memberData.personalNumber || "(empty)";
@@ -348,37 +329,53 @@ export async function POST(request: NextRequest) {
 					continue;
 				}
 
-				// Set default values
-				memberData.membershipType = memberData.membershipType || "General";
+				// Resolve initial membership type & status via Single Source of Truth
+				const initialResolution = resolveInitialMembership({
+					personalNumber: memberData.personalNumber,
+					requestedType: memberData.membershipType,
+					requestedStatus: memberData.membershipStatus,
+					isAdmin: true,
+				});
 
-				// For Active Members, set status to approved and generate password setup token
-				const isActiveMember = memberData.membershipType === "Active";
-				if (isActiveMember) {
-					memberData.membershipStatus = "approved";
+				if (!initialResolution.ok) {
+					results.failed++;
+					results.errors.push(`Row ${i + 2}: ${initialResolution.error}`);
+					continue;
+				}
 
-					// Generate password setup token (valid for 24 hours)
-					const setupToken = crypto.randomBytes(32).toString("hex");
-					const tokenExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
+				memberData.membershipType = initialResolution.membershipType;
+				memberData.membershipStatus = initialResolution.membershipStatus;
 
-					memberData.passwordSetupToken = setupToken;
-					memberData.passwordSetupTokenExpiry = tokenExpiry;
-				} else {
-					memberData.membershipStatus = memberData.membershipStatus || "pending";
+				const now = new Date();
+				if (initialResolution.setGeneralMemberSince) {
+					memberData.generalMemberSince = now;
+				}
+				if (initialResolution.setActiveMemberSince) {
+					memberData.activeMemberSince = now;
+				}
+				if (initialResolution.setBoardTermStart) {
+					memberData.boardTermStart = now;
+				}
+
+				if (initialResolution.needsPasswordSetup) {
+					const { token, expiry } = createPasswordSetupToken(24);
+					memberData.passwordSetupToken = token;
+					memberData.passwordSetupTokenExpiry = expiry;
 				}
 
 				// Only set createdAt to current date if not already provided from CSV or if invalid
 				if (!memberData.createdAt || isNaN((memberData.createdAt as Date).getTime())) {
-					memberData.createdAt = new Date();
+					memberData.createdAt = now;
 				}
 
 				// Generate membership ID
 				memberData.membershipId = await generateMembershipId();
 
-				// Insert member (all types including Executive/Advisor with positions)
+				// Insert member (all types including Children, Executive, Advisor)
 				await Membership.create(memberData);
 
-				// Send welcome email with password setup link to Active Members
-				if (isActiveMember && memberData.email) {
+				// Send welcome email with password setup link to login-eligible approved members
+				if (initialResolution.needsPasswordSetup && memberData.email) {
 					try {
 						// Extract family member names if they exist
 						const familyMemberNames = memberData.familyMembers && memberData.familyMembers.length > 0 ? memberData.familyMembers.map((member: FamilyMemberData) => `${member.firstName} ${member.lastName}`) : [];

@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Membership from '@/models/Membership.Model';
+import connectDB from '@/lib/mongodb';
 import { sendVerificationFollowupEmail } from '@/lib/email';
 import { requireAdmin } from '@/lib/apiAuth';
+import { normalizePersonalNumber } from '@/lib/membership';
 
 export async function POST(request: NextRequest) {
   try {
     const auth = await requireAdmin();
     if (auth.response) return auth.response;
+
+    await connectDB();
 
     const { unverifiedPersonalNumbers } = await request.json();
 
@@ -17,10 +21,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get unverified members details
+    const normalizedPNs = unverifiedPersonalNumbers
+      .map((pn: unknown) => normalizePersonalNumber(String(pn ?? '')))
+      .filter((pn: string) => /^\d{11}$/.test(pn));
+
+    // Get unverified non-blocked members details (including Children, General, etc.)
     const unverifiedMembers = await Membership.find({
-      personalNumber: { $in: unverifiedPersonalNumbers },
-      membershipType: 'General'
+      personalNumber: { $in: normalizedPNs },
+      membershipStatus: { $ne: 'blocked' },
     }).select('firstName lastName email personalNumber');
 
     if (unverifiedMembers.length === 0) {
@@ -58,8 +66,8 @@ export async function POST(request: NextRequest) {
     // Update osloVerificationStatus to "follow_up_needed" for all
     await Membership.updateMany(
       {
-        personalNumber: { $in: unverifiedPersonalNumbers },
-        membershipType: 'General'
+        personalNumber: { $in: normalizedPNs },
+        membershipStatus: { $ne: 'blocked' },
       },
       {
         $set: {

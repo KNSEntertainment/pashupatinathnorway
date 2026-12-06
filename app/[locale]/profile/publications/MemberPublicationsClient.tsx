@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Search, Download, Calendar, FileText, Filter, ChevronDown } from "lucide-react";
 import { useSession } from "next-auth/react";
+import { getMembershipTypeConfig } from "@/lib/membership";
 interface Publication {
 	id: string;
 	title: string;
@@ -48,18 +49,11 @@ export default function MemberPublicationsClient() {
 			case "admin":
 				accessLevels.push("executives", "advisors", "active_members", "general_members");
 				break;
-			case "member":
-				// Check membership type for executive, advisor, active vs general members
-				if (session.user.membershipType === "Executive") {
-					accessLevels.push("executives");
-				} else if (session.user.membershipType === "Advisor") {
-					accessLevels.push("advisors");
-				} else if (session.user.membershipType === "Active") {
-					accessLevels.push("active_members");
-				} else {
-					accessLevels.push("general_members");
-				}
+			case "member": {
+				const config = getMembershipTypeConfig(session.user.membershipType);
+				accessLevels.push(config?.publicationAccessLevel || "general_members");
 				break;
+			}
 			default:
 				// General members get general_members access
 				accessLevels.push("general_members");

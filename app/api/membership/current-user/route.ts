@@ -14,8 +14,17 @@ export async function GET() {
 
     await connectDB();
 
-    // First try to find membership by email (to get the personal number)
-    const membership = await Membership.findOne({ email: session.user.email });
+    // Find the logged-in adult membership by email (exclude Children sharing parent email)
+    const membership =
+      (await Membership.findOne({
+        email: session.user.email,
+        membershipType: { $ne: "Children" },
+        membershipStatus: "approved",
+      })) ||
+      (await Membership.findOne({
+        email: session.user.email,
+        membershipType: { $ne: "Children" },
+      }));
     
     if (!membership) {
       return NextResponse.json({ membership: null }, { status: 200 });

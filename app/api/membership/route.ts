@@ -1,10 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import Subscriber from "@/models/Subscriber.Model";
-import { sendGeneralMemberWelcomeEmailNepali, sendWelcomeEmail } from "@/lib/email";
+import {
+	sendChildrenMemberWelcomeEmail,
+	sendGeneralMemberWelcomeEmailNepali,
+	sendWelcomeEmail,
+} from "@/lib/email";
 import generateMembershipId from "@/lib/membershipIdGenerator";
-import crypto from "crypto";
+import {
+	ADULT_MINIMUM_AGE,
+	calculateAgeFromPersonalNumber,
+	createPasswordSetupToken,
+	isChildAge,
+	isLoginEligibleType,
+	normalizePersonalNumber,
+	resolveInitialMembership,
+} from "@/lib/membership";
 
 interface FamilyMember {
 	firstName: string;
@@ -44,14 +58,10 @@ async function sendMemberWelcomeEmail(member: MemberDocument, familyMembers: str
 	try {
 		const memberName = [member.firstName, member.middleName, member.lastName].filter(Boolean).join(" ");
 
-		// Check if member type should receive password setup email
-		const passwordSetupTypes = ["Active", "Executive", "Advisor"];
-		const needsPasswordSetup = passwordSetupTypes.includes(member.membershipType);
-
-		if (needsPasswordSetup) {
+		// Check if member type should receive password setup email (Active, Executive, Advisor)
+		if (isLoginEligibleType(member.membershipType)) {
 			// Generate password setup token (valid for 24 hours)
-			const setupToken = crypto.randomBytes(32).toString("hex");
-			const tokenExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
+			const { token: setupToken, expiry: tokenExpiry } = createPasswordSetupToken(24);
 
 			// Update member with token and set status to approved
 			await Membership.findByIdAndUpdate(member._id, {
@@ -69,6 +79,15 @@ async function sendMemberWelcomeEmail(member: MemberDocument, familyMembers: str
 			});
 
 			console.log(`Password setup email sent to ${member.membershipType} member: ${member.email}`);
+		} else if (member.membershipType === "Children") {
+			// Send Children welcome email (no login/password setup)
+			await sendChildrenMemberWelcomeEmail({
+				name: memberName,
+				email: member.email,
+				membershipId: member.membershipId,
+			});
+
+			console.log(`Children welcome email sent to: ${member.email}`);
 		} else {
 			// Send general welcome email
 			await sendGeneralMemberWelcomeEmailNepali({
@@ -92,8 +111,26 @@ export async function GET(req: NextRequest) {
 	const email = searchParams.get("email");
 	const personalNumber = searchParams.get("personalNumber");
 	const type = searchParams.get("type");
+	const portal = searchParams.get("portal") === "1";
 
 	if (email) {
+		// For logged-in portal requests, exclude Children records so shared parent emails never collide
+		if (portal) {
+			const approvedAdult = await Membership.findOne({
+				email,
+				membershipType: { $ne: "Children" },
+				membershipStatus: "approved",
+			});
+			if (approvedAdult) {
+				return NextResponse.json([approvedAdult]);
+			}
+			const anyAdult = await Membership.findOne({
+				email,
+				membershipType: { $ne: "Children" },
+			});
+			return NextResponse.json(anyAdult ? [anyAdult] : []);
+		}
+
 		// Check if email exists
 		const membership = await Membership.findOne({ email });
 		return NextResponse.json(membership ? [membership] : []);
@@ -137,30 +174,58 @@ export async function POST(req: NextRequest) {
 	const data = await req.json();
 
 	try {
-		// Note: Captcha is already verified on frontend via CustomCaptcha component
-		// which calls /api/captcha/verify. No need to verify again here.
+		const session = await getServerSession(authOptions);
+		const isAdmin = session?.user?.role === "admin";
 
 		// Extract family members from the main application data
-		const { familyMembers, ...mainApplicantData } = data;
+		const { familyMembers = [], ...mainApplicantData } = data;
 
 		// Validate main applicant phone number (8 digits)
 		if (!mainApplicantData.phone) {
 			throw new Error("Phone number is required");
 		}
 
-		if (!/^\d{8}$/.test(mainApplicantData.phone.replace(/\D/g, ""))) {
+		if (!/^\d{8}$/.test(String(mainApplicantData.phone).replace(/\D/g, ""))) {
 			throw new Error("Phone number must be exactly 8 digits");
+		}
+
+		const normalizedMainPN = mainApplicantData.personalNumber
+			? normalizePersonalNumber(String(mainApplicantData.personalNumber))
+			: "";
+
+		const initialResolution = resolveInitialMembership({
+			personalNumber: normalizedMainPN,
+			requestedType: mainApplicantData.membershipType,
+			requestedStatus: mainApplicantData.membershipStatus,
+			isAdmin,
+		});
+
+		if (!initialResolution.ok) {
+			throw new Error(initialResolution.error);
 		}
 
 		// Generate membership ID for main applicant
 		const mainMembershipId = await generateMembershipId();
+		const nowIso = new Date().toISOString();
 
-		// Create membership for main applicant with generalMemberSince
+		// Create membership for main applicant with single-source-of-truth type & status
 		const mainMembershipData: Record<string, unknown> = {
 			...mainApplicantData,
+			...(normalizedMainPN ? { personalNumber: normalizedMainPN } : {}),
 			membershipId: mainMembershipId,
-			generalMemberSince: new Date().toISOString(),
+			membershipType: initialResolution.membershipType,
+			membershipStatus: initialResolution.membershipStatus,
 		};
+
+		if (initialResolution.setGeneralMemberSince) {
+			mainMembershipData.generalMemberSince = nowIso;
+		}
+		if (initialResolution.setActiveMemberSince) {
+			mainMembershipData.activeMemberSince = nowIso;
+		}
+		if (initialResolution.setBoardTermStart) {
+			mainMembershipData.boardTermStart = nowIso;
+		}
 
 		if (mainApplicantData.createdAt) {
 			const parsedCreatedAt = new Date(mainApplicantData.createdAt);
@@ -173,7 +238,7 @@ export async function POST(req: NextRequest) {
 		// Add main applicant as subscriber
 		await addSubscriberIfNotExists(mainApplicantData.email);
 
-		// Create separate membership records for each family member
+		// Create separate membership records for each family member (children under 16)
 		const familyMemberships = [];
 
 		if (familyMembers && Array.isArray(familyMembers) && familyMembers.length > 0) {
@@ -183,9 +248,17 @@ export async function POST(req: NextRequest) {
 					throw new Error(`Family member missing required fields: ${JSON.stringify(familyMember)}`);
 				}
 
+				const normalizedChildPN = normalizePersonalNumber(String(familyMember.personalNumber));
+
 				// Validate personal number format
-				if (!/^\d{11}$/.test(familyMember.personalNumber)) {
+				if (!/^\d{11}$/.test(normalizedChildPN)) {
 					throw new Error(`Family member personal number must be exactly 11 digits: ${familyMember.personalNumber}`);
+				}
+
+				// Enforce under-16 rule for family member children
+				const childAge = calculateAgeFromPersonalNumber(normalizedChildPN);
+				if (!isChildAge(childAge)) {
+					throw new Error(`Family member ${familyMember.firstName} ${familyMember.lastName} must be under ${ADULT_MINIMUM_AGE} years old. Adults (${ADULT_MINIMUM_AGE}+) must submit their own application.`);
 				}
 
 				// Validate email format
@@ -195,31 +268,40 @@ export async function POST(req: NextRequest) {
 				}
 
 				// Validate family member phone number (optional but if provided must be 8 digits)
-				if (familyMember.phone && !/^\d{8}$/.test(familyMember.phone.replace(/\D/g, ""))) {
+				if (familyMember.phone && !/^\d{8}$/.test(String(familyMember.phone).replace(/\D/g, ""))) {
 					throw new Error(`Family member ${familyMember.firstName} ${familyMember.lastName} phone number must be exactly 8 digits: ${familyMember.phone}`);
+				}
+
+				const childResolution = resolveInitialMembership({
+					personalNumber: normalizedChildPN,
+					isAdmin: false,
+				});
+				if (!childResolution.ok) {
+					throw new Error(childResolution.error);
 				}
 
 				// Generate membership ID for family member
 				const familyMembershipId = await generateMembershipId();
 
-				// Create family member record with same address, permissions, and other shared data
+				// Create child membership record (Children + approved, sharing parent's address)
 				const familyMemberData = {
 					...mainApplicantData,
 					membershipId: familyMembershipId,
 					firstName: familyMember.firstName,
 					middleName: familyMember.middleName || "",
 					lastName: familyMember.lastName,
-					personalNumber: familyMember.personalNumber,
+					personalNumber: normalizedChildPN,
 					email: familyMember.email,
 					phone: familyMember.phone || mainApplicantData.phone,
+					membershipType: childResolution.membershipType,
+					membershipStatus: childResolution.membershipStatus,
 					familyMembers: [], // Don't include nested family members
-					generalMemberSince: new Date().toISOString(),
 				};
 
 				const familyMembership = await Membership.create(familyMemberData);
 				familyMemberships.push(familyMembership);
 
-				// Add family member as subscriber
+				// Add family member email as subscriber
 				await addSubscriberIfNotExists(familyMember.email);
 			}
 		}
@@ -227,15 +309,22 @@ export async function POST(req: NextRequest) {
 		// Send welcome emails to all new members based on their member type
 		try {
 			// Send to main applicant
-			const mainFamilyMemberNames = familyMembers.map((fm: FamilyMember) => [fm.firstName, fm.middleName, fm.lastName].filter(Boolean).join(" "));
+			const mainFamilyMemberNames = Array.isArray(familyMembers)
+				? familyMembers.map((fm: FamilyMember) => [fm.firstName, fm.middleName, fm.lastName].filter(Boolean).join(" "))
+				: [];
 			await sendMemberWelcomeEmail(mainMembership, mainFamilyMemberNames);
 
-			// Send to family members
+			// Send to children only if they have a distinct email from the main applicant
+			// (avoids duplicate inbox spam when parent's email is shared)
+			const mainEmailLower = String(mainApplicantData.email || "").trim().toLowerCase();
 			for (const familyMembership of familyMemberships) {
-				await sendMemberWelcomeEmail(familyMembership, []);
+				const childEmailLower = String(familyMembership.email || "").trim().toLowerCase();
+				if (childEmailLower && childEmailLower !== mainEmailLower) {
+					await sendMemberWelcomeEmail(familyMembership, []);
+				}
 			}
 
-			console.log(`Welcome emails sent to ${1 + familyMemberships.length} members based on their member types`);
+			console.log(`Welcome emails processed for ${1 + familyMemberships.length} members based on their member types`);
 		} catch (emailError) {
 			console.error("Error sending welcome emails:", emailError);
 			// Don't fail the membership creation if email fails

@@ -1,0 +1,122 @@
+/**
+ * Single Source of Truth for membership types, statuses, age thresholds, and display metadata.
+ */
+
+export const ADULT_MINIMUM_AGE = 16;
+
+export const MEMBERSHIP_TYPES = ["Children", "General", "Active", "Executive", "Advisor"] as const;
+export type MembershipType = (typeof MEMBERSHIP_TYPES)[number];
+
+export const MEMBERSHIP_STATUSES = ["blocked", "pending", "approved"] as const;
+export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
+
+export const OSLO_VERIFICATION_STATUSES = ["pending", "verified", "rejected", "follow_up_needed"] as const;
+export type OsloVerificationStatus = (typeof OSLO_VERIFICATION_STATUSES)[number];
+
+export const LOGIN_ELIGIBLE_TYPES: readonly MembershipType[] = ["Active", "Executive", "Advisor"];
+export const BOARD_MEMBERSHIP_TYPES: readonly MembershipType[] = ["Executive", "Advisor"];
+export const ADULT_MEMBERSHIP_TYPES: readonly MembershipType[] = ["General", "Active", "Executive", "Advisor"];
+
+export interface MembershipTypeMetadata {
+	value: MembershipType;
+	label: string;
+	shortLabel: string;
+	badgeClass: string;
+	isLoginEligible: boolean;
+	requiresAdultAge: boolean;
+	isBoardRole: boolean;
+	publicationAccessLevel: "all" | "executives" | "advisors" | "active_members" | "general_members";
+}
+
+export const MEMBERSHIP_TYPE_CONFIG: Record<MembershipType, MembershipTypeMetadata> = {
+	Children: {
+		value: "Children",
+		label: "Children Member",
+		shortLabel: "Children",
+		badgeClass: "bg-pink-50 text-pink-700 border-pink-200",
+		isLoginEligible: false,
+		requiresAdultAge: false,
+		isBoardRole: false,
+		publicationAccessLevel: "general_members",
+	},
+	General: {
+		value: "General",
+		label: "General Member",
+		shortLabel: "General",
+		badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+		isLoginEligible: false,
+		requiresAdultAge: true,
+		isBoardRole: false,
+		publicationAccessLevel: "general_members",
+	},
+	Active: {
+		value: "Active",
+		label: "Active Member",
+		shortLabel: "Active",
+		badgeClass: "bg-green-50 text-green-700 border-green-200",
+		isLoginEligible: true,
+		requiresAdultAge: true,
+		isBoardRole: false,
+		publicationAccessLevel: "active_members",
+	},
+	Executive: {
+		value: "Executive",
+		label: "Executive Member",
+		shortLabel: "Executive",
+		badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
+		isLoginEligible: true,
+		requiresAdultAge: true,
+		isBoardRole: true,
+		publicationAccessLevel: "executives",
+	},
+	Advisor: {
+		value: "Advisor",
+		label: "Advisor",
+		shortLabel: "Advisor",
+		badgeClass: "bg-orange-50 text-orange-700 border-orange-200",
+		isLoginEligible: true,
+		requiresAdultAge: true,
+		isBoardRole: true,
+		publicationAccessLevel: "advisors",
+	},
+};
+
+export const DEFAULT_BADGE_CLASS = "bg-gray-50 text-gray-700 border-gray-200";
+
+export function normalizeMembershipType(value: unknown): MembershipType | null {
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim().toLowerCase();
+	const matched = MEMBERSHIP_TYPES.find((t) => t.toLowerCase() === trimmed);
+	return matched ?? null;
+}
+
+export function isValidMembershipType(value: unknown): value is MembershipType {
+	return typeof value === "string" && (MEMBERSHIP_TYPES as readonly string[]).includes(value);
+}
+
+export function isValidMembershipStatus(value: unknown): value is MembershipStatus {
+	return typeof value === "string" && (MEMBERSHIP_STATUSES as readonly string[]).includes(value);
+}
+
+export function isLoginEligibleType(value: unknown): boolean {
+	return typeof value === "string" && (LOGIN_ELIGIBLE_TYPES as readonly string[]).includes(value);
+}
+
+export function isBoardMembershipType(value: unknown): boolean {
+	return typeof value === "string" && (BOARD_MEMBERSHIP_TYPES as readonly string[]).includes(value);
+}
+
+export function getMembershipTypeConfig(type?: string | null): MembershipTypeMetadata | null {
+	const normalized = normalizeMembershipType(type);
+	return normalized ? MEMBERSHIP_TYPE_CONFIG[normalized] : null;
+}
+
+export function getMembershipTypeBadgeClass(type?: string | null): string {
+	return getMembershipTypeConfig(type)?.badgeClass ?? DEFAULT_BADGE_CLASS;
+}
+
+export function getMembershipTypeLabel(type?: string | null, short: boolean = false): string {
+	const config = getMembershipTypeConfig(type);
+	if (!config) return type || "Standard";
+	return short ? config.shortLabel : config.label;
+}

@@ -38,8 +38,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Find member by current email
-    const member = await Membership.findOne({ email: currentEmail });
+    // Find adult member by current email (exclude Children sharing parent email)
+    const member = await Membership.findOne({
+      email: currentEmail,
+      membershipType: { $ne: "Children" },
+    });
     if (!member) {
       return NextResponse.json(
         { error: "Member not found" },

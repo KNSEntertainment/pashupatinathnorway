@@ -18,22 +18,20 @@ interface UploadResult {
 	}>;
 }
 
+interface VerificationMemberItem {
+	firstName: string;
+	lastName: string;
+	personalNumber: string;
+	email: string;
+	membershipType?: string;
+}
+
 interface VerificationResult {
 	totalMembers: number;
 	verifiedMembers: number;
 	unverifiedMembers: number;
-	verifiedList: Array<{
-		firstName: string;
-		lastName: string;
-		personalNumber: string;
-		email: string;
-	}>;
-	unverifiedList: Array<{
-		firstName: string;
-		lastName: string;
-		personalNumber: string;
-		email: string;
-	}>;
+	verifiedList: VerificationMemberItem[];
+	unverifiedList: VerificationMemberItem[];
 }
 
 export default function BulkMembershipUpload() {
@@ -474,7 +472,7 @@ export default function BulkMembershipUpload() {
 									{verificationResult.verifiedList.length > 0 && (
 										<Button onClick={handleUpdateVerifiedStatus} className="flex items-center gap-2 bg-green-600 hover:bg-green-700">
 											<CheckSquare className="h-4 w-4" />
-											Update {verificationResult.verifiedList.length} Verified to Approved
+											Apply Verification ({verificationResult.verifiedList.length} Verified)
 										</Button>
 									)}
 
@@ -499,8 +497,9 @@ export default function BulkMembershipUpload() {
 										<h4 className="font-semibold text-green-800 mb-2">✅ Verified by BRREG ({verificationResult.verifiedList.length})</h4>
 										<div className="space-y-1 max-h-40 overflow-y-auto">
 											{verificationResult.verifiedList.map((member, index) => (
-												<div key={index} className="text-sm text-green-700">
-													{member.firstName} {member.lastName} - {member.personalNumber}
+												<div key={index} className="text-sm text-green-700 flex items-center justify-between gap-2">
+													<span>{member.firstName} {member.lastName} - {member.personalNumber}</span>
+													{member.membershipType && <span className="text-xs px-2 py-0.5 rounded bg-white/80 text-green-800 border border-green-200">{member.membershipType}</span>}
 												</div>
 											))}
 										</div>
@@ -515,8 +514,9 @@ export default function BulkMembershipUpload() {
 										</h4>
 										<div className="space-y-1 max-h-40 overflow-y-auto">
 											{verificationResult.unverifiedList.map((member, index) => (
-												<div key={index} className="text-sm text-brand_secondary">
-													{member.firstName} {member.lastName} - {member.personalNumber}
+												<div key={index} className="text-sm text-brand_secondary flex items-center justify-between gap-2">
+													<span>{member.firstName} {member.lastName} - {member.personalNumber}</span>
+													{member.membershipType && <span className="text-xs px-2 py-0.5 rounded bg-white/80 text-red-800 border border-red-200">{member.membershipType}</span>}
 												</div>
 											))}
 										</div>

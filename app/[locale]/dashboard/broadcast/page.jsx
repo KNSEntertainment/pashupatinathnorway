@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useActiveMenu } from "@/context/ActiveMenuContext";
 import { Send, Users, Mail, MessageSquare, Search, CheckCircle, Clock, AlertCircle, XCircle, Upload, FileText, X, Eye, ShieldCheck, Sparkles } from "lucide-react";
+import { MEMBERSHIP_TYPES } from "@/lib/membership";
 
 export default function BroadcastPage() {
 	const { setActiveMenu } = useActiveMenu();
@@ -332,8 +333,8 @@ export default function BroadcastPage() {
 						{formData.recipientType === "group" && (
 							<div>
 								<label className="block text-sm font-medium text-gray-700 mb-2">Select Groups</label>
-								<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-									{["General", "Active", "Executive", "Advisor"].map((group) => (
+								<div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+									{MEMBERSHIP_TYPES.map((group) => (
 										<label key={group} className="flex items-center space-x-2 cursor-pointer">
 											<input type="checkbox" checked={formData.recipientGroups.includes(group)} onChange={() => handleGroupToggle(group)} className="text-blue-600" />
 											<span>{group}</span>

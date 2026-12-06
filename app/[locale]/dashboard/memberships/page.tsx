@@ -12,51 +12,17 @@ import { useToast } from "@/hooks/use-toast";
 import { Membership } from "@/types";
 import { Link } from "@/i18n/navigation";
 import ExecutiveMemberReorder from "@/components/ExecutiveMemberReorder";
-
-const calculateAgeFromPersonalNumber = (personalNumber: string): number | null => {
-	if (!personalNumber || personalNumber.length !== 11 || !/^\d{11}$/.test(personalNumber)) {
-		return null;
-	}
-
-	const rawDay = parseInt(personalNumber.substring(0, 2), 10);
-	const day = rawDay > 40 && rawDay <= 71 ? rawDay - 40 : rawDay;
-	const month = parseInt(personalNumber.substring(2, 4), 10) - 1;
-	const yearShort = parseInt(personalNumber.substring(4, 6), 10);
-	const individualNumber = parseInt(personalNumber.substring(6, 9), 10);
-	const today = new Date();
-	const currentYear = today.getFullYear();
-	const currentYearShort = currentYear % 100;
-
-	let fullYear: number;
-	if (yearShort === 0) {
-		fullYear = 2000;
-	} else if (individualNumber >= 500 && individualNumber <= 999 && yearShort <= 39) {
-		fullYear = 2000 + yearShort;
-	} else if (yearShort <= currentYearShort && currentYear - (1900 + yearShort) > 100) {
-		fullYear = 2000 + yearShort;
-	} else {
-		fullYear = 1900 + yearShort;
-	}
-
-	if (fullYear > currentYear) {
-		fullYear -= 100;
-	}
-
-	const birthDate = new Date(fullYear, month, day);
-	if (isNaN(birthDate.getTime())) return null;
-
-	let age = today.getFullYear() - birthDate.getFullYear();
-	const monthDiff = today.getMonth() - birthDate.getMonth();
-	if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-		age--;
-	}
-
-	if (age < 0 || age > 115) {
-		return null;
-	}
-
-	return age;
-};
+import {
+	ADULT_MINIMUM_AGE,
+	MEMBERSHIP_TYPES,
+	MEMBERSHIP_TYPE_CONFIG,
+	calculateAgeFromPersonalNumber,
+	getMembershipTypeBadgeClass,
+	isAdultAge,
+	isBoardMembershipType,
+	isChildAge,
+	isLoginEligibleType,
+} from "@/lib/membership";
 
 const maskPersonalNumber = (personalNumber: string): string => {
 	if (!personalNumber || personalNumber.length < 5) {
@@ -134,7 +100,8 @@ export default function MembershipsPage() {
 				body: JSON.stringify({ membershipStatus: newStatus }),
 			});
 			if (!response.ok) {
-				throw new Error("Failed to update status");
+				const errData = await response.json().catch(() => ({}));
+				throw new Error(errData.error || "Failed to update status");
 			}
 
 			const data = await response.json();
@@ -164,7 +131,7 @@ export default function MembershipsPage() {
 			console.error("Error updating status:", error);
 			toast({
 				title: "Error",
-				description: "Failed to update status. Please try again.",
+				description: error instanceof Error ? error.message : "Failed to update status. Please try again.",
 				variant: "destructive",
 			});
 		}
@@ -232,8 +199,8 @@ export default function MembershipsPage() {
 
 		try {
 			const wasPending = editingMember.membershipStatus !== "approved" || editingMember.membershipType === "General";
-			const isNowApproved = editFormData.membershipStatus === "approved" || ["Active", "Executive", "Advisor"].includes(editFormData.membershipType || "");
-			const isActivating = wasPending && isNowApproved && editFormData.membershipStatus !== "blocked";
+			const isNowApproved = editFormData.membershipStatus === "approved" || isLoginEligibleType(editFormData.membershipType);
+			const isActivating = wasPending && isNowApproved && editFormData.membershipStatus !== "blocked" && editFormData.membershipType !== "Children";
 
 			const response = await fetch(`/api/membership/${editingMember._id}`, {
 				method: "PUT",
@@ -283,11 +250,15 @@ export default function MembershipsPage() {
 	const handleEditChange = (field: string, value: string | boolean) => {
 		setEditFormData((prev) => {
 			const updated = { ...prev, [field]: value };
-			// If admin selects an active type (Active, Executive, Advisor) and status is pending, automatically set status to approved
-			if (field === "membershipType" && ["Active", "Executive", "Advisor"].includes(value as string)) {
+			// If admin selects a login-eligible adult type (Active, Executive, Advisor) and status is pending, automatically set status to approved
+			if (field === "membershipType" && isLoginEligibleType(value as string)) {
 				if (prev.membershipStatus === "pending") {
 					updated.membershipStatus = "approved";
 				}
+			}
+			// If admin selects Children, ensure status is approved (unless blocked)
+			if (field === "membershipType" && value === "Children" && prev.membershipStatus === "pending") {
+				updated.membershipStatus = "approved";
 			}
 			// If admin approves status and type was General, automatically set type to Active
 			if (field === "membershipStatus" && value === "approved") {
@@ -300,7 +271,23 @@ export default function MembershipsPage() {
 	};
 
 	const handleAddChange = (field: string, value: string | boolean) => {
-		setAddFormData((prev) => ({ ...prev, [field]: value }));
+		setAddFormData((prev) => {
+			const updated = { ...prev, [field]: value };
+			if (field === "personalNumber" && typeof value === "string") {
+				const age = calculateAgeFromPersonalNumber(value.replace(/\D/g, ""));
+				if (isChildAge(age)) {
+					updated.membershipType = "Children";
+					updated.membershipStatus = "approved";
+				} else if (isAdultAge(age) && prev.membershipType === "Children") {
+					updated.membershipType = "General";
+					updated.membershipStatus = "pending";
+				}
+			}
+			if (field === "membershipType" && value === "Children") {
+				updated.membershipStatus = "approved";
+			}
+			return updated;
+		});
 	};
 
 	const handleAddSubmit = async (e: React.FormEvent) => {
@@ -519,10 +506,10 @@ export default function MembershipsPage() {
 				const member = paginatedMemberships.find((m: Membership) => m._id === id) as Membership | undefined;
 				if (member) {
 					const age = calculateAgeFromPersonalNumber(member.personalNumber || "");
-					if (age !== null && age < 15) {
+					if (isChildAge(age) && member.membershipType !== "Children") {
 						toast({
-							title: "Cannot Approve",
-							description: `${member.firstName} ${member.lastName} is under 15 years old. Members must be at least 15 to become Active members.`,
+							title: "Cannot Approve as Active",
+							description: `${member.firstName} ${member.lastName} is under ${ADULT_MINIMUM_AGE} years old. Change their type to Children membership instead.`,
 							variant: "destructive",
 						});
 						return; // Stop execution
@@ -561,18 +548,37 @@ export default function MembershipsPage() {
 	const handleBulkTypeChange = async () => {
 		if (!selectedMemberIds.length || !bulkType) return;
 
-		// Check if trying to change non-active members to Executive
-		if (bulkType === "Executive") {
-			for (const id of selectedMemberIds) {
-				const member = paginatedMemberships.find((m: Membership) => m._id === id) as Membership | undefined;
-				if (member?.membershipType !== "Active") {
-					toast({
-						title: "Cannot Change to Executive",
-						description: "Only Active members can be changed to Executive. Please change their membership type to Active first.",
-						variant: "destructive",
-					});
-					return; // Stop execution
-				}
+		for (const id of selectedMemberIds) {
+			const member = paginatedMemberships.find((m: Membership) => m._id === id) as Membership | undefined;
+			if (!member) continue;
+			const age = calculateAgeFromPersonalNumber(member.personalNumber || "");
+
+			if (isLoginEligibleType(bulkType) && isChildAge(age)) {
+				toast({
+					title: "Cannot Assign Adult Membership",
+					description: `${member.firstName} ${member.lastName} is under ${ADULT_MINIMUM_AGE} years old and must remain a Children member.`,
+					variant: "destructive",
+				});
+				return;
+			}
+
+			if (bulkType === "Children" && isAdultAge(age)) {
+				toast({
+					title: "Cannot Assign Children Membership",
+					description: `${member.firstName} ${member.lastName} is ${ADULT_MINIMUM_AGE} or older and cannot be assigned Children membership.`,
+					variant: "destructive",
+				});
+				return;
+			}
+
+			// Check if trying to change non-active members to Executive
+			if (bulkType === "Executive" && member.membershipType !== "Active") {
+				toast({
+					title: "Cannot Change to Executive",
+					description: "Only Active members can be changed to Executive. Please change their membership type to Active first.",
+					variant: "destructive",
+				});
+				return;
 			}
 		}
 
@@ -1074,10 +1080,11 @@ export default function MembershipsPage() {
 								</select>
 								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
 									<option value="">All Types</option>
-									<option value="General">General Member</option>
-									<option value="Active">Active Member</option>
-									<option value="Executive">Executive Member</option>
-									<option value="Advisor">Advisor</option>
+									{MEMBERSHIP_TYPES.map((type) => (
+										<option key={type} value={type}>
+											{MEMBERSHIP_TYPE_CONFIG[type].label}
+										</option>
+									))}
 								</select>
 							</div>
 						</div>
@@ -1108,10 +1115,11 @@ export default function MembershipsPage() {
 									</Button>
 									<select className="px-3 py-1 text-sm border border-gray-300 rounded" value={bulkType} onChange={(e) => setBulkType(e.target.value)}>
 										<option value="">Change Type</option>
-										<option value="General">General Member</option>
-										<option value="Active">Active Member</option>
-										<option value="Executive">Executive Member</option>
-										<option value="Advisor">Advisor</option>
+										{MEMBERSHIP_TYPES.map((type) => (
+											<option key={type} value={type}>
+												{MEMBERSHIP_TYPE_CONFIG[type].label}
+											</option>
+										))}
 									</select>
 									<Button size="sm" onClick={handleBulkTypeChange} disabled={!bulkType}>
 										Apply Type
@@ -1205,7 +1213,7 @@ export default function MembershipsPage() {
 												</div>
 											</TableCell>
 											<TableCell className="py-4">
-												<Badge variant="outline" className={`capitalize ${member.membershipType === "General" ? "bg-blue-50 text-blue-700 border-blue-200" : member.membershipType === "Active" ? "bg-green-50 text-green-700 border-green-200" : member.membershipType === "Executive" ? "bg-purple-50 text-purple-700 border-purple-200" : member.membershipType === "Advisor" ? "bg-orange-50 text-orange-700 border-orange-200" : "bg-gray-50 text-gray-700 border-gray-200"}`}>
+												<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(member.membershipType)}`}>
 													{member.membershipType}
 												</Badge>
 											</TableCell>
@@ -1271,7 +1279,7 @@ export default function MembershipsPage() {
 															</AlertDialogContent>
 														</AlertDialog>
 													)}
-													{member.membershipStatus === "approved" && (
+													{member.membershipStatus === "approved" && isLoginEligibleType(member.membershipType) && (
 														<Button variant="ghost" size="sm" onClick={() => handleIndividualPasswordReset(member)} className="h-8 px-3 text-blue-600 hover:text-blue-700" title="Reset password" disabled={passwordResetLoading.includes(member._id)}>
 															{passwordResetLoading.includes(member._id) ? <div className="w-4 h-4 animate-spin rounded-full border-2 border-blue-600 border-t-transparent"></div> : <Key className="w-4 h-4" />}
 														</Button>
@@ -1280,9 +1288,9 @@ export default function MembershipsPage() {
 														<>
 															{(() => {
 																const age = calculateAgeFromPersonalNumber(member.personalNumber || "");
-																const canApprove = age !== null && age >= 15;
+																const canApprove = isAdultAge(age);
 																return (
-																	<Button variant="ghost" size="sm" onClick={() => handleStatusUpdate(member._id, "approved")} disabled={!canApprove} className="h-8 px-3 text-green-600 hover:text-green-700" title={!canApprove ? "Member must be at least 15 years old" : "Approve membership"}>
+																	<Button variant="ghost" size="sm" onClick={() => handleStatusUpdate(member._id, "approved")} disabled={!canApprove} className="h-8 px-3 text-green-600 hover:text-green-700" title={!canApprove ? `Member must be at least ${ADULT_MINIMUM_AGE} years old` : "Approve membership"}>
 																		<CheckCircle className="w-4 h-4" />
 																	</Button>
 																);
@@ -1395,7 +1403,7 @@ export default function MembershipsPage() {
 											<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 												<div>
 													<p className="text-sm text-gray-500">Type</p>
-													<Badge variant="outline" className={`capitalize ${viewingMember.membershipType === "General" ? "bg-blue-50 text-blue-700 border-blue-200" : viewingMember.membershipType === "Active" ? "bg-green-50 text-green-700 border-green-200" : viewingMember.membershipType === "Executive" ? "bg-purple-50 text-purple-700 border-purple-200" : viewingMember.membershipType === "Advisor" ? "bg-orange-50 text-orange-700 border-orange-200" : "bg-gray-50 text-gray-700 border-gray-200"}`}>
+													<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(viewingMember.membershipType)}`}>
 														{viewingMember.membershipType}
 													</Badge>
 												</div>
@@ -1420,7 +1428,7 @@ export default function MembershipsPage() {
 												<Edit className="w-4 h-4 mr-2" />
 												Edit Member
 											</Button>
-											{viewingMember.membershipStatus === "approved" && (
+											{viewingMember.membershipStatus === "approved" && isLoginEligibleType(viewingMember.membershipType) && (
 												<Button onClick={() => handleResendWelcomeEmail(viewingMember._id)} disabled={resendWelcomeLoading} variant="outline" className="text-blue-600 border-blue-600 hover:bg-blue-50">
 													<Mail className="w-4 h-4 mr-2" />
 													{resendWelcomeLoading ? "Sending..." : "Resend Welcome Email"}
@@ -1429,10 +1437,10 @@ export default function MembershipsPage() {
 											{viewingMember.membershipStatus === "pending" &&
 												(() => {
 													const age = calculateAgeFromPersonalNumber(viewingMember.personalNumber || "");
-													const canApprove = age !== null && age >= 15;
+													const canApprove = isAdultAge(age);
 													return (
 														<>
-															<Button onClick={() => handleStatusUpdate(viewingMember._id, "approved")} disabled={!canApprove} className="bg-green-600 hover:bg-green-700 disabled:opacity-50" title={!canApprove ? "Member must be at least 15 years old" : "Approve membership"}>
+															<Button onClick={() => handleStatusUpdate(viewingMember._id, "approved")} disabled={!canApprove} className="bg-green-600 hover:bg-green-700 disabled:opacity-50" title={!canApprove ? `Member must be at least ${ADULT_MINIMUM_AGE} years old` : "Approve membership"}>
 																<CheckCircle className="w-4 h-4 mr-2" />
 																Approve
 															</Button>
@@ -1538,23 +1546,25 @@ export default function MembershipsPage() {
 												<label className="block text-sm font-medium text-gray-900 mb-2">Membership Type *</label>
 												{(() => {
 													const age = calculateAgeFromPersonalNumber(editingMember?.personalNumber || "");
-													const isUnder15 = age !== null && age < 15;
+													const isUnder16 = isChildAge(age);
+													const isAdult = isAdultAge(age);
 													return (
 														<>
-															<select value={editFormData.membershipType || "General"} onChange={(e) => handleEditChange("membershipType", e.target.value)} className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:border-transparent ${isUnder15 ? "border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed" : "border-gray-300 focus:ring-blue-500 focus:border-transparent"}`} disabled={isUnder15} required>
-																<option value="General">General Member</option>
-																<option value="Active">Active Member</option>
-																<option value="Executive">Executive Member</option>
-																<option value="Advisor">Advisor</option>
+															<select value={editFormData.membershipType || "General"} onChange={(e) => handleEditChange("membershipType", e.target.value)} className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:border-transparent ${isUnder16 ? "border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed" : "border-gray-300 focus:ring-blue-500 focus:border-transparent"}`} disabled={isUnder16} required>
+																{MEMBERSHIP_TYPES.filter((type) => (isAdult ? type !== "Children" : true)).map((type) => (
+																	<option key={type} value={type}>
+																		{MEMBERSHIP_TYPE_CONFIG[type].label}
+																	</option>
+																))}
 															</select>
-															{isUnder15 && <p className="text-sm text-orange-600 mt-1">Membership type cannot be changed for members under 15 years old</p>}
+															{isUnder16 && <p className="text-sm text-orange-600 mt-1">Members under {ADULT_MINIMUM_AGE} years old remain Children members until they turn {ADULT_MINIMUM_AGE}</p>}
 														</>
 													);
 												})()}
 											</div>
 
 											{/* Position field - only show for Executive/Advisor types */}
-											{["Executive", "Advisor"].includes(editFormData.membershipType || "") && (
+											{isBoardMembershipType(editFormData.membershipType) && (
 												<div>
 													<label className="block text-sm font-medium text-gray-900 mb-2">Position *</label>
 													<input type="text" value={editFormData.position || ""} onChange={(e) => handleEditChange("position", e.target.value)} placeholder="e.g., Chairperson, Secretary, Advisor" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" required />
@@ -1688,15 +1698,16 @@ export default function MembershipsPage() {
 											<div>
 												<label className="block text-sm font-medium text-gray-900 mb-2">Membership Type *</label>
 												<select value={addFormData.membershipType || "General"} onChange={(e) => handleAddChange("membershipType", e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" required>
-													<option value="General">General Member</option>
-													<option value="Active">Active Member</option>
-													<option value="Executive">Executive Member</option>
-													<option value="Advisor">Advisor</option>
+													{MEMBERSHIP_TYPES.map((type) => (
+														<option key={type} value={type}>
+															{MEMBERSHIP_TYPE_CONFIG[type].label}
+														</option>
+													))}
 												</select>
 											</div>
 
 											{/* Position field - only show for Executive/Advisor types */}
-											{["Executive", "Advisor"].includes(addFormData.membershipType || "") && (
+											{isBoardMembershipType(addFormData.membershipType) && (
 												<div>
 													<label className="block text-sm font-medium text-gray-900 mb-2">Position *</label>
 													<input type="text" value={addFormData.position || ""} onChange={(e) => handleAddChange("position", e.target.value)} placeholder="e.g., Chairperson, Secretary, Advisor" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" required />

@@ -4,6 +4,7 @@ import { Users, UserCheck, Crown, Lightbulb } from "lucide-react";
 
 interface MemberStats {
   totalMembers: number;
+  childrenMembersCount: number;
   generalMembersCount: number;
   activeMembersCount: number;
   executiveMembersCount: number;
@@ -68,6 +69,7 @@ export default function SimpleMemberStats() {
         const data = await response.json();
         setStats({
           totalMembers: data.totalMembers || 0,
+          childrenMembersCount: data.childrenMembersCount || 0,
           generalMembersCount: data.generalMembersCount || 0,
           activeMembersCount: data.activeMembersCount || 0,
           executiveMembersCount: data.executiveMembersCount || 0,
@@ -86,7 +88,7 @@ export default function SimpleMemberStats() {
   if (loading || !stats) {
     return (
       <div className="container mx-auto px-4 my-2 md:my-8">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-6">
           <div className="bg-white/80 backdrop-blur-sm rounded-lg p-6 shadow-sm border border-gray-100">
             <div className="animate-pulse">
               <div className="h-4 bg-gray-200 rounded w-3/4 mb-2"></div>
@@ -125,7 +127,7 @@ export default function SimpleMemberStats() {
 
   return (
     <div className="container mx-auto px-4 my-2 md:my-8">
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-6 gap-6">
         {/* Total Members */}
         <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg p-4 shadow-sm border border-blue-100 hover:shadow-md transition-shadow duration-300">
           <div className="flex items-center gap-2">
@@ -166,6 +168,21 @@ export default function SimpleMemberStats() {
               <div className="text-sm font-medium text-gray-600">General Members</div>
               <div className="text-lg font-bold text-purple-700">
                 <AnimatedNumber value={stats.generalMembersCount} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Children Members */}
+        <div className="bg-gradient-to-br from-pink-50 to-rose-50 rounded-lg p-4 shadow-sm border border-pink-100 hover:shadow-md transition-shadow duration-300">
+          <div className="flex items-center gap-2">
+            <div className="p-2 bg-pink-100 rounded-lg">
+              <Users className="w-4 h-4 text-pink-600" />
+            </div>
+            <div>
+              <div className="text-sm font-medium text-gray-600">Children Members</div>
+              <div className="text-lg font-bold text-pink-700">
+                <AnimatedNumber value={stats.childrenMembersCount} />
               </div>
             </div>
           </div>

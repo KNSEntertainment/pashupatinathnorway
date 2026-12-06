@@ -175,13 +175,13 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 							<section>
 								<div className="hidden md:flex justify-between items-center mb-4">
 									<h3 className="text-xl font-semibold text-gray-900">{tr("family_members")}</h3>
-									<button type="button" onClick={form.addFamilyMember} disabled={!form.isMainApplicantOver15() || !!form.errors.personalNumber} className={`bg-brand_secondary text-white px-4 py-2 rounded-lg transition-colors text-sm font-medium ${!form.isMainApplicantOver15() || !!form.errors.personalNumber ? "opacity-50 cursor-not-allowed" : "hover:bg-rd-700"}`}>
+									<button type="button" onClick={form.addFamilyMember} disabled={!form.isMainApplicantAdult() || !!form.errors.personalNumber} className={`bg-brand_secondary text-white px-4 py-2 rounded-lg transition-colors text-sm font-medium ${!form.isMainApplicantAdult() || !!form.errors.personalNumber ? "opacity-50 cursor-not-allowed" : "hover:bg-rd-700"}`}>
 										{tr("add_children_u15")}
 									</button>
 								</div>
 								<div className="flex flex-col md:hidden mb-4">
 									<h3 className="text-xl font-semibold text-gray-900">{tr("family_members")}</h3>
-									<button type="button" onClick={form.addFamilyMember} disabled={!form.isMainApplicantOver15() || !!form.errors.personalNumber} className={`bg-brand_secondary text-white px-4 py-2 rounded-lg transition-colors text-sm font-medium ${!form.isMainApplicantOver15() || !!form.errors.personalNumber ? "opacity-50 cursor-not-allowed" : "hover:bg-rd-700"}`}>
+									<button type="button" onClick={form.addFamilyMember} disabled={!form.isMainApplicantAdult() || !!form.errors.personalNumber} className={`bg-brand_secondary text-white px-4 py-2 rounded-lg transition-colors text-sm font-medium ${!form.isMainApplicantAdult() || !!form.errors.personalNumber ? "opacity-50 cursor-not-allowed" : "hover:bg-rd-700"}`}>
 										{tr("add_children_u15")}
 									</button>
 								</div>
@@ -299,7 +299,7 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 								<div className="space-y-3">
 									<div className="flex items-start gap-3">
 										<div className="w-2 h-2 rounded-full bg-brand_primary mt-2 flex-shrink-0" />
-										<p className="text-gray-700 leading-relaxed text-sm">Membership fee is FREE and forms for children under 15 years of age must be filled by parents/guardians.</p>
+										<p className="text-gray-700 leading-relaxed text-sm">{tr("membership_info_1")}</p>
 									</div>
 									<div className="flex items-start gap-3">
 										<div className="w-2 h-2 rounded-full bg-brand_primary mt-2 flex-shrink-0" />

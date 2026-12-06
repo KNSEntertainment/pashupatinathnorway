@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/lib/mongodb';
 import Membership from '@/models/Membership.Model';
 import { requireAdmin } from '@/lib/apiAuth';
+import { normalizePersonalNumber, toCsv } from '@/lib/membership';
 
 export async function POST(request: NextRequest) {
   try {
     const auth = await requireAdmin();
     if (auth.response) return auth.response;
+
+    await connectDB();
 
     const { unverifiedPersonalNumbers } = await request.json();
 
@@ -16,11 +20,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get unverified members details for export
+    const normalizedPNs = unverifiedPersonalNumbers
+      .map((pn: unknown) => normalizePersonalNumber(String(pn ?? '')))
+      .filter((pn: string) => /^\d{11}$/.test(pn));
+
+    // Get unverified non-blocked members details for export (all types including Children)
     const unverifiedMembers = await Membership.find({
-      personalNumber: { $in: unverifiedPersonalNumbers },
-      membershipType: 'General'
-    }).select('firstName lastName email phone address city postalCode personalNumber osloVerificationStatus createdAt').lean();
+      personalNumber: { $in: normalizedPNs },
+      membershipStatus: { $ne: 'blocked' },
+    }).select('firstName lastName email phone address city postalCode personalNumber membershipType osloVerificationStatus createdAt').lean();
 
     if (unverifiedMembers.length === 0) {
       return NextResponse.json(
@@ -29,37 +37,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create CSV content
-    const headers = [
-      'FirstName',
-      'LastName', 
-      'Email',
-      'Phone',
-      'Address',
-      'City',
-      'PostalCode',
-      'PersonalNumber',
-      'VerificationStatus',
-      'RegistrationDate'
-    ];
+    const csvRows = unverifiedMembers.map((member) => ({
+      FirstName: member.firstName,
+      LastName: member.lastName,
+      Email: member.email,
+      Phone: member.phone,
+      Address: member.address,
+      City: member.city,
+      PostalCode: member.postalCode,
+      PersonalNumber: member.personalNumber,
+      MembershipType: member.membershipType,
+      VerificationStatus: member.osloVerificationStatus,
+      RegistrationDate: member.createdAt ? new Date(member.createdAt).toISOString().split('T')[0] : '',
+    }));
 
-    const csvRows = [
-      headers.join(','),
-      ...unverifiedMembers.map(member => [
-        `"${member.firstName}"`,
-        `"${member.lastName}"`,
-        `"${member.email}"`,
-        `"${member.phone}"`,
-        `"${member.address}"`,
-        `"${member.city}"`,
-        `"${member.postalCode}"`,
-        `"${member.personalNumber}"`,
-        `"${member.osloVerificationStatus}"`,
-        `"${member.createdAt.toISOString().split('T')[0]}"`
-      ].join(','))
-    ];
-
-    const csvContent = csvRows.join('\n');
+    const csvContent = toCsv(csvRows);
 
     // Create buffer and return as CSV file
     const buffer = Buffer.from(csvContent, 'utf-8');

@@ -7,24 +7,27 @@ export async function GET() {
     await connectDB();
     
     // Get total counts by membership type
-    const generalMembersCount = await Membership.countDocuments({ 
-      membershipType: "General" 
-    });
-    
-    const activeMembersCount = await Membership.countDocuments({ 
-      membershipType: "Active" 
-    });
-    
-    const executiveMembersCount = await Membership.countDocuments({ 
-      membershipType: "Executive" 
-    });
-    
-    const advisorsCount = await Membership.countDocuments({ 
-      membershipType: "Advisor" 
-    });
-    
+    const [
+      childrenMembersCount,
+      generalMembersCount,
+      activeMembersCount,
+      executiveMembersCount,
+      advisorsCount,
+    ] = await Promise.all([
+      Membership.countDocuments({ membershipType: "Children" }),
+      Membership.countDocuments({ membershipType: "General" }),
+      Membership.countDocuments({ membershipType: "Active" }),
+      Membership.countDocuments({ membershipType: "Executive" }),
+      Membership.countDocuments({ membershipType: "Advisor" }),
+    ]);
+
     // Get total members
-    const totalMembers = generalMembersCount + activeMembersCount + executiveMembersCount + advisorsCount;
+    const totalMembers =
+      childrenMembersCount +
+      generalMembersCount +
+      activeMembersCount +
+      executiveMembersCount +
+      advisorsCount;
     
     // Get recent registrations (last 30 days)
     const thirtyDaysAgo = new Date();
@@ -75,6 +78,7 @@ export async function GET() {
     
     return NextResponse.json({
       totalMembers,
+      childrenMembersCount,
       generalMembersCount,
       activeMembersCount,
       executiveMembersCount,

@@ -1,0 +1,45 @@
+name: Promote Children Turning 16
+
+on:
+  schedule:
+    - cron: "0 8 * * *" # 8:00 AM UTC every day
+  workflow_dispatch: # Allow manual triggering for testing
+
+env:
+  TZ: Europe/Oslo
+
+jobs:
+  promote-aged-out-children:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Promote children who turned 16 and send notification emails
+        run: |
+          TARGET_URL="${{ secrets.PRODUCTION_URL }}"
+          if [ -z "$TARGET_URL" ]; then
+            TARGET_URL="https://nepalihindu.no"
+          fi
+
+          echo "Target URL: $TARGET_URL/api/membership/promote-aged-out-children"
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+            -H "Content-Type: application/json" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -d '{}' \
+            "$TARGET_URL/api/membership/promote-aged-out-children")
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+
+          echo "HTTP Status: $HTTP_CODE"
+          echo "Response: $BODY"
+
+          if echo "$BODY" | grep -q '"success":true'; then
+            echo "✅ Aged-out children promotion processed successfully"
+          elif [ "$HTTP_CODE" = "000" ]; then
+            echo "❌ Could not reach server."
+            exit 1
+          else
+            echo "❌ Request failed with HTTP $HTTP_CODE"
+            exit 1
+          fi

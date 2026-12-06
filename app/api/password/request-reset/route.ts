@@ -42,12 +42,13 @@ export async function POST(request: NextRequest) {
 		let member = null;
 		let userType: 'member' | 'user' = 'member';
 		
-		// For member self-request, only allow approved members
+		// For member self-request, only allow approved login-eligible members (exclude Children)
 		if (!isAdminRequest) {
 			// First try to find in Membership model
 			member = await Membership.findOne({ 
 				email: normalizedEmail,
-				membershipStatus: 'approved'
+				membershipStatus: 'approved',
+				membershipType: { $ne: 'Children' },
 			});
 			
 			// If not found in Membership, try User model (for admins)
@@ -65,8 +66,11 @@ export async function POST(request: NextRequest) {
 				);
 			}
 		} else {
-			// Admin request - find in either model
-			member = await Membership.findOne({ email: normalizedEmail });
+			// Admin request - find non-Children member first, then User model
+			member = await Membership.findOne({
+				email: normalizedEmail,
+				membershipType: { $ne: 'Children' },
+			});
 			if (!member) {
 				user = await User.findOne({ email: normalizedEmail });
 				if (user) {

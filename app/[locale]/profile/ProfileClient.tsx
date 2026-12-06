@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import Image from "next/image";
 import { Membership } from "@/types";
+import { getMembershipTypeBadgeClass } from "@/lib/membership";
 
 interface Translations {
 	title: string;
@@ -61,7 +62,7 @@ export default function ProfileClient({ translations: t }: Props) {
 
 		// Fetch membership data including profile photo
 		if (session?.user?.email) {
-			fetch(`/api/membership?email=${encodeURIComponent(session.user.email)}`)
+			fetch(`/api/membership?email=${encodeURIComponent(session.user.email)}&portal=1`)
 				.then((res) => res.json())
 				.then((data) => {
 					if (Array.isArray(data) && data.length > 0) {
@@ -152,7 +153,7 @@ export default function ProfileClient({ translations: t }: Props) {
 
 			// Refresh membership data
 			if (session?.user?.email) {
-				const membershipResponse = await fetch(`/api/membership?email=${encodeURIComponent(session.user.email)}`);
+				const membershipResponse = await fetch(`/api/membership?email=${encodeURIComponent(session.user.email)}&portal=1`);
 				const membershipData = await membershipResponse.json();
 				if (Array.isArray(membershipData) && membershipData.length > 0) {
 					setMembershipData(membershipData[0]);
@@ -335,7 +336,7 @@ export default function ProfileClient({ translations: t }: Props) {
 
 								<div className="flex flex-col w-fit space-y-2">
 									<label className="text-sm font-semibold text-gray-900">{t.membershipType}</label>
-									<Badge variant="outline" className={`capitalize ${membershipData.membershipType === "General" ? "bg-blue-50 text-blue-700 border-blue-200" : membershipData.membershipType === "Active" ? "bg-green-50 text-green-700 border-green-200" : membershipData.membershipType === "Executive" ? "bg-purple-50 text-purple-700 border-purple-200" : membershipData.membershipType === "Advisor" ? "bg-orange-50 text-orange-700 border-orange-200" : "bg-gray-50 text-gray-700 border-gray-200"}`}>
+									<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(membershipData.membershipType)}`}>
 										{membershipData.membershipType}
 									</Badge>
 								</div>

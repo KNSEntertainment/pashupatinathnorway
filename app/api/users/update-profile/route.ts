@@ -50,7 +50,10 @@ export async function PATCH(request: NextRequest) {
 		await connectDB();
 
 		const member = await Membership.findOneAndUpdate(
-			{ email: session.user.email.toLowerCase() },
+			{
+				email: session.user.email.toLowerCase(),
+				membershipType: { $ne: 'Children' },
+			},
 			filteredData,
 			{ new: true }
 		);

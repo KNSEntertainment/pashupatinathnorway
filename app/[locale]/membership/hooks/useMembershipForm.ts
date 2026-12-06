@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FormData, FormErrors, FamilyMember } from "@/components/membership/types/membership";
 import { INITIAL_FORM_DATA } from "@/components/membership/types/membership";
+import { ADULT_MINIMUM_AGE, isAdultAge, isChildAge } from "@/lib/membership";
 import { validateNorwegianPersonalNumber, validatePartialPersonalNumber, validateFamilyMemberPersonalNumber, calculateAgeFromPersonalNumber, validatePhoneNumber, validateEmail } from "@/components/membership/lib/validation";
 import { getPostalCodeInfo } from "@/lib/postalCodeLookup";
 
@@ -151,8 +152,8 @@ export function useMembershipForm() {
 			setError("personalNumber", "Unable to determine age from personal number. Please check the digits.");
 			return;
 		}
-		if (age <= 15) {
-			setError("personalNumber", "You must be over 15 years old to fill this form. Children under 15 can be added as family members below.");
+		if (isChildAge(age)) {
+			setError("personalNumber", `You must be at least ${ADULT_MINIMUM_AGE} years old to fill this form. Children under ${ADULT_MINIMUM_AGE} can be added as family members below.`);
 			return;
 		}
 
@@ -267,10 +268,10 @@ export function useMembershipForm() {
 	};
 
 	// --- Derived state ---
-	const isMainApplicantOver15 = (): boolean => {
+	const isMainApplicantAdult = (): boolean => {
 		if (!formData.personalNumber || !validateNorwegianPersonalNumber(formData.personalNumber)) return false;
 		const age = calculateAgeFromPersonalNumber(formData.personalNumber);
-		return age !== null && age > 15;
+		return isAdultAge(age);
 	};
 
 	// --- Form validity ---
@@ -280,7 +281,7 @@ export function useMembershipForm() {
 		if (!firstName || !lastName || !email || !phone || !personalNumber || !address || !city || !postalCode || !agreeTerms) return false;
 		if (Object.values(errors).some(Boolean)) return false;
 		if (personalNumberStatus === "exists") return false;
-		if (!isMainApplicantOver15()) return false;
+		if (!isMainApplicantAdult()) return false;
 		if (!validatePhoneNumber(phone)) return false;
 		if (!validateNorwegianPersonalNumber(personalNumber)) return false;
 		if (!validateEmail(email)) return false;
@@ -290,7 +291,7 @@ export function useMembershipForm() {
 			if (familyMemberErrors[`${member.id}-personalNumber`] || familyMemberErrors[`${member.id}-required`] || familyMemberErrors[`${member.id}-email`] || familyMemberErrors[`${member.id}-phone`]) return false;
 			if (!validateNorwegianPersonalNumber(member.personalNumber)) return false;
 			const age = calculateAgeFromPersonalNumber(member.personalNumber);
-			if (age === null || age >= 15) return false;
+			if (!isChildAge(age)) return false;
 			if (!validateEmail(member.email)) return false;
 			if (member.phone && !validatePhoneNumber(member.phone)) return false;
 		}
@@ -341,8 +342,8 @@ export function useMembershipForm() {
 			if (age === null) {
 				newErrors.personalNumber = "Unable to determine age from personal number. Please check the digits.";
 				hasError = true;
-			} else if (age <= 15) {
-				newErrors.personalNumber = "You must be over 15 years old to fill this form.";
+			} else if (isChildAge(age)) {
+				newErrors.personalNumber = `You must be at least ${ADULT_MINIMUM_AGE} years old to fill this form.`;
 				hasError = true;
 			}
 		}
@@ -442,7 +443,7 @@ export function useMembershipForm() {
 		addFamilyMember,
 		removeFamilyMember,
 		updateFamilyMember,
-		isMainApplicantOver15,
+		isMainApplicantAdult,
 		isFormValid,
 		validateAll,
 		submitForm,

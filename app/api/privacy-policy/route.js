@@ -199,7 +199,7 @@ function getDefaultPrivacyPolicy() {
     },
     childrensPrivacy: {
       title: "Children's Privacy",
-      content: "For children under 15 years of age, membership applications must be submitted by parents or legal guardians. We only collect minimal necessary information about children and ensure their privacy is protected in accordance with applicable laws."
+      content: "For children under 16 years of age, membership applications must be submitted by parents or legal guardians. We only collect minimal necessary information about children and ensure their privacy is protected in accordance with applicable laws."
     },
     policyUpdates: {
       title: "Policy Updates",

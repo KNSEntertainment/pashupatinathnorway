@@ -63,7 +63,7 @@ export async function sendGeneralMemberWelcomeEmail({ name, email, membershipId,
 		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER}>`,
 		to: email,
 		subject: "Welcome to Pashupatinath Norway Temple - General Member Registration Received",
-		text: `Hello ${name},\n\nThank you for registering as a General Member with Pashupatinath Norway Temple! Your membership application has been successfully received.${familyMembersText}\n\nYour Membership ID: ${membershipId}\nPlease save this ID for your records. You'll need it for tax document generation and membership verification.\n\nYou are now part of our sacred mission to build the first Nepali Hindu temple in Norway and unite our community. Together, we are creating a spiritual home where our cultural heritage and religious traditions can thrive for generations to come.\n\nWhat happens next:\n• Your application is currently under review by our admin team\n• Once approved, you will become an Active Member with full access to member benefits\n• If you are 15 years or older, you will be eligible for Active Member status upon approval\n• Members under 15 will remain as General Members until they turn 15\n\nAs a General Member, you are already part of our community and will receive updates about temple events and activities.\n\nBest regards,\nPashupatinath Temple Norway Team`,
+		text: `Hello ${name},\n\nThank you for registering as a General Member with Pashupatinath Norway Temple! Your membership application has been successfully received.${familyMembersText}\n\nYour Membership ID: ${membershipId}\nPlease save this ID for your records. You'll need it for tax document generation and membership verification.\n\nYou are now part of our sacred mission to build the first Nepali Hindu temple in Norway and unite our community. Together, we are creating a spiritual home where our cultural heritage and religious traditions can thrive for generations to come.\n\nWhat happens next:\n• Your application is currently under review by our admin team\n• Once approved, you will become an Active Member with full access to member benefits\n• If you are 16 years or older, you will be eligible for Active Member status upon approval\n• Members under 16 are registered as Children Members until they turn 16\n\nAs a General Member, you are already part of our community and will receive updates about temple events and activities.\n\nBest regards,\nPashupatinath Temple Norway Team`,
 		html: `
 			<!DOCTYPE html>
 			<html>
@@ -119,7 +119,7 @@ export async function sendGeneralMemberWelcomeEmail({ name, email, membershipId,
 							</div>
 							<div style="margin: 20px 0;">
 								<p><strong>3. Age-Based Eligibility</strong><br>
-								<span style="color: #666;">Members 15+ become Active Members; under 15 remain General until they turn 15</span></p>
+								<span style="color: #666;">Members 16+ become Active Members upon approval; members under 16 are registered as Children Members until they turn 16</span></p>
 							</div>
 						</div>
 						
@@ -159,6 +159,177 @@ export async function sendGeneralMemberWelcomeEmail({ name, email, membershipId,
 	} catch (error) {
 		console.error("Error sending General Member welcome email:", error);
 		throw new Error("Failed to send General Member welcome email");
+	}
+}
+
+// Children Member welcome email (under 16)
+type sendChildrenMemberWelcomeEmail = {
+	name: string;
+	email: string;
+	membershipId: string;
+};
+
+export async function sendChildrenMemberWelcomeEmail({ name, email, membershipId }: sendChildrenMemberWelcomeEmail) {
+	const mailOptions = {
+		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
+		to: email,
+		subject: "Welcome to Pashupatinath Norway Temple - Children Membership Registered",
+		text: `Hello ${name},\n\nWelcome to Pashupatinath Norway Temple! Your Children Membership (under 16) has been registered and approved.\n\nYour Membership ID: ${membershipId}\nPlease keep this ID for your records.\n\nWhen you turn 16 years old, your membership will automatically be promoted and we will notify you with instructions to set up your own email and password for the member portal.\n\nBest regards,\nPashupatinath Norway Temple Team`,
+		html: `
+			<!DOCTYPE html>
+			<html>
+			<head>
+				<style>
+					body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+					.container { max-width: 600px; margin: 0 auto; padding: 20px; }
+					.header { background: linear-gradient(135deg, #ec4899 0%, #f97316 100%); color: #ffffff; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+					.content { background: #ffffff; padding: 30px; border-radius: 0 0 10px 10px; }
+					.footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+				</style>
+			</head>
+			<body>
+				<div class="container">
+					<div class="header">
+						<h1>Welcome to Pashupatinath Norway Temple!</h1>
+						<p style="margin: 10px 0 0 0; font-size: 18px;">Children Membership Registered</p>
+					</div>
+					<div class="content">
+						<p>Hello <strong>${name}</strong>,</p>
+						<p>Welcome to Pashupatinath Norway Temple! Your <strong>Children Membership</strong> (for members under 16) has been registered and approved.</p>
+						<div style="background: #fdf2f8; border-left: 4px solid #ec4899; padding: 20px; margin: 20px 0; border-radius: 5px;">
+							<h3 style="margin: 0 0 10px 0; color: #be185d;">Your Membership ID</h3>
+							<p style="margin: 0; font-size: 18px; font-weight: bold; font-family: monospace;">${membershipId}</p>
+						</div>
+						<p>When you turn <strong>16 years old</strong>, the system will automatically promote your membership and send an email with instructions to set up your own personal email and password for your member portal.</p>
+						<p>Best regards,<br><strong>Pashupatinath Norway Temple Team</strong></p>
+					</div>
+					<div class="footer">
+						<p>This is an automated email. Please do not reply to this message.</p>
+					</div>
+				</div>
+			</body>
+			</html>
+		`,
+	};
+
+	const htmlContentWithFooter = await addEmailFooter(email, mailOptions.html);
+	mailOptions.html = htmlContentWithFooter;
+
+	const { error } = await resend.emails.send({
+		from: mailOptions.from,
+		to: [email],
+		subject: mailOptions.subject,
+		text: mailOptions.text,
+		html: mailOptions.html,
+	});
+
+	if (error) {
+		console.error("Error sending Children welcome email:", error);
+		throw new Error("Failed to send Children welcome email");
+	}
+}
+
+// Age-16 automatic promotion email
+type sendAge16PromotionEmail = {
+	name: string;
+	email: string;
+	membershipId: string;
+	promotedTo: "Active" | "General";
+	setupToken?: string;
+	requiresEmailSetup?: boolean;
+};
+
+export async function sendAge16PromotionEmail({
+	name,
+	email,
+	membershipId,
+	promotedTo,
+	setupToken,
+	requiresEmailSetup = false,
+}: sendAge16PromotionEmail) {
+	const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+	const setupUrl = setupToken ? `${baseUrl}/en/set-password?token=${setupToken}` : "";
+	const isActive = promotedTo === "Active" && Boolean(setupUrl);
+
+	const subject = isActive
+		? "Congratulations on Turning 16! Your Membership is Now Active - Pashupatinath Norway Temple"
+		: "Congratulations on Turning 16! Membership Promoted to General Member - Pashupatinath Norway Temple";
+
+	const emailPromptText = requiresEmailSetup
+		? "Because your account currently shares a family email address, you will be asked to enter your own personal email address and create a password."
+		: "Please set your password (and verify your personal email if needed) to access your member portal.";
+
+	const text = isActive
+		? `Hello ${name},\n\nCongratulations on turning 16! Your Children Membership (ID: ${membershipId}) with Pashupatinath Norway Temple has been automatically promoted to Active Member.\n\n${emailPromptText}\n\nSet up your account here:\n${setupUrl}\n\nThis link is valid for 7 days.\n\nBest regards,\nPashupatinath Norway Temple Team`
+		: `Hello ${name},\n\nCongratulations on turning 16! Your Children Membership (ID: ${membershipId}) with Pashupatinath Norway Temple has been automatically promoted to General Member.\n\nYour membership is now queued for verification and admin approval to become an Active Member. Once approved, we will send you a link to set up your own personal email and password for the member portal.\n\nIf you would like to update your email address from a parent's email to your own email, please contact us at post@nepalihindu.no.\n\nBest regards,\nPashupatinath Norway Temple Team`;
+
+	const html = `
+		<!DOCTYPE html>
+		<html>
+		<head>
+			<style>
+				body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+				.container { max-width: 600px; margin: 0 auto; padding: 20px; }
+				.header { background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+				.content { background: #ffffff; padding: 30px; border-radius: 0 0 10px 10px; }
+				.button { display: inline-block; background: #059669; color: #ffffff !important; padding: 12px 28px; text-decoration: none; border-radius: 6px; margin: 20px 0; font-weight: bold; }
+				.box { background: #f0fdf4; border-left: 4px solid #10b981; padding: 16px; margin: 20px 0; border-radius: 5px; }
+				.footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+			</style>
+		</head>
+		<body>
+			<div class="container">
+				<div class="header">
+					<h1>🎉 Congratulations on Turning 16!</h1>
+					<p style="margin: 10px 0 0 0; font-size: 18px;">Your Membership Has Been Promoted</p>
+				</div>
+				<div class="content">
+					<p>Hello <strong>${name}</strong>,</p>
+					<p>Happy 16th birthday! Your Children Membership (ID: <code>${membershipId}</code>) with Pashupatinath Norway Temple has been automatically promoted to <strong>${promotedTo} Member</strong>.</p>
+					${
+						isActive
+							? `
+						<div class="box">
+							<p style="margin: 0;"><strong>Next Step: Set Up Your Email & Password</strong></p>
+							<p style="margin: 8px 0 0 0;">${emailPromptText}</p>
+						</div>
+						<center>
+							<a href="${setupUrl}" class="button">Set Up Email & Password</a>
+						</center>
+						<p style="background: #f9fafb; padding: 10px; border-radius: 5px; word-break: break-all; font-size: 13px;">${setupUrl}</p>
+						<p><strong>Note:</strong> This link is valid for 7 days.</p>
+					`
+							: `
+						<div class="box">
+							<p style="margin: 0;"><strong>What Happens Next?</strong></p>
+							<p style="margin: 8px 0 0 0;">Your membership is now in review/verification to become an <strong>Active Member</strong>. Once approved, you will receive an email inviting you to set up your own email and password for the member portal.</p>
+						</div>
+						<p>If your profile currently uses a parent or guardian's email address and you would like to update it to your own email, please contact us at <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a>.</p>
+					`
+					}
+					<p>Best regards,<br><strong>Pashupatinath Norway Temple Team</strong></p>
+				</div>
+				<div class="footer">
+					<p>This is an automated email. Please do not reply to this message.</p>
+				</div>
+			</div>
+		</body>
+		</html>
+	`;
+
+	const htmlWithFooter = await addEmailFooter(email, html);
+
+	const { error } = await resend.emails.send({
+		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
+		to: [email],
+		subject,
+		text,
+		html: htmlWithFooter,
+	});
+
+	if (error) {
+		console.error("Error sending age-16 promotion email:", error);
+		throw new Error("Failed to send age-16 promotion email");
 	}
 }
 

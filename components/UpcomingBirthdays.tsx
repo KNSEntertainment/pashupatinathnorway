@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar, Gift, Mail, Phone, User, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import Image from "next/image";
+import { getMembershipTypeBadgeClass } from "@/lib/membership";
 
 interface BirthdayMember {
 	_id: string;
@@ -148,7 +149,7 @@ export default function UpcomingBirthdays() {
 								<div>
 									<h4 className="font-semibold text-gray-900">{member.fullName}</h4>
 									<div className="flex items-center gap-2 text-sm text-gray-600">
-										<Badge variant="outline" className={`capitalize ${member.membershipType === "general" ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-green-50 text-green-700 border-green-200"}`}>
+										<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(member.membershipType)}`}>
 											{member.membershipType}
 										</Badge>
 									</div>

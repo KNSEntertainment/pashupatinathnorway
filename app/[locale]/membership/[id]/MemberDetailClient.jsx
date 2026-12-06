@@ -3,6 +3,7 @@ import Image from "next/image";
 import { Calendar, Mail, Phone, MapPin, Briefcase, User, IdCard, Heart, CheckCircle, Clock, XCircle, Award, Users } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { getMembershipTypeBadgeClass, getMembershipTypeLabel, isBoardMembershipType } from "@/lib/membership";
 
 export default function MemberDetailClient({ member }) {
 	if (!member) {
@@ -44,28 +45,13 @@ export default function MemberDetailClient({ member }) {
 		);
 	};
 
-	// Membership type badge
+	// Membership type badge (single source of truth)
 	const getMembershipTypeBadge = (type) => {
-		const typeConfig = {
-			active: {
-				icon: Award,
-				label: "Executive Member",
-				className: "bg-blue-100 text-brand_primary border-blue-300",
-			},
-			general: {
-				icon: Users,
-				label: "General Member",
-				className: "bg-purple-100 text-purple-800 border-purple-300",
-			},
-		};
-
-		const config = typeConfig[type] || typeConfig.general;
-		const Icon = config.icon;
-
+		const Icon = isBoardMembershipType(type) ? Award : Users;
 		return (
-			<Badge className={`${config.className} px-3 py-1 flex items-center gap-2`} variant="outline">
+			<Badge className={`${getMembershipTypeBadgeClass(type)} px-3 py-1 flex items-center gap-2`} variant="outline">
 				<Icon size={16} />
-				{config.label}
+				{getMembershipTypeLabel(type)}
 			</Badge>
 		);
 	};

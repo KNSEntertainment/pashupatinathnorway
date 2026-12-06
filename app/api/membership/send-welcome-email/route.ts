@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import { sendWelcomeEmail } from "@/lib/email";
-import crypto from "crypto";
 import { requireAdmin } from "@/lib/apiAuth";
+import { createPasswordSetupToken, isLoginEligibleType } from "@/lib/membership";
 
 interface FamilyMember {
 	firstName: string;
@@ -40,11 +40,11 @@ export async function POST(request: Request) {
 			}, { status: 404 });
 		}
 
-		// Check if membership is approved
-		if (membership.membershipStatus !== "approved") {
+		// Check if membership is approved and login-eligible (exclude Children / General)
+		if (membership.membershipStatus !== "approved" || !isLoginEligibleType(membership.membershipType)) {
 			return NextResponse.json({ 
 				success: false, 
-				error: "Membership is not approved" 
+				error: "Welcome password setup email is only available for approved Active, Executive, or Advisor members" 
 			}, { status: 400 });
 		}
 
@@ -57,8 +57,7 @@ export async function POST(request: Request) {
 		}
 
 		// Generate a setup token (valid for 24 hours)
-		const setupToken = crypto.randomBytes(32).toString('hex');
-		const tokenExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours from now
+		const { token: setupToken, expiry: tokenExpiry } = createPasswordSetupToken(24);
 
 		// Save the token to the membership record
 		await Membership.findByIdAndUpdate(membershipId, {
