@@ -5,7 +5,7 @@ import useFetchData from "@/hooks/useFetchData";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Eye, CheckCircle, XCircle, Clock, User, Mail, Phone, X, Edit, Download, Upload, ChevronLeft, ChevronRight, AlertTriangle, Plus, Crown, Users, Key, Archive, UserMinus, ShieldCheck } from "lucide-react";
+import { Trash2, Eye, CheckCircle, XCircle, Clock, User, Mail, Phone, X, Edit, Download, Upload, ChevronLeft, ChevronRight, AlertTriangle, Plus, Crown, Users, Key, Archive, UserMinus, ShieldCheck, Search } from "lucide-react";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -959,10 +959,23 @@ export default function MembershipsPage() {
 		});
 	};
 
+	const hasActiveFilters = Boolean(search || statusFilter || typeFilter || osloStatusFilter || brregReasonFilter || yearFilter);
+	const clearAllFilters = () => {
+		setSearch("");
+		setStatusFilter("");
+		setTypeFilter("");
+		setOsloStatusFilter("");
+		setBrregReasonFilter("");
+		setYearFilter("");
+		setCurrentPage(1);
+	};
+	const filterSelectClass =
+		"w-full h-10 px-3 text-sm bg-white border border-gray-300 rounded-lg text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent";
+
 	return (
 		<DashboardPageLayout title="Members" description="Manage temple membership applications and accounts" icon="Users">
 			{/* Tab Navigation */}
-			<div className="mb-8">
+			<div className="mb-6">
 				<div className="border-b border-gray-200">
 					<nav className="-mb-px flex space-x-8">
 						<button onClick={() => setActiveTab("members")} className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${activeTab === "members" ? "border-brand_primary text-brand_secondary" : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"}`}>
@@ -1003,10 +1016,8 @@ export default function MembershipsPage() {
 				/>
 			) : (
 				<>
-					<div className="mb-8">
-						<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-							<div></div>
-							<div className="flex flex-wrap items-center gap-3">
+					<div className="mb-4">
+						<div className="flex flex-wrap items-center justify-end gap-3">
 								<Button onClick={() => setAddingMember(true)} size="sm" className="flex items-center gap-2">
 									<Plus className="w-4 h-4" />
 									Add Member
@@ -1114,65 +1125,125 @@ export default function MembershipsPage() {
 									</AlertDialogContent>
 								</AlertDialog>
 							</div>
-						</div>
 					</div>
 
 					{/* Filters Section */}
-					<div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-6">
-						<div className="flex flex-col lg:flex-row gap-4">
-							<div className="flex-1">
+					<div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 mb-6 space-y-3">
+						<div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+							<div className="relative flex-1 min-w-0">
+								<Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
 								<input
 									type="text"
 									placeholder="Search members by name, email, phone, or personal number..."
-									className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+									className="w-full h-10 pl-9 pr-9 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
 									value={search}
 									onChange={(e) => {
 										setSearch(e.target.value);
 										setCurrentPage(1);
 									}}
 								/>
+								{search && (
+									<button
+										type="button"
+										onClick={() => {
+											setSearch("");
+											setCurrentPage(1);
+										}}
+										aria-label="Clear search"
+										className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5"
+									>
+										<X className="w-4 h-4" />
+									</button>
+								)}
 							</div>
-							<div className="flex flex-wrap gap-3">
-								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
-									<option value="">All Status</option>
-									<option value="pending">Pending</option>
-									<option value="approved">Approved</option>
-									<option value="blocked">Blocked</option>
-								</select>
-								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}>
-									<option value="">All Types</option>
-									{MEMBERSHIP_TYPES.map((type) => (
-										<option key={type} value={type}>
-											{MEMBERSHIP_TYPE_CONFIG[type].label}
-										</option>
-									))}
-								</select>
-								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={osloStatusFilter} onChange={(e) => { setOsloStatusFilter(e.target.value); setCurrentPage(1); }}>
-									<option value="">All BRREG Status</option>
-									{OSLO_VERIFICATION_STATUSES.map((st) => (
-										<option key={st} value={st}>
-											{OSLO_VERIFICATION_CONFIG[st].label}
-										</option>
-									))}
-									<option value="needs_action">Follow-up Needed + Rejected</option>
-								</select>
-								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={brregReasonFilter} onChange={(e) => { setBrregReasonFilter(e.target.value); setCurrentPage(1); }}>
-									<option value="">All BRREG Reasons</option>
-									{BRREG_REASON_CODES.map((code) => (
-										<option key={code} value={code}>
-											{BRREG_REASON_CONFIG[code].shortLabel}
-										</option>
-									))}
-								</select>
-								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={yearFilter} onChange={(e) => { setYearFilter(e.target.value); setCurrentPage(1); }}>
-									<option value="">All Joined Years</option>
-									{availableJoinedYears.map((yr) => (
-										<option key={yr} value={String(yr)}>
-											Joined {yr}
-										</option>
-									))}
-								</select>
-							</div>
+							{hasActiveFilters && (
+								<Button type="button" variant="outline" size="sm" onClick={clearAllFilters} className="h-10 px-3 shrink-0 text-gray-600">
+									<X className="w-4 h-4 mr-1.5" />
+									Clear filters
+								</Button>
+							)}
+						</div>
+
+						<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+							<select
+								aria-label="Filter by membership status"
+								className={filterSelectClass}
+								value={statusFilter}
+								onChange={(e) => {
+									setStatusFilter(e.target.value);
+									setCurrentPage(1);
+								}}
+							>
+								<option value="">All Status</option>
+								<option value="pending">Pending</option>
+								<option value="approved">Approved</option>
+								<option value="blocked">Blocked</option>
+							</select>
+							<select
+								aria-label="Filter by membership type"
+								className={filterSelectClass}
+								value={typeFilter}
+								onChange={(e) => {
+									setTypeFilter(e.target.value);
+									setCurrentPage(1);
+								}}
+							>
+								<option value="">All Types</option>
+								{MEMBERSHIP_TYPES.map((type) => (
+									<option key={type} value={type}>
+										{MEMBERSHIP_TYPE_CONFIG[type].label}
+									</option>
+								))}
+							</select>
+							<select
+								aria-label="Filter by BRREG status"
+								className={filterSelectClass}
+								value={osloStatusFilter}
+								onChange={(e) => {
+									setOsloStatusFilter(e.target.value);
+									setCurrentPage(1);
+								}}
+							>
+								<option value="">All BRREG Status</option>
+								{OSLO_VERIFICATION_STATUSES.map((st) => (
+									<option key={st} value={st}>
+										{OSLO_VERIFICATION_CONFIG[st].label}
+									</option>
+								))}
+								<option value="needs_action">Follow-up Needed + Rejected</option>
+							</select>
+							<select
+								aria-label="Filter by BRREG reason"
+								className={filterSelectClass}
+								value={brregReasonFilter}
+								onChange={(e) => {
+									setBrregReasonFilter(e.target.value);
+									setCurrentPage(1);
+								}}
+							>
+								<option value="">All BRREG Reasons</option>
+								{BRREG_REASON_CODES.map((code) => (
+									<option key={code} value={code}>
+										{BRREG_REASON_CONFIG[code].shortLabel}
+									</option>
+								))}
+							</select>
+							<select
+								aria-label="Filter by joined year"
+								className={filterSelectClass}
+								value={yearFilter}
+								onChange={(e) => {
+									setYearFilter(e.target.value);
+									setCurrentPage(1);
+								}}
+							>
+								<option value="">All Joined Years</option>
+								{availableJoinedYears.map((yr) => (
+									<option key={yr} value={String(yr)}>
+										Joined {yr}
+									</option>
+								))}
+							</select>
 						</div>
 					</div>
 
