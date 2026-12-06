@@ -167,6 +167,8 @@ export default function AuditLogsManagement() {
 			bulk_upload_donations: "Bulk Upload Donations",
 			bulk_upload_memberships: "Bulk Upload Memberships",
 			crosscheck_personal_numbers: "Crosscheck Personal Numbers",
+			apply_brreg_verification: "Apply BRREG Verification",
+			send_queued_approval_emails: "Send Queued Login Emails",
 			download_members_excel: "Download Members Excel",
 			download_members_csv: "Download Members CSV",
 			generate_tax_document: "Generate Tax Document",

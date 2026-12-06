@@ -26,7 +26,11 @@ const auditLogSchema = new mongoose.Schema(
 			filters: {
 				search: { type: String },
 				statusFilter: { type: String },
-				typeFilter: { type: String }
+				typeFilter: { type: String },
+				osloStatusFilter: { type: String },
+				brregReasonFilter: { type: String },
+				yearFilter: { type: String },
+				exportPreset: { type: String },
 			},
 			personalNumber: { type: String },
 			year: { type: Number },

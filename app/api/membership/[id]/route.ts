@@ -80,10 +80,18 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 	updateData.membershipStatus = transition.membershipStatus;
 
 	if (
-		data.osloVerificationStatus !== undefined &&
-		data.osloVerificationStatus !== existingMembership.osloVerificationStatus
+		(data.osloVerificationStatus !== undefined &&
+			data.osloVerificationStatus !== existingMembership.osloVerificationStatus) ||
+		(data.osloVerificationReason !== undefined &&
+			data.osloVerificationReason !== existingMembership.osloVerificationReason) ||
+		(data.osloVerificationNote !== undefined &&
+			data.osloVerificationNote !== existingMembership.osloVerificationNote)
 	) {
 		updateData.osloVerificationUpdatedAt = new Date();
+	}
+
+	if (data.osloVerificationStatus === "verified" && data.osloVerificationReason === undefined) {
+		updateData.osloVerificationReason = "";
 	}
 
 	const nowIso = new Date().toISOString();

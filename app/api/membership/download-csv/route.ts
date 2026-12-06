@@ -4,7 +4,13 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import Membership from "@/models/Membership.Model";
 import AuditLog from "@/models/AuditLog.Model";
 import connectDB from "@/lib/mongodb";
-import { calculateAgeFromPersonalNumber, toCsv } from "@/lib/membership";
+import {
+	ExportableMemberDoc,
+	buildMemberExportMongoQuery,
+	formatMemberExportRows,
+	parseMemberExportFilters,
+	toCsv,
+} from "@/lib/membership";
 
 export async function GET(request: NextRequest) {
 	let auditLog = null;
@@ -12,21 +18,19 @@ export async function GET(request: NextRequest) {
 	try {
 		await connectDB();
 
-		// Check authentication and admin role
 		const session = await getServerSession(authOptions);
 		if (!session?.user || session.user.role !== "admin") {
 			return NextResponse.json({ error: "Unauthorized. Admin access required." }, { status: 401 });
 		}
 
-		// Get query parameters for filtering
 		const { searchParams } = new URL(request.url);
-		const search = searchParams.get("search") || "";
-		const statusFilter = searchParams.get("status") || "";
-		const typeFilter = searchParams.get("type") || "";
+		const filters = parseMemberExportFilters(searchParams);
 
-		// Create initial audit log entry
 		const userAgent = request.headers.get("user-agent") || "Unknown";
-		const ipAddress = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "Unknown";
+		const ipAddress =
+			request.headers.get("x-forwarded-for") ||
+			request.headers.get("x-real-ip") ||
+			"Unknown";
 
 		auditLog = new AuditLog({
 			action: "download_members_csv",
@@ -38,9 +42,13 @@ export async function GET(request: NextRequest) {
 			},
 			details: {
 				filters: {
-					search,
-					statusFilter,
-					typeFilter,
+					search: filters.search,
+					statusFilter: filters.statusFilter,
+					typeFilter: filters.typeFilter,
+					osloStatusFilter: filters.osloStatusFilter,
+					brregReasonFilter: filters.brregReasonFilter,
+					yearFilter: filters.yearFilter,
+					exportPreset: filters.exportPreset,
 				},
 			},
 			ipAddress,
@@ -50,80 +58,24 @@ export async function GET(request: NextRequest) {
 
 		await auditLog.save();
 
-		// Fetch memberships with filters
-		const query: {
-			membershipStatus?: string;
-			membershipType?: string;
-			$or?: Array<{
-				firstName?: { $regex: string; $options: string };
-				lastName?: { $regex: string; $options: string };
-				email?: { $regex: string; $options: string };
-				phone?: { $regex: string; $options: string };
-				personalNumber?: { $regex: string; $options: string };
-			}>;
-		} = {};
+		const query = buildMemberExportMongoQuery(filters);
+		const memberships = await Membership.find(query).sort({ createdAt: -1 }).lean();
 
-		if (statusFilter) {
-			query.membershipStatus = statusFilter;
-		}
+		const csvData = formatMemberExportRows(memberships as ExportableMemberDoc[], filters.exportPreset);
+		const csvContent = "\uFEFF" + toCsv(csvData);
+		const buffer = Buffer.from(csvContent, "utf-8");
 
-		if (typeFilter) {
-			query.membershipType = typeFilter;
-		}
-
-		const trimmedSearch = search.trim();
-		if (trimmedSearch) {
-			const escapedSearch = trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-			const compactDigits = trimmedSearch.replace(/\s+/g, "");
-			const personalNumberPattern = /^\d+$/.test(compactDigits) ? compactDigits : escapedSearch;
-			query.$or = [
-				{ firstName: { $regex: escapedSearch, $options: "i" } },
-				{ lastName: { $regex: escapedSearch, $options: "i" } },
-				{ email: { $regex: escapedSearch, $options: "i" } },
-				{ phone: { $regex: escapedSearch, $options: "i" } },
-				{ personalNumber: { $regex: personalNumberPattern, $options: "i" } },
-			];
-		}
-
-		const memberships = await Membership.find(query).sort({ createdAt: -1 });
-
-		// Prepare data for CSV
-		const csvData = memberships.map((member) => {
-			const age = calculateAgeFromPersonalNumber(member.personalNumber || "");
-			return {
-				"First Name": member.firstName,
-				"Middle Name": member.middleName || "",
-				"Last Name": member.lastName,
-				Email: member.email,
-				Phone: member.phone,
-				Address: member.address,
-				City: member.city,
-				"Postal Code": member.postalCode,
-				Fylke: member.fylke || "",
-				Kommune: member.kommune || "",
-				"Personal Number": member.personalNumber,
-				Gender: member.gender || "",
-				"Membership Type": member.membershipType,
-				"Membership Status": member.membershipStatus,
-				Age: age !== null ? `${age} years` : "Unknown",
-				"Registration Date": member.createdAt
-					? new Date(member.createdAt).toLocaleDateString("en-US", {
-							year: "numeric",
-							month: "short",
-							day: "numeric",
-						})
-					: "",
-			};
-		});
-
-		// Generate filename with timestamp
 		const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-		const filename = `members_${timestamp}.csv`;
+		const prefix =
+			filters.osloStatusFilter === "follow_up_needed"
+				? "members_followup_needed"
+				: filters.osloStatusFilter === "needs_action"
+					? "members_brreg_action_needed"
+					: filters.exportPreset === "brreg_submission"
+						? `brreg_submission_${filters.yearFilter || "all"}`
+						: "members";
+		const filename = `${prefix}_${timestamp}.csv`;
 
-		// Create blob
-		const buffer = Buffer.from(toCsv(csvData), "utf-8");
-
-		// Update audit log with successful results
 		await AuditLog.findByIdAndUpdate(auditLog._id, {
 			status: "completed",
 			"details.totalRows": memberships.length,
@@ -131,7 +83,6 @@ export async function GET(request: NextRequest) {
 			"details.fileSize": buffer.length,
 		});
 
-		// Return the CSV file
 		return new NextResponse(buffer, {
 			headers: {
 				"Content-Type": "text/csv;charset=utf-8;",
@@ -141,7 +92,6 @@ export async function GET(request: NextRequest) {
 	} catch (error) {
 		console.error("Download CSV error:", error);
 
-		// Update audit log with error details if audit log exists
 		try {
 			if (auditLog && auditLog._id) {
 				await AuditLog.findByIdAndUpdate(auditLog._id, {

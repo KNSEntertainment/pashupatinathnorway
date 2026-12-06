@@ -231,6 +231,13 @@ export function resolveMembershipUpdate(
 			};
 		}
 
+		if (existingType === "Children" && patch.membershipType !== undefined && targetType !== "Children") {
+			return {
+				ok: false,
+				error: `Cannot change membership type for Children members under ${ADULT_MINIMUM_AGE} years old. They remain Children members until they turn ${ADULT_MINIMUM_AGE}.`,
+			};
+		}
+
 		// If admin clicks "approved" on a legacy <16 General/pending record without changing type,
 		// either require them to stay Children/approved or block General->Active promotion.
 		if (existingType === "General" && patch.membershipStatus === "approved" && patch.membershipType === undefined) {
@@ -250,6 +257,14 @@ export function resolveMembershipUpdate(
 			setActiveMemberSince: false,
 			setGeneralMemberSince: false,
 			setBoardTermStart: false,
+		};
+	}
+
+	// Guard Children members without confirmed adult age from having membership type changed manually
+	if (existingType === "Children" && !adult && patch.membershipType !== undefined && targetType !== "Children") {
+		return {
+			ok: false,
+			error: `Cannot change membership type for Children members. They remain Children members until they turn ${ADULT_MINIMUM_AGE}.`,
 		};
 	}
 

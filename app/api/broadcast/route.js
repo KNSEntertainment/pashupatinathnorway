@@ -7,6 +7,7 @@ import { sendSMS } from "@/lib/sms";
 import { sendInternalMessage } from "@/lib/internalMessages";
 import connectDB from "@/lib/mongodb";
 import { processBroadcastEmailChunk, getBroadcastEmailsSentToday, syncBroadcastProgress, DAILY_BROADCAST_EMAIL_LIMIT } from "@/lib/broadcastQueue";
+import { buildGroupRecipientQuery, sanitizeGroupFilters } from "@/lib/broadcastFilters";
 
 export const maxDuration = 60;
 
@@ -21,6 +22,25 @@ export async function GET(request) {
 		}
 
 		const { searchParams } = new URL(request.url);
+		if (searchParams.get("preview") === "1") {
+			const rawGroups = (searchParams.get("recipientGroups") || "")
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
+			const rawBrreg = (searchParams.get("recipientBrregStatuses") || "")
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
+
+			const groupQuery = buildGroupRecipientQuery({
+				recipientGroups: rawGroups,
+				recipientBrregStatuses: rawBrreg,
+			});
+
+			const count = groupQuery ? await Membership.countDocuments(groupQuery) : 0;
+			return NextResponse.json({ count });
+		}
+
 		const page = parseInt(searchParams.get("page")) || 1;
 		const limit = parseInt(searchParams.get("limit")) || 10;
 		const status = searchParams.get("status");
@@ -64,16 +84,32 @@ export async function POST(request) {
 		}
 
 		const body = await request.json();
-		const { subject, content, sendingMethod, recipientType, recipientGroups, individualRecipients, scheduledFor, attachment, attachmentName } = body;
+		const {
+			subject,
+			content,
+			sendingMethod,
+			recipientType,
+			recipientGroups,
+			recipientBrregStatuses,
+			individualRecipients,
+			scheduledFor,
+			attachment,
+			attachmentName,
+		} = body;
 
 		// Validate required fields
 		if (!subject || !content || !sendingMethod || !recipientType) {
 			return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
 		}
 
+		const { validGroups, validBrregStatuses } = sanitizeGroupFilters({
+			recipientGroups,
+			recipientBrregStatuses,
+		});
+
 		// Validate recipient selection
-		if (recipientType === "group" && (!recipientGroups || recipientGroups.length === 0)) {
-			return NextResponse.json({ error: "Please select at least one recipient group" }, { status: 400 });
+		if (recipientType === "group" && validGroups.length === 0 && validBrregStatuses.length === 0) {
+			return NextResponse.json({ error: "Please select at least one membership type or BRREG status group" }, { status: 400 });
 		}
 
 		if (recipientType === "individual" && (!individualRecipients || individualRecipients.length === 0)) {
@@ -85,10 +121,11 @@ export async function POST(request) {
 		if (recipientType === "all") {
 			recipients = await Membership.find({ membershipStatus: "approved" });
 		} else if (recipientType === "group") {
-			recipients = await Membership.find({
-				membershipStatus: "approved",
-				membershipType: { $in: recipientGroups },
+			const groupQuery = buildGroupRecipientQuery({
+				recipientGroups: validGroups,
+				recipientBrregStatuses: validBrregStatuses,
 			});
+			recipients = groupQuery ? await Membership.find(groupQuery) : [];
 		} else if (recipientType === "individual") {
 			recipients = await Membership.find({
 				_id: { $in: individualRecipients },
@@ -108,7 +145,8 @@ export async function POST(request) {
 			sender: session.user.id,
 			sendingMethod,
 			recipientType,
-			recipientGroups: recipientGroups || [],
+			recipientGroups: recipientType === "group" ? validGroups : [],
+			recipientBrregStatuses: recipientType === "group" ? validBrregStatuses : [],
 			individualRecipients: individualRecipients || [],
 			scheduledFor: isScheduled ? new Date(scheduledFor) : null,
 			status: isScheduled ? "pending" : "sending",
@@ -155,6 +193,14 @@ export async function POST(request) {
 		if (!isScheduled) {
 			// 1. Process SMS if selected (up to 20 immediately)
 			if (sendingMethod === "sms" || sendingMethod === "all") {
+				const missingPhoneIds = recipients.filter((r) => !r.phone).map((r) => r._id);
+				if (missingPhoneIds.length > 0) {
+					await BroadcastTracking.updateMany(
+						{ broadcast: broadcast._id, recipient: { $in: missingPhoneIds }, sendingMethod: "sms" },
+						{ status: "failed", errorMessage: "No valid phone number" },
+					);
+				}
+
 				const smsRecipients = recipients.filter((r) => r.phone).slice(0, 20);
 				for (const r of smsRecipients) {
 					try {

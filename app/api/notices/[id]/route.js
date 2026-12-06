@@ -8,7 +8,7 @@ import { requireAdmin } from "@/lib/apiAuth";
 export async function GET(request, { params }) {
 	try {
 		await connectDB();
-		const { id } = params;
+		const { id } = await params;
 		const notice = await Notice.findById(id);
 
 		if (!notice) {
@@ -29,12 +29,13 @@ export async function PUT(request, { params }) {
 		if (auth.response) return auth.response;
 
 		await connectDB();
-		const { id } = params;
+		const { id } = await params;
 
 		const formData = await request.formData();
 
 		const noticetitle = formData.get("noticetitle");
 		const noticedate = formData.get("noticedate");
+		const noticetime = formData.get("noticetime");
 		const notice = formData.get("notice");
 		const noticeImageFile = formData.get("noticeimage");
 
@@ -47,6 +48,7 @@ export async function PUT(request, { params }) {
 		const updateData = {
 			noticetitle: noticetitle || existingNotice.noticetitle,
 			noticedate: noticedate || existingNotice.noticedate,
+			noticetime: noticetime !== null ? noticetime : existingNotice.noticetime,
 			notice: notice || existingNotice.notice,
 		};
 
@@ -80,7 +82,7 @@ export async function DELETE(request, { params }) {
 		if (auth.response) return auth.response;
 
 		await connectDB();
-		const { id } = params;
+		const { id } = await params;
 
 		const notice = await Notice.findById(id);
 		if (!notice) {

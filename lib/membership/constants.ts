@@ -13,6 +13,72 @@ export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
 export const OSLO_VERIFICATION_STATUSES = ["pending", "verified", "rejected", "follow_up_needed"] as const;
 export type OsloVerificationStatus = (typeof OSLO_VERIFICATION_STATUSES)[number];
 
+export const BRREG_REASON_CODES = [
+	"UTGATT",
+	"D_NUMMER",
+	"DOBBELT_MEDLEMSKAP",
+	"UGYLDIG",
+	"OTHER",
+] as const;
+export type BrregReasonCode = (typeof BRREG_REASON_CODES)[number];
+
+export interface BrregReasonMetadata {
+	code: BrregReasonCode;
+	label: string;
+	shortLabel: string;
+	recommendedStatus: "rejected" | "follow_up_needed";
+	badgeClass: string;
+}
+
+export const BRREG_REASON_CONFIG: Record<BrregReasonCode, BrregReasonMetadata> = {
+	UTGATT: {
+		code: "UTGATT",
+		label: "UTGÅTT (Expired / Emigrated)",
+		shortLabel: "UTGÅTT",
+		recommendedStatus: "rejected",
+		badgeClass: "bg-red-50 text-red-700 border-red-200",
+	},
+	D_NUMMER: {
+		code: "D_NUMMER",
+		label: "D-NUMMER (Temporary ID)",
+		shortLabel: "D-NUMMER",
+		recommendedStatus: "follow_up_needed",
+		badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+	},
+	DOBBELT_MEDLEMSKAP: {
+		code: "DOBBELT_MEDLEMSKAP",
+		label: "DOBBELT MEDLEMSKAP (Double Membership)",
+		shortLabel: "DOBBELT MEDLEMSKAP",
+		recommendedStatus: "follow_up_needed",
+		badgeClass: "bg-orange-50 text-orange-700 border-orange-200",
+	},
+	UGYLDIG: {
+		code: "UGYLDIG",
+		label: "UGYLDIG (Invalid Personal Number)",
+		shortLabel: "UGYLDIG",
+		recommendedStatus: "rejected",
+		badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+	},
+	OTHER: {
+		code: "OTHER",
+		label: "Other / Unspecified",
+		shortLabel: "OTHER",
+		recommendedStatus: "follow_up_needed",
+		badgeClass: "bg-slate-50 text-slate-700 border-slate-200",
+	},
+};
+
+export function isValidBrregReasonCode(value: unknown): value is BrregReasonCode {
+	return typeof value === "string" && (BRREG_REASON_CODES as readonly string[]).includes(value);
+}
+
+export function getBrregReasonConfig(code?: string | null): BrregReasonMetadata | null {
+	if (code && isValidBrregReasonCode(code)) {
+		return BRREG_REASON_CONFIG[code];
+	}
+	return null;
+}
+
 export interface OsloVerificationMetadata {
 	value: OsloVerificationStatus;
 	label: string;

@@ -8,6 +8,7 @@ import { DEFAULT_BRREG_REJECTION_NOTE, normalizePersonalNumber } from '@/lib/mem
 interface FlaggedMemberInput {
 	personalNumber: string;
 	reason?: string;
+	reasonCode?: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -23,6 +24,9 @@ export async function POST(request: NextRequest) {
 			: [];
 		const targetStatus =
 			body?.targetStatus === 'follow_up_needed' ? 'follow_up_needed' : 'rejected';
+		const reportingYear = Number.isInteger(Number(body?.reportingYear))
+			? Number(body.reportingYear)
+			: new Date().getFullYear();
 
 		if (flaggedMembers.length === 0) {
 			return NextResponse.json(
@@ -32,6 +36,7 @@ export async function POST(request: NextRequest) {
 		}
 
 		const now = new Date();
+		const adminName = auth.session?.user?.fullName || auth.session?.user?.name || 'Admin';
 		let updatedCount = 0;
 
 		for (const item of flaggedMembers) {
@@ -48,8 +53,20 @@ export async function POST(request: NextRequest) {
 				{
 					$set: {
 						osloVerificationStatus: targetStatus,
+						osloVerificationReason: item?.reasonCode || '',
 						osloVerificationNote: note,
 						osloVerificationUpdatedAt: now,
+						lastBrregCheckedYear: reportingYear,
+					},
+					$push: {
+						brregHistory: {
+							year: reportingYear,
+							status: targetStatus,
+							reasonCode: item?.reasonCode || '',
+							remark: note,
+							checkedAt: now,
+							checkedBy: adminName,
+						},
 					},
 				},
 			);

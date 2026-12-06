@@ -29,7 +29,7 @@ export async function GET(request, { params }) {
 		}
 
 		// Get tracking information
-		const tracking = await BroadcastTracking.find({ broadcast: id }).populate("recipient", "firstName lastName email membershipType").sort({ createdAt: -1 });
+		const tracking = await BroadcastTracking.find({ broadcast: id }).populate("recipient", "firstName lastName email membershipType osloVerificationStatus").sort({ createdAt: -1 });
 
 		// Calculate statistics
 		const stats = {

@@ -4,7 +4,8 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useActiveMenu } from "@/context/ActiveMenuContext";
 import { Send, Users, Mail, MessageSquare, Search, CheckCircle, Clock, AlertCircle, XCircle, Upload, FileText, X, Eye, ShieldCheck, Sparkles } from "lucide-react";
-import { MEMBERSHIP_TYPES } from "@/lib/membership";
+import { MEMBERSHIP_TYPES, OSLO_VERIFICATION_STATUSES, OSLO_VERIFICATION_CONFIG } from "@/lib/membership";
+import { formatBroadcastGroupLabels } from "@/lib/broadcastFilters";
 
 export default function BroadcastPage() {
 	const { setActiveMenu } = useActiveMenu();
@@ -15,6 +16,8 @@ export default function BroadcastPage() {
 	const [broadcasts, setBroadcasts] = useState([]);
 	const [dailyQuota, setDailyQuota] = useState(null);
 	const [loading, setLoading] = useState(false);
+	const [matchingCount, setMatchingCount] = useState(null);
+	const [loadingCount, setLoadingCount] = useState(false);
 	const [searchResults, setSearchResults] = useState([]);
 	const [selectedRecipients, setSelectedRecipients] = useState([]);
 	const [searchQuery, setSearchQuery] = useState("");
@@ -26,6 +29,7 @@ export default function BroadcastPage() {
 		sendingMethod: "email",
 		recipientType: "all",
 		recipientGroups: [],
+		recipientBrregStatuses: [],
 		scheduledFor: undefined,
 		attachment: null,
 		attachmentName: null,
@@ -37,6 +41,45 @@ export default function BroadcastPage() {
 		setActiveMenu("broadcast");
 		fetchBroadcasts();
 	}, [setActiveMenu]);
+
+	useEffect(() => {
+		if (formData.recipientType !== "group") {
+			setMatchingCount(null);
+			return;
+		}
+		if (formData.recipientGroups.length === 0 && formData.recipientBrregStatuses.length === 0) {
+			setMatchingCount(0);
+			return;
+		}
+
+		const controller = new AbortController();
+		const fetchPreviewCount = async () => {
+			try {
+				setLoadingCount(true);
+				const qs = new URLSearchParams({
+					preview: "1",
+					recipientGroups: formData.recipientGroups.join(","),
+					recipientBrregStatuses: formData.recipientBrregStatuses.join(","),
+				});
+				const res = await fetch(`/api/broadcast?${qs.toString()}`, { signal: controller.signal });
+				if (res.ok) {
+					const data = await res.json();
+					setMatchingCount(typeof data.count === "number" ? data.count : 0);
+				}
+			} catch (err) {
+				if (err.name !== "AbortError") {
+					console.error("Error fetching matching recipient count:", err);
+				}
+			} finally {
+				if (!controller.signal.aborted) {
+					setLoadingCount(false);
+				}
+			}
+		};
+
+		fetchPreviewCount();
+		return () => controller.abort();
+	}, [formData.recipientType, formData.recipientGroups, formData.recipientBrregStatuses]);
 
 	const fetchBroadcasts = async () => {
 		try {
@@ -88,6 +131,15 @@ export default function BroadcastPage() {
 		setFormData((prev) => ({
 			...prev,
 			recipientGroups: prev.recipientGroups.includes(group) ? prev.recipientGroups.filter((g) => g !== group) : [...prev.recipientGroups, group],
+		}));
+	};
+
+	const handleBrregStatusToggle = (status) => {
+		setFormData((prev) => ({
+			...prev,
+			recipientBrregStatuses: prev.recipientBrregStatuses.includes(status)
+				? prev.recipientBrregStatuses.filter((s) => s !== status)
+				: [...prev.recipientBrregStatuses, status],
 		}));
 	};
 
@@ -149,6 +201,12 @@ export default function BroadcastPage() {
 
 	const handleSubmit = async (e) => {
 		e.preventDefault();
+
+		if (formData.recipientType === "group" && formData.recipientGroups.length === 0 && formData.recipientBrregStatuses.length === 0) {
+			alert("Please select at least one membership type or BRREG verification status.");
+			return;
+		}
+
 		setLoading(true);
 
 		try {
@@ -171,6 +229,7 @@ export default function BroadcastPage() {
 					sendingMethod: "email",
 					recipientType: "all",
 					recipientGroups: [],
+					recipientBrregStatuses: [],
 					scheduledFor: undefined,
 					attachment: null,
 					attachmentName: null,
@@ -331,15 +390,42 @@ export default function BroadcastPage() {
 
 						{/* Group Selection */}
 						{formData.recipientType === "group" && (
-							<div>
-								<label className="block text-sm font-medium text-gray-700 mb-2">Select Groups</label>
-								<div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-									{MEMBERSHIP_TYPES.map((group) => (
-										<label key={group} className="flex items-center space-x-2 cursor-pointer">
-											<input type="checkbox" checked={formData.recipientGroups.includes(group)} onChange={() => handleGroupToggle(group)} className="text-blue-600" />
-											<span>{group}</span>
-										</label>
-									))}
+							<div className="rounded-lg border border-gray-200 bg-gray-50/60 p-4 space-y-4">
+								<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+									<div>
+										<label className="block text-sm font-medium text-gray-800">Select Target Groups</label>
+										<p className="text-xs text-gray-500">Filter by Membership Type, BRREG Verification Status, or combine both to narrow recipients.</p>
+									</div>
+									<div className="text-xs font-medium px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-700 self-start sm:self-auto">
+										{loadingCount ? "Counting recipients..." : `Matching recipients: ${matchingCount ?? 0}`}
+									</div>
+								</div>
+
+								<div>
+									<span className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Membership Types</span>
+									<div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+										{MEMBERSHIP_TYPES.map((group) => (
+											<label key={group} className="flex items-center space-x-2 cursor-pointer bg-white px-3 py-2 rounded-md border border-gray-200 hover:border-blue-400 transition-colors">
+												<input type="checkbox" checked={formData.recipientGroups.includes(group)} onChange={() => handleGroupToggle(group)} className="text-blue-600 rounded" />
+												<span className="text-sm text-gray-800">{group}</span>
+											</label>
+										))}
+									</div>
+								</div>
+
+								<div>
+									<span className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">BRREG Verification Status</span>
+									<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+										{OSLO_VERIFICATION_STATUSES.map((status) => {
+											const cfg = OSLO_VERIFICATION_CONFIG[status];
+											return (
+												<label key={status} className="flex items-center space-x-2 cursor-pointer bg-white px-3 py-2 rounded-md border border-gray-200 hover:border-blue-400 transition-colors">
+													<input type="checkbox" checked={formData.recipientBrregStatuses.includes(status)} onChange={() => handleBrregStatusToggle(status)} className="text-blue-600 rounded" />
+													<span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${cfg.badgeClass}`}>{cfg.label}</span>
+												</label>
+											);
+										})}
+									</div>
 								</div>
 							</div>
 						)}
@@ -468,7 +554,7 @@ export default function BroadcastPage() {
 											<td className="px-6 py-4 whitespace-nowrap">
 												<div className="text-sm text-gray-500">
 													{broadcast.recipientType === "all" && "All Members"}
-													{broadcast.recipientType === "group" && broadcast.recipientGroups.join(", ")}
+													{broadcast.recipientType === "group" && (formatBroadcastGroupLabels(broadcast).summary || "Specific Groups")}
 													{broadcast.recipientType === "individual" && `${broadcast.individualRecipients?.length || 0} selected`}
 													{broadcast.recipientType === "subscribers" && "Newsletter Subscribers"}
 												</div>

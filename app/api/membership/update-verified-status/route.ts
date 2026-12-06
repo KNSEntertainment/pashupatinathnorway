@@ -24,6 +24,12 @@ export async function POST(request: NextRequest) {
       ? body.cleanPersonalNumbers
       : body?.verifiedPersonalNumbers;
 
+    const reportingYear = Number.isInteger(Number(body?.reportingYear))
+      ? Number(body.reportingYear)
+      : new Date().getFullYear();
+    const remarks = typeof body?.remarks === 'string' ? body.remarks.trim() : '';
+    const adminName = auth.session?.user?.fullName || auth.session?.user?.name || 'Admin';
+
     if (!rawNumbers || !Array.isArray(rawNumbers)) {
       return NextResponse.json(
         { error: 'cleanPersonalNumbers array is required' },
@@ -47,7 +53,7 @@ export async function POST(request: NextRequest) {
       personalNumber: { $in: normalizedVerifiedPNs },
       membershipStatus: { $ne: 'blocked' },
     }).select(
-      'firstName lastName email personalNumber membershipType membershipStatus osloVerificationStatus activeMemberSince generalMemberSince boardTermStart',
+      'membershipId firstName lastName email personalNumber membershipType membershipStatus osloVerificationStatus activeMemberSince generalMemberSince boardTermStart',
     );
 
     const emailResults: Array<{ email: string; status: 'sent' | 'failed'; error?: string }> = [];
@@ -59,12 +65,13 @@ export async function POST(request: NextRequest) {
       const age = calculateAgeFromPersonalNumber(member.personalNumber);
       const isChild = isChildAge(age);
       const isAdult = isAdultAge(age);
+      const keepAsChild = isChild || (member.membershipType === 'Children' && !isAdult);
 
       // Determine target transition via Single Source of Truth:
-      // - Under 16: keep as Children + approved, mark osloVerificationStatus = 'verified' (no login/setup email)
+      // - Under 16 (or Children not yet 16): keep as Children + approved, mark osloVerificationStatus = 'verified' (never Active, no login/setup email)
       // - 16+ General (or aged-out Children who turned 16): promote to Active + approved + setup email
       // - Already Active/Executive/Advisor: mark osloVerificationStatus = 'verified' without re-sending setup email
-      const patch = isChild
+      const patch = keepAsChild
         ? { membershipType: 'Children', membershipStatus: 'approved' }
         : member.membershipType === 'General' || (member.membershipType === 'Children' && isAdult)
           ? { membershipType: 'Active', membershipStatus: 'approved' }
@@ -81,8 +88,11 @@ export async function POST(request: NextRequest) {
         membershipType: transition.membershipType,
         membershipStatus: transition.membershipStatus,
         osloVerificationStatus: 'verified',
-        osloVerificationNote: '',
+        osloVerificationReason: '',
+        osloVerificationNote: remarks,
         osloVerificationUpdatedAt: now,
+        lastBrregCheckedYear: reportingYear,
+        lastBrregVerifiedYear: reportingYear,
       };
 
       if (transition.setActiveMemberSince) {
@@ -103,7 +113,23 @@ export async function POST(request: NextRequest) {
         updateFields.passwordSetupTokenExpiry = created.expiry;
       }
 
-      await Membership.updateOne({ _id: member._id }, { $set: updateFields });
+      await Membership.updateOne(
+        { _id: member._id },
+        {
+          $set: updateFields,
+          $push: {
+            brregHistory: {
+              year: reportingYear,
+              status: 'verified',
+              reasonCode: '',
+              rawReason: 'GYLDIG',
+              remark: remarks || `Verified in ${reportingYear} BRREG check`,
+              checkedAt: now,
+              checkedBy: adminName,
+            },
+          },
+        },
+      );
 
       if (transition.membershipType === 'Children') {
         childrenVerifiedCount++;

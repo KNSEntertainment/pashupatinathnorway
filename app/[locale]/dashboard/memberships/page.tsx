@@ -1,24 +1,29 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import useFetchData from "@/hooks/useFetchData";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Eye, CheckCircle, XCircle, Clock, User, Mail, Phone, X, Edit, Download, Upload, ChevronLeft, ChevronRight, AlertTriangle, Plus, Crown, Users, Key, Archive, UserMinus } from "lucide-react";
+import { Trash2, Eye, CheckCircle, XCircle, Clock, User, Mail, Phone, X, Edit, Download, Upload, ChevronLeft, ChevronRight, AlertTriangle, Plus, Crown, Users, Key, Archive, UserMinus, ShieldCheck } from "lucide-react";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Membership } from "@/types";
 import { Link } from "@/i18n/navigation";
 import ExecutiveMemberReorder from "@/components/ExecutiveMemberReorder";
+import BrregDashboardPanel from "@/components/membership/BrregDashboardPanel";
 import {
 	ADULT_MINIMUM_AGE,
+	BRREG_REASON_CODES,
+	BRREG_REASON_CONFIG,
 	MEMBERSHIP_TYPES,
 	MEMBERSHIP_TYPE_CONFIG,
 	OSLO_VERIFICATION_CONFIG,
 	OSLO_VERIFICATION_STATUSES,
 	calculateAgeFromPersonalNumber,
+	getAvailableReportingYears,
+	getBrregReasonConfig,
 	getMembershipTypeBadgeClass,
 	getOsloVerificationConfig,
 	isAdultAge,
@@ -37,15 +42,20 @@ const maskPersonalNumber = (personalNumber: string): string => {
 };
 
 export default function MembershipsPage() {
-	const [activeTab, setActiveTab] = useState<"members" | "executive">("members");
+	const [activeTab, setActiveTab] = useState<"members" | "brreg" | "executive">("members");
 	const [search, setSearch] = useState("");
 	const [statusFilter, setStatusFilter] = useState("");
 	const [typeFilter, setTypeFilter] = useState("");
 	const [osloStatusFilter, setOsloStatusFilter] = useState("");
+	const [brregReasonFilter, setBrregReasonFilter] = useState("");
+	const [yearFilter, setYearFilter] = useState("");
 	const [currentPage, setCurrentPage] = useState(1);
 	const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
 	const [bulkStatus, setBulkStatus] = useState("");
 	const [bulkType, setBulkType] = useState("");
+	const [bulkBrregStatus, setBulkBrregStatus] = useState("");
+	const [bulkBrregNote, setBulkBrregNote] = useState("");
+	const [csvExportMode, setCsvExportMode] = useState<"filtered" | "followup" | "needs_action" | "brreg_submission">("filtered");
 	const [viewingMember, setViewingMember] = useState<Membership | null>(null);
 	const [editingMember, setEditingMember] = useState<Membership | null>(null);
 	const [editFormData, setEditFormData] = useState<Partial<Membership>>({});
@@ -67,6 +77,21 @@ export default function MembershipsPage() {
 	const MEMBERS_PER_PAGE = 500;
 	const { data: memberships, error, loading, mutate } = useFetchData("/api/membership", "memberships");
 	const { toast } = useToast();
+
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		const params = new URLSearchParams(window.location.search);
+		const tab = params.get("tab");
+		const year = params.get("year");
+		const osloStatus = params.get("osloStatus");
+		const brregReason = params.get("brregReason");
+		if (tab === "brreg" || tab === "executive" || tab === "members") {
+			setActiveTab(tab);
+		}
+		if (year !== null) setYearFilter(year);
+		if (osloStatus !== null) setOsloStatusFilter(osloStatus);
+		if (brregReason !== null) setBrregReasonFilter(brregReason);
+	}, []);
 
 	if (loading) return <p>Loading...</p>;
 	if (error) return <p>Error: {error}</p>;
@@ -193,6 +218,7 @@ export default function MembershipsPage() {
 			membershipType: member.membershipType,
 			membershipStatus: member.membershipStatus,
 			osloVerificationStatus: member.osloVerificationStatus || "pending",
+			osloVerificationReason: member.osloVerificationReason || "",
 			osloVerificationNote: member.osloVerificationNote || "",
 			position: member.position || "",
 			createdAt: formattedJoinedDate,
@@ -338,8 +364,8 @@ export default function MembershipsPage() {
 		const firstSelectedId = selectedMemberIds[0];
 		if (!firstSelectedId) return;
 
-		// Find the member from paginated data
-		const selectedMember = paginatedMemberships.find((member: Membership) => member._id === firstSelectedId) as Membership | undefined;
+		// Find the member from loaded data
+		const selectedMember = (memberships || []).find((member: Membership) => member._id === firstSelectedId) as Membership | undefined;
 		if (!selectedMember) return;
 
 		const memberName = `${selectedMember.firstName} ${selectedMember.middleName ? selectedMember.middleName + " " : ""}${selectedMember.lastName}`;
@@ -451,6 +477,12 @@ export default function MembershipsPage() {
 		}
 	};
 
+	const availableJoinedYears = getAvailableReportingYears(
+		(memberships || [])
+			.map((m: Membership) => (m.createdAt ? new Date(m.createdAt).getUTCFullYear() : null))
+			.filter((yr: number | null): yr is number => typeof yr === "number" && !isNaN(yr)),
+	);
+
 	const filteredMemberships =
 		memberships?.filter((member: Membership) => {
 			const normalizedSearch = search.trim().toLowerCase();
@@ -460,12 +492,24 @@ export default function MembershipsPage() {
 				`${member.firstName} ${member.middleName ? member.middleName + " " : ""}${member.lastName}`.toLowerCase().includes(normalizedSearch) ||
 				member.email?.toLowerCase().includes(normalizedSearch) ||
 				member.phone?.toLowerCase().includes(normalizedSearch) ||
+				member.membershipId?.toLowerCase().includes(normalizedSearch) ||
 				member.personalNumber?.toLowerCase().includes(normalizedSearch) ||
 				(/^\d+$/.test(compactSearch) && (member.personalNumber?.includes(compactSearch) ?? false));
 			const matchesStatus = statusFilter ? member.membershipStatus === statusFilter : true;
 			const matchesType = typeFilter ? member.membershipType === typeFilter : true;
-			const matchesOsloStatus = osloStatusFilter ? (member.osloVerificationStatus || "pending") === osloStatusFilter : true;
-			return matchesSearch && matchesStatus && matchesType && matchesOsloStatus;
+			const currentBrregStatus = member.osloVerificationStatus || "pending";
+			const matchesOsloStatus = !osloStatusFilter
+				? true
+				: osloStatusFilter === "needs_action"
+					? currentBrregStatus === "follow_up_needed" || currentBrregStatus === "rejected"
+					: currentBrregStatus === osloStatusFilter;
+			const matchesBrregReason = brregReasonFilter
+				? member.osloVerificationReason === brregReasonFilter
+				: true;
+			const matchesYear = yearFilter
+				? Boolean(member.createdAt && new Date(member.createdAt).getUTCFullYear() === Number(yearFilter))
+				: true;
+			return matchesSearch && matchesStatus && matchesType && matchesOsloStatus && matchesBrregReason && matchesYear;
 		}) || [];
 
 	// Pagination
@@ -510,7 +554,7 @@ export default function MembershipsPage() {
 		// Check age for members being approved
 		if (bulkStatus === "approved") {
 			for (const id of selectedMemberIds) {
-				const member = paginatedMemberships.find((m: Membership) => m._id === id) as Membership | undefined;
+				const member = (memberships || []).find((m: Membership) => m._id === id) as Membership | undefined;
 				if (member) {
 					const age = calculateAgeFromPersonalNumber(member.personalNumber || "");
 					if (isChildAge(age) && member.membershipType !== "Children") {
@@ -525,6 +569,7 @@ export default function MembershipsPage() {
 			}
 		}
 
+		let emailSentCount = 0;
 		for (const id of selectedMemberIds) {
 			try {
 				const response = await fetch(`/api/membership/${id}`, {
@@ -536,6 +581,10 @@ export default function MembershipsPage() {
 				if (!response.ok) {
 					throw new Error("Failed to update status");
 				}
+				const data = await response.json().catch(() => null);
+				if (data?.emailSent) {
+					emailSentCount++;
+				}
 			} catch (error) {
 				console.error("Error updating member:", id, error);
 			}
@@ -546,7 +595,12 @@ export default function MembershipsPage() {
 
 		toast({
 			title: "Success",
-			description: bulkStatus === "approved" ? "Selected memberships approved and welcome emails sent successfully" : `Selected memberships ${bulkStatus} successfully`,
+			description:
+				bulkStatus === "approved"
+					? emailSentCount > 0
+						? `Selected memberships approved and ${emailSentCount} welcome email(s) sent successfully`
+						: "Selected memberships updated to approved successfully"
+					: `Selected memberships ${bulkStatus} successfully`,
 		});
 
 		mutate();
@@ -556,11 +610,20 @@ export default function MembershipsPage() {
 		if (!selectedMemberIds.length || !bulkType) return;
 
 		for (const id of selectedMemberIds) {
-			const member = paginatedMemberships.find((m: Membership) => m._id === id) as Membership | undefined;
+			const member = (memberships || []).find((m: Membership) => m._id === id) as Membership | undefined;
 			if (!member) continue;
 			const age = calculateAgeFromPersonalNumber(member.personalNumber || "");
 
-			if (isLoginEligibleType(bulkType) && isChildAge(age)) {
+			if (member.membershipType === "Children") {
+				toast({
+					title: "Cannot Change Children Membership Type",
+					description: `${member.firstName} ${member.lastName} is a Children member. Membership type cannot be changed for Children members.`,
+					variant: "destructive",
+				});
+				return;
+			}
+
+			if (isChildAge(age) && bulkType !== "Children") {
 				toast({
 					title: "Cannot Assign Adult Membership",
 					description: `${member.firstName} ${member.lastName} is under ${ADULT_MINIMUM_AGE} years old and must remain a Children member.`,
@@ -613,6 +676,40 @@ export default function MembershipsPage() {
 			description: `Selected memberships updated to ${bulkType} successfully`,
 		});
 
+		mutate();
+	};
+
+	const handleBulkBrregStatusChange = async () => {
+		if (!selectedMemberIds.length || !bulkBrregStatus) return;
+
+		for (const id of selectedMemberIds) {
+			try {
+				const payload: Record<string, unknown> = {
+					osloVerificationStatus: bulkBrregStatus,
+				};
+				if (bulkBrregNote.trim()) {
+					payload.osloVerificationNote = bulkBrregNote.trim();
+				}
+				if (bulkBrregStatus === "verified") {
+					payload.osloVerificationReason = "";
+				}
+				await fetch(`/api/membership/${id}`, {
+					method: "PUT",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(payload),
+				});
+			} catch (error) {
+				console.error("Error updating BRREG status:", id, error);
+			}
+		}
+
+		setSelectedMemberIds([]);
+		setBulkBrregStatus("");
+		setBulkBrregNote("");
+		toast({
+			title: "Success",
+			description: "Selected members' BRREG verification status updated",
+		});
 		mutate();
 	};
 
@@ -692,62 +789,31 @@ export default function MembershipsPage() {
 		}
 	};
 
-	const downloadExcel = async () => {
-		try {
-			// Build query parameters
-			const params = new URLSearchParams();
-			if (search) params.append("search", search);
-			if (statusFilter) params.append("status", statusFilter);
-			if (typeFilter) params.append("type", typeFilter);
+	const buildExportParams = () => {
+		const params = new URLSearchParams();
+		if (search) params.append("search", search);
+		if (statusFilter) params.append("status", statusFilter);
+		if (typeFilter) params.append("type", typeFilter);
+		if (brregReasonFilter) params.append("brregReason", brregReasonFilter);
+		if (yearFilter) params.append("year", yearFilter);
 
-			const response = await fetch(`/api/membership/download-excel?${params}`);
-
-			if (!response.ok) {
-				const errorData = await response.json();
-				throw new Error(errorData.error || "Failed to download Excel file");
-			}
-
-			// Get filename from response headers or create one
-			const contentDisposition = response.headers.get("content-disposition");
-			let filename = "members.csv";
-			if (contentDisposition) {
-				const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-				if (filenameMatch) filename = filenameMatch[1];
-			}
-
-			// Create blob and download
-			const blob = await response.blob();
-			const url = window.URL.createObjectURL(blob);
-			const link = document.createElement("a");
-			link.href = url;
-			link.download = filename;
-			document.body.appendChild(link);
-			link.click();
-			document.body.removeChild(link);
-			window.URL.revokeObjectURL(url);
-
-			toast({
-				title: "Success",
-				description: `Excel file "${filename}" downloaded successfully`,
-			});
-		} catch (error) {
-			console.error("Download Excel error:", error);
-			toast({
-				title: "Error",
-				description: error instanceof Error ? error.message : "Failed to download Excel file",
-				variant: "destructive",
-			});
+		if (csvExportMode === "followup") {
+			params.append("osloStatus", "follow_up_needed");
+		} else if (csvExportMode === "needs_action") {
+			params.append("osloStatus", "needs_action");
+		} else if (csvExportMode === "brreg_submission") {
+			if (osloStatusFilter) params.append("osloStatus", osloStatusFilter);
+			params.append("excludeBlocked", "1");
+			params.append("preset", "brreg_submission");
+		} else if (osloStatusFilter) {
+			params.append("osloStatus", osloStatusFilter);
 		}
+		return params;
 	};
 
 	const downloadCSV = async () => {
 		try {
-			// Build query parameters
-			const params = new URLSearchParams();
-			if (search) params.append("search", search);
-			if (statusFilter) params.append("status", statusFilter);
-			if (typeFilter) params.append("type", typeFilter);
-
+			const params = buildExportParams();
 			const response = await fetch(`/api/membership/download-csv?${params}`);
 
 			if (!response.ok) {
@@ -755,7 +821,6 @@ export default function MembershipsPage() {
 				throw new Error(errorData.error || "Failed to download CSV file");
 			}
 
-			// Get filename from response headers or create one
 			const contentDisposition = response.headers.get("content-disposition");
 			let filename = "members.csv";
 			if (contentDisposition) {
@@ -763,7 +828,6 @@ export default function MembershipsPage() {
 				if (filenameMatch) filename = filenameMatch[1];
 			}
 
-			// Create blob and download
 			const blob = await response.blob();
 			const url = window.URL.createObjectURL(blob);
 			const link = document.createElement("a");
@@ -776,7 +840,7 @@ export default function MembershipsPage() {
 
 			toast({
 				title: "Success",
-				description: `CSV file "${filename}" downloaded successfully`,
+				description: `CSV file "${filename}" downloaded`,
 			});
 		} catch (error) {
 			console.error("Download CSV error:", error);
@@ -907,6 +971,12 @@ export default function MembershipsPage() {
 								All Members
 							</div>
 						</button>
+						<button onClick={() => setActiveTab("brreg")} className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${activeTab === "brreg" ? "border-brand_primary text-brand_secondary" : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"}`}>
+							<div className="flex items-center gap-2">
+								<ShieldCheck className="w-4 h-4" />
+								BRREG Verification
+							</div>
+						</button>
 						<button onClick={() => setActiveTab("executive")} className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${activeTab === "executive" ? "border-brand_primary text-brand_secondary" : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"}`}>
 							<div className="flex items-center gap-2">
 								<Crown className="w-4 h-4" />
@@ -920,94 +990,78 @@ export default function MembershipsPage() {
 			{/* Tab Content */}
 			{activeTab === "executive" ? (
 				<ExecutiveMemberReorder />
+			) : activeTab === "brreg" ? (
+				<BrregDashboardPanel
+					onJumpToFilteredMembers={({ year, osloStatus, brregReason }) => {
+						if (year !== undefined) setYearFilter(year);
+						if (osloStatus !== undefined) setOsloStatusFilter(osloStatus);
+						if (brregReason !== undefined) setBrregReasonFilter(brregReason);
+						setCurrentPage(1);
+						setActiveTab("members");
+					}}
+					onMembersUpdated={() => mutate()}
+				/>
 			) : (
 				<>
 					<div className="mb-8">
 						<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
 							<div></div>
-							<div className="flex items-center gap-3">
-								<Button onClick={() => setAddingMember(true)} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700">
+							<div className="flex flex-wrap items-center gap-3">
+								<Button onClick={() => setAddingMember(true)} size="sm" className="flex items-center gap-2">
 									<Plus className="w-4 h-4" />
-									Add a Member
+									Add Member
 								</Button>
-								<AlertDialog>
-									<AlertDialogTrigger asChild>
-										<Button variant="outline" size="sm" className="flex items-center gap-2">
-											<Download className="w-4 h-4" />
-											Export
-										</Button>
-									</AlertDialogTrigger>
-									<AlertDialogContent>
-										<AlertDialogHeader>
-											<AlertDialogTitle className="flex items-center gap-2">
-												<AlertTriangle className="w-5 h-5 text-orange-600" />
-												Confirm Export
-											</AlertDialogTitle>
-											<AlertDialogDescription>
-												<div className="space-y-3">
-													<p>
-														You are about to export {filteredMemberships.length} members.
-														{search && ` Search: "${search}"`}
-														{statusFilter && ` Status: ${statusFilter}`}
-														{typeFilter && ` Type: ${typeFilter}`}
-													</p>
-													<div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
-														<p className="text-sm text-orange-800">
-															<strong>Important:</strong> This action will be recorded with your user information and timestamp.
-														</p>
-													</div>
-													<p className="text-sm text-gray-600">Do you want to proceed with the export?</p>
-												</div>
-											</AlertDialogDescription>
-										</AlertDialogHeader>
-										<AlertDialogFooter>
-											<AlertDialogCancel>Cancel</AlertDialogCancel>
-											<AlertDialogAction onClick={downloadExcel}>Download Excel</AlertDialogAction>
-										</AlertDialogFooter>
-									</AlertDialogContent>
-								</AlertDialog>
 								<AlertDialog>
 									<AlertDialogTrigger asChild>
 										<Button size="sm" variant="outline" className="flex items-center gap-2">
 											<Download className="w-4 h-4" />
-											CSV
+											Export CSV
 										</Button>
 									</AlertDialogTrigger>
 									<AlertDialogContent>
 										<AlertDialogHeader>
-											<AlertDialogTitle className="flex items-center gap-2">
-												<AlertTriangle className="w-5 h-5 text-orange-600" />
-												Confirm CSV Export
-											</AlertDialogTitle>
-											<AlertDialogDescription>
+											<AlertDialogTitle>Export Members CSV</AlertDialogTitle>
+											<AlertDialogDescription asChild>
 												<div className="space-y-3">
-													<p>
-														You are about to export {filteredMemberships.length} members as CSV.
-														{search && ` Search: "${search}"`}
-														{statusFilter && ` Status: ${statusFilter}`}
-														{typeFilter && ` Type: ${typeFilter}`}
-													</p>
-													<div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
-														<p className="text-sm text-orange-800">
-															<strong>Important:</strong> This action will be recorded with your user information and timestamp.
-														</p>
+													<div>
+														<label className="block text-xs font-medium text-gray-700 mb-1">Dataset</label>
+														<select
+															value={csvExportMode}
+															onChange={(e) => setCsvExportMode(e.target.value as "filtered" | "followup" | "needs_action" | "brreg_submission")}
+															className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md bg-white text-gray-900"
+														>
+															<option value="filtered">Current Filtered View ({filteredMemberships.length})</option>
+															<option value="followup">Follow-up Needed Only</option>
+															<option value="needs_action">Follow-up + Rejected</option>
+															<option value="brreg_submission">BRREG Submission List (Non-blocked)</option>
+														</select>
 													</div>
-													<p className="text-sm text-gray-600">Do you want to proceed with the export?</p>
+													{(search || statusFilter || typeFilter || osloStatusFilter || brregReasonFilter || yearFilter) && (
+														<p className="text-xs text-gray-600">
+															Active filters applied:
+															{search && ` Search="${search}"`}
+															{statusFilter && ` Status=${statusFilter}`}
+															{typeFilter && ` Type=${typeFilter}`}
+															{osloStatusFilter && ` BRREG=${osloStatusFilter}`}
+															{brregReasonFilter && ` Reason=${brregReasonFilter}`}
+															{yearFilter && ` Year=${yearFilter}`}
+														</p>
+													)}
 												</div>
 											</AlertDialogDescription>
 										</AlertDialogHeader>
 										<AlertDialogFooter>
 											<AlertDialogCancel>Cancel</AlertDialogCancel>
-											<AlertDialogAction onClick={downloadCSV}>Download CSV</AlertDialogAction>
+											<AlertDialogAction onClick={downloadCSV}>Download</AlertDialogAction>
 										</AlertDialogFooter>
 									</AlertDialogContent>
 								</AlertDialog>
-								<Link href="/dashboard/bulk-upload">
-									<Button size="sm" className="flex items-center gap-2">
+								<Button asChild size="sm" variant="outline">
+									<Link href="/dashboard/bulk-upload" className="flex items-center gap-2">
 										<Upload className="w-4 h-4" />
 										Bulk Upload
-									</Button>
-								</Link>
+									</Link>
+								</Button>
 								<AlertDialog>
 									<AlertDialogTrigger asChild>
 										<Button size="sm" variant="outline" disabled={currentBoardMembers.length === 0} className="flex items-center gap-2">
@@ -1079,13 +1133,13 @@ export default function MembershipsPage() {
 								/>
 							</div>
 							<div className="flex flex-wrap gap-3">
-								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
 									<option value="">All Status</option>
 									<option value="pending">Pending</option>
 									<option value="approved">Approved</option>
 									<option value="blocked">Blocked</option>
 								</select>
-								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}>
 									<option value="">All Types</option>
 									{MEMBERSHIP_TYPES.map((type) => (
 										<option key={type} value={type}>
@@ -1100,61 +1154,106 @@ export default function MembershipsPage() {
 											{OSLO_VERIFICATION_CONFIG[st].label}
 										</option>
 									))}
+									<option value="needs_action">Follow-up Needed + Rejected</option>
+								</select>
+								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={brregReasonFilter} onChange={(e) => { setBrregReasonFilter(e.target.value); setCurrentPage(1); }}>
+									<option value="">All BRREG Reasons</option>
+									{BRREG_REASON_CODES.map((code) => (
+										<option key={code} value={code}>
+											{BRREG_REASON_CONFIG[code].shortLabel}
+										</option>
+									))}
+								</select>
+								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={yearFilter} onChange={(e) => { setYearFilter(e.target.value); setCurrentPage(1); }}>
+									<option value="">All Joined Years</option>
+									{availableJoinedYears.map((yr) => (
+										<option key={yr} value={String(yr)}>
+											Joined {yr}
+										</option>
+									))}
 								</select>
 							</div>
 						</div>
 					</div>
 
 					{/* Bulk Actions Section */}
-					{selectedMemberIds.length > 0 && (
-						<div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-							<div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-								<div className="flex items-center gap-3">
-									<span className="text-sm font-medium text-blue-900">
-										{selectedMemberIds.length} member{selectedMemberIds.length > 1 ? "s" : ""} selected
-									</span>
-								</div>
-								<div className="flex flex-wrap gap-2">
-									<Button variant="destructive" size="sm" onClick={handleBulkDelete}>
-										<Trash2 className="w-4 h-4 mr-1" />
-										Delete
-									</Button>
-									<select className="px-3 py-1 text-sm border border-gray-300 rounded" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
-										<option value="">Change Status</option>
-										<option value="approved">Approve</option>
-										<option value="blocked">Block</option>
-										<option value="pending">Pending</option>
-									</select>
-									<Button size="sm" onClick={handleBulkStatusChange} disabled={!bulkStatus}>
-										Apply
-									</Button>
-									<select className="px-3 py-1 text-sm border border-gray-300 rounded" value={bulkType} onChange={(e) => setBulkType(e.target.value)}>
-										<option value="">Change Type</option>
-										{MEMBERSHIP_TYPES.map((type) => (
-											<option key={type} value={type}>
-												{MEMBERSHIP_TYPE_CONFIG[type].label}
-											</option>
-										))}
-									</select>
-									<Button size="sm" onClick={handleBulkTypeChange} disabled={!bulkType}>
-										Apply Type
-									</Button>
-									{(() => {
-										const hasActiveMemberSelected = selectedMemberIds.some((id) => {
-											const member = paginatedMemberships.find((m: Membership) => m._id === id) as Membership | undefined;
-											return member?.membershipStatus === "approved";
-										});
+					{selectedMemberIds.length > 0 && (() => {
+						const selectedMembers = (memberships || []).filter((m: Membership) => selectedMemberIds.includes(m._id)) as Membership[];
+						const hasChildrenMemberSelected = selectedMembers.some((member) => member.membershipType === "Children");
+						const hasActiveMemberSelected = selectedMembers.some(
+							(member) => member.membershipStatus === "approved" && isLoginEligibleType(member.membershipType),
+						);
 
-										return (
-											<Button size="sm" variant="outline" onClick={handlePasswordReset} disabled={!hasActiveMemberSelected}>
-												Reset Password
-											</Button>
-										);
-									})()}
+						return (
+							<div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+								<div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+									<div className="flex flex-wrap items-center gap-3">
+										<span className="text-sm font-medium text-blue-900">
+											{selectedMemberIds.length} member{selectedMemberIds.length > 1 ? "s" : ""} selected
+										</span>
+										{hasChildrenMemberSelected && (
+											<span className="text-xs font-medium text-pink-700 bg-pink-50 border border-pink-200 px-2 py-0.5 rounded">
+												Membership type cannot be changed for Children members
+											</span>
+										)}
+									</div>
+									<div className="flex flex-wrap gap-2">
+										<Button variant="destructive" size="sm" onClick={handleBulkDelete}>
+											<Trash2 className="w-4 h-4 mr-1" />
+											Delete
+										</Button>
+										<select className="px-3 py-1 text-sm border border-gray-300 rounded" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
+											<option value="">Change Status</option>
+											<option value="approved">Approve</option>
+											<option value="blocked">Block</option>
+											<option value="pending">Pending</option>
+										</select>
+										<Button size="sm" onClick={handleBulkStatusChange} disabled={!bulkStatus}>
+											Apply
+										</Button>
+										<select
+											className={`px-3 py-1 text-sm border border-gray-300 rounded ${hasChildrenMemberSelected ? "bg-gray-100 text-gray-400 cursor-not-allowed" : ""}`}
+											value={hasChildrenMemberSelected ? "" : bulkType}
+											onChange={(e) => setBulkType(e.target.value)}
+											disabled={hasChildrenMemberSelected}
+											title={hasChildrenMemberSelected ? "Membership type cannot be changed for Children members" : undefined}
+										>
+											<option value="">Change Type</option>
+											{MEMBERSHIP_TYPES.map((type) => (
+												<option key={type} value={type}>
+													{MEMBERSHIP_TYPE_CONFIG[type].label}
+												</option>
+											))}
+										</select>
+										<Button size="sm" onClick={handleBulkTypeChange} disabled={!bulkType || hasChildrenMemberSelected}>
+											Apply Type
+										</Button>
+										<Button size="sm" variant="outline" onClick={handlePasswordReset} disabled={!hasActiveMemberSelected}>
+											Reset Password
+										</Button>
+										<select className="px-3 py-1 text-sm border border-gray-300 rounded" value={bulkBrregStatus} onChange={(e) => setBulkBrregStatus(e.target.value)}>
+											<option value="">BRREG Status</option>
+											{OSLO_VERIFICATION_STATUSES.map((st) => (
+												<option key={st} value={st}>
+													{OSLO_VERIFICATION_CONFIG[st].label}
+												</option>
+											))}
+										</select>
+										<input
+											type="text"
+											value={bulkBrregNote}
+											onChange={(e) => setBulkBrregNote(e.target.value)}
+											placeholder="BRREG remark (optional)"
+											className="px-2 py-1 text-sm border border-gray-300 rounded w-40"
+										/>
+										<Button size="sm" variant="outline" onClick={handleBulkBrregStatusChange} disabled={!bulkBrregStatus}>
+											Apply BRREG
+										</Button>
+									</div>
 								</div>
 							</div>
-						</div>
-					)}
+						);
+					})()}
 
 					{/* Members Table */}
 					<div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
@@ -1237,11 +1336,25 @@ export default function MembershipsPage() {
 											<TableCell className="py-4">
 												{(() => {
 													const brregCfg = getOsloVerificationConfig(member.osloVerificationStatus);
+													const reasonCfg = getBrregReasonConfig(member.osloVerificationReason);
 													return (
 														<div className="space-y-1">
-															<Badge variant="outline" className={brregCfg.badgeClass} title={member.osloVerificationNote || undefined}>
-																{brregCfg.label}
-															</Badge>
+															<div className="flex flex-wrap items-center gap-1">
+																<Badge variant="outline" className={brregCfg.badgeClass} title={member.osloVerificationNote || undefined}>
+																	{brregCfg.label}
+																</Badge>
+																{reasonCfg && (
+																	<Badge variant="outline" className={`text-[10px] ${reasonCfg.badgeClass}`}>
+																		{reasonCfg.shortLabel}
+																	</Badge>
+																)}
+															</div>
+															{member.lastBrregCheckedYear && (
+																<div className="text-[11px] text-gray-500">
+																	Checked: {member.lastBrregCheckedYear}
+																	{member.lastBrregVerifiedYear ? ` • Verified: ${member.lastBrregVerifiedYear}` : ""}
+																</div>
+															)}
 															{member.osloVerificationNote && (member.osloVerificationStatus === "rejected" || member.osloVerificationStatus === "follow_up_needed") && (
 																<div className="text-xs text-red-700 max-w-[180px] truncate" title={member.osloVerificationNote}>
 																	{member.osloVerificationNote}
@@ -1448,17 +1561,57 @@ export default function MembershipsPage() {
 													<p className="text-sm text-gray-500">BRREG Verification</p>
 													{(() => {
 														const brregCfg = getOsloVerificationConfig(viewingMember.osloVerificationStatus);
+														const reasonCfg = getBrregReasonConfig(viewingMember.osloVerificationReason);
 														return (
-															<Badge variant="outline" className={brregCfg.badgeClass}>
-																{brregCfg.label}
-															</Badge>
+															<div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+																<Badge variant="outline" className={brregCfg.badgeClass}>
+																	{brregCfg.label}
+																</Badge>
+																{reasonCfg && (
+																	<Badge variant="outline" className={reasonCfg.badgeClass}>
+																		{reasonCfg.shortLabel}
+																	</Badge>
+																)}
+															</div>
 														);
 													})()}
+													{(viewingMember.lastBrregCheckedYear || viewingMember.lastBrregVerifiedYear) && (
+														<p className="text-xs text-gray-500 mt-1">
+															{viewingMember.lastBrregCheckedYear ? `Checked: ${viewingMember.lastBrregCheckedYear}` : ""}
+															{viewingMember.lastBrregVerifiedYear ? ` • Verified: ${viewingMember.lastBrregVerifiedYear}` : ""}
+														</p>
+													)}
 												</div>
 												{viewingMember.osloVerificationNote && (
 													<div className="md:col-span-2 bg-red-50 border border-red-200 rounded-lg p-3">
 														<p className="text-xs font-semibold text-red-800 uppercase">BRREG Remarks</p>
 														<p className="text-sm text-red-900 mt-1">{viewingMember.osloVerificationNote}</p>
+													</div>
+												)}
+												{viewingMember.brregHistory && viewingMember.brregHistory.length > 0 && (
+													<div className="md:col-span-2 bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2">
+														<p className="text-xs font-semibold text-gray-700 uppercase">BRREG Year-Wise History</p>
+														<div className="space-y-1.5 max-h-40 overflow-y-auto">
+															{[...viewingMember.brregHistory].reverse().map((h, i) => (
+																<div key={i} className="text-xs bg-white rounded p-2 border flex flex-col gap-0.5">
+																	<div className="flex items-center justify-between gap-2">
+																		<span className="font-semibold">
+																			Year {h.year} — {getOsloVerificationConfig(h.status).label}
+																			{h.reasonCode ? ` (${h.reasonCode})` : ""}
+																		</span>
+																		<span className="text-gray-400">
+																			{h.checkedAt ? formatDate(h.checkedAt) : ""}
+																		</span>
+																	</div>
+																	{h.remark && <div className="text-gray-700">{h.remark}</div>}
+																	{h.updatedPersonalNumber && (
+																		<div className="text-amber-800">
+																			PN updated: {h.previousPersonalNumber} → {h.updatedPersonalNumber}
+																		</div>
+																	)}
+																</div>
+															))}
+														</div>
 													</div>
 												)}
 												<div>
@@ -1598,16 +1751,17 @@ export default function MembershipsPage() {
 													const age = calculateAgeFromPersonalNumber(editingMember?.personalNumber || "");
 													const isUnder16 = isChildAge(age);
 													const isAdult = isAdultAge(age);
+													const isTypeLocked = isUnder16 || (!isAdult && editingMember?.membershipType === "Children");
 													return (
 														<>
-															<select value={editFormData.membershipType || "General"} onChange={(e) => handleEditChange("membershipType", e.target.value)} className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:border-transparent ${isUnder16 ? "border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed" : "border-gray-300 focus:ring-blue-500 focus:border-transparent"}`} disabled={isUnder16} required>
+															<select value={editFormData.membershipType || "General"} onChange={(e) => handleEditChange("membershipType", e.target.value)} className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:border-transparent ${isTypeLocked ? "border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed" : "border-gray-300 focus:ring-blue-500 focus:border-transparent"}`} disabled={isTypeLocked} required>
 																{MEMBERSHIP_TYPES.filter((type) => (isAdult ? type !== "Children" : true)).map((type) => (
 																	<option key={type} value={type}>
 																		{MEMBERSHIP_TYPE_CONFIG[type].label}
 																	</option>
 																))}
 															</select>
-															{isUnder16 && <p className="text-sm text-orange-600 mt-1">Members under {ADULT_MINIMUM_AGE} years old remain Children members until they turn {ADULT_MINIMUM_AGE}</p>}
+															{isTypeLocked && <p className="text-sm text-orange-600 mt-1">Children members remain Children members until they turn {ADULT_MINIMUM_AGE}</p>}
 														</>
 													);
 												})()}
@@ -1636,6 +1790,18 @@ export default function MembershipsPage() {
 													{OSLO_VERIFICATION_STATUSES.map((st) => (
 														<option key={st} value={st}>
 															{OSLO_VERIFICATION_CONFIG[st].label}
+														</option>
+													))}
+												</select>
+											</div>
+
+											<div>
+												<label className="block text-sm font-medium text-gray-900 mb-2">BRREG Rejection Reason</label>
+												<select value={editFormData.osloVerificationReason || ""} onChange={(e) => handleEditChange("osloVerificationReason", e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+													<option value="">None / Unspecified</option>
+													{BRREG_REASON_CODES.map((code) => (
+														<option key={code} value={code}>
+															{BRREG_REASON_CONFIG[code].label}
 														</option>
 													))}
 												</select>

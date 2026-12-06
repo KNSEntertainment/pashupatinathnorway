@@ -4,6 +4,10 @@ import Hero from "@/components/Hero";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 
 // Dynamic imports for non-critical components with loading states
+const NoticesPreview = dynamic(() => import("@/components/NoticesPreview"), {
+  loading: () => <div className="py-14 flex items-center justify-center"><UniversalLoader size="md" variant="pulse" text="Loading notices..." /></div>
+});
+
 const AboutPreview = dynamic(() => import("@/components/AboutPreview"), {
   loading: () => <div className="min-h-screen py-20 flex items-center justify-center"><UniversalLoader size="md" variant="pulse" text="Loading about section..." /></div>
 });
@@ -33,6 +37,9 @@ export default function LandingPage() {
 		<main>
 			{/* Hero Section - Critical, loaded immediately */}
 			<Hero />
+
+			{/* Latest 3 Notices Section */}
+			<NoticesPreview />
 
 			{/* About Section with Statistics */}
 			{/* <About /> */}

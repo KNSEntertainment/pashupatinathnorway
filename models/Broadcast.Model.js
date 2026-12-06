@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { MEMBERSHIP_TYPES } from "@/lib/membership/constants";
+import { MEMBERSHIP_TYPES, OSLO_VERIFICATION_STATUSES } from "@/lib/membership/constants";
 
 const BroadcastSchema = new mongoose.Schema({
 	subject: { type: String, required: true },
@@ -23,6 +23,12 @@ const BroadcastSchema = new mongoose.Schema({
 		{
 			type: String,
 			enum: [...MEMBERSHIP_TYPES],
+		},
+	],
+	recipientBrregStatuses: [
+		{
+			type: String,
+			enum: [...OSLO_VERIFICATION_STATUSES],
 		},
 	],
 	individualRecipients: [

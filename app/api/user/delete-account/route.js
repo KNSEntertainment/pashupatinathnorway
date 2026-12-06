@@ -8,7 +8,8 @@ import EventRegistration from "@/models/EventRegistration.Model";
 import Message from "@/models/Message.Model";
 import Order from "@/models/Order.Model";
 import Attendance from "@/models/Attendance.Model";
-import connectDB from "@/lib/mongodb";
+import { findPortalMemberByEmail } from "@/lib/data/members";
+import { verifyOTP } from "@/lib/otp";
 
 export async function DELETE(request) {
   try {
@@ -18,20 +19,52 @@ export async function DELETE(request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { email } = await request.json();
-    
-    // Ensure the email matches the authenticated user's email
-    if (email !== session.user.email) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
+
+    const { email, otpCode, code } = body || {};
+    const verificationCode = String(otpCode ?? code ?? "").trim();
+
+    // Ensure the email (if provided) matches the authenticated user's email
+    if (email && email.toLowerCase() !== session.user.email.toLowerCase()) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    await connectDB();
+    if (!/^\d{4}$/.test(verificationCode)) {
+      return NextResponse.json(
+        { error: "A valid 4-digit OTP verification code is required." },
+        { status: 400 }
+      );
+    }
 
-    // Get user's membership data before deletion for notification
-    const membership = await Membership.findOne({ email: session.user.email });
+    // Get user's adult membership record (exclude Children sharing parent email)
+    const membership = await findPortalMemberByEmail(session.user.email);
     
     if (!membership) {
       return NextResponse.json({ error: "Account not found" }, { status: 404 });
+    }
+
+    if (!membership.phone || !String(membership.phone).trim()) {
+      return NextResponse.json(
+        { error: "No registered mobile number found on your account." },
+        { status: 400 }
+      );
+    }
+
+    // Verify OTP against the user's registered mobile number before deleting anything
+    const otpVerification = await verifyOTP(membership.phone, verificationCode, {
+      purpose: "account-deletion",
+    });
+
+    if (!otpVerification.success) {
+      return NextResponse.json(
+        { error: otpVerification.error || "Invalid or expired verification code." },
+        { status: 400 }
+      );
     }
 
     // Comprehensive data deletion - collect all deletion operations
@@ -50,8 +83,8 @@ export async function DELETE(request) {
       const subscriberResult = await Subscriber.deleteOne({ subscriber: session.user.email });
       deletedDataSummary.subscriber = subscriberResult.deletedCount;
 
-      // Delete membership record (do this last to keep reference for other deletions)
-      const membershipResult = await Membership.deleteOne({ email: session.user.email });
+      // Delete membership record
+      const membershipResult = await Membership.deleteOne({ _id: membership._id });
       deletedDataSummary.membership = membershipResult.deletedCount;
 
       // Delete all donations

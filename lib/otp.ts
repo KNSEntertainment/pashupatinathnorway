@@ -1,6 +1,9 @@
 import { Twilio } from 'twilio';
 import connectDB from '@/lib/mongodb';
 import PhoneOTP from '@/models/PhoneOTP.Model';
+import { extractNorwegianPhoneDigits, formatNorwegianPhoneNumber } from '@/lib/phone';
+
+export { formatNorwegianPhoneNumber };
 
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -8,40 +11,43 @@ const twilioPhoneNumber = process.env.TWILIO_PHONE_NUMBER;
 
 const twilioClient = accountSid && authToken && accountSid.startsWith('AC') ? new Twilio(accountSid, authToken) : null;
 
+export interface OTPOptions {
+  purpose?: string;
+  message?: string;
+}
+
+function buildOtpScopeQuery(formattedPhone: string, purpose: string) {
+  if (purpose === 'general') {
+    return {
+      phoneNumber: formattedPhone,
+      $or: [{ purpose: 'general' }, { purpose: { $exists: false } }],
+    };
+  }
+  return {
+    phoneNumber: formattedPhone,
+    purpose,
+  };
+}
+
 export function generateOTP(): string {
   return Math.floor(1000 + Math.random() * 9000).toString();
 }
 
-export function formatNorwegianPhoneNumber(phone: string): string {
-  // Remove any non-digit characters
-  const cleaned = phone.replace(/\D/g, '');
-  
-  // If it's 8 digits, format as Norwegian number
-  if (cleaned.length === 8) {
-    return `+47${cleaned}`;
-  }
-  
-  // If it already starts with 47 and length is 10 digits
-  if (cleaned.startsWith('47') && cleaned.length === 10) {
-    return `+${cleaned}`;
-  }
-  
-  return phone;
-}
-
-export async function sendOTP(phoneNumber: string): Promise<{ success: boolean; error?: string }> {
+export async function sendOTP(phoneNumber: string, options: OTPOptions = {}): Promise<{ success: boolean; error?: string }> {
   try {
     if (!phoneNumber) {
       return { success: false, error: 'Phone number is required' };
     }
 
-    // Validate phone number format (8 digits for Norwegian numbers)
-    const cleanPhone = phoneNumber.replace(/\D/g, '');
-    if (cleanPhone.length !== 8) {
+    // Validate phone number format (8 digits for Norwegian numbers, with optional +47/47/0047 prefix)
+    const norwegianDigits = extractNorwegianPhoneDigits(phoneNumber);
+    if (!norwegianDigits) {
       return { success: false, error: 'Invalid Norwegian phone number. Must be 8 digits.' };
     }
 
-    const formattedPhone = formatNorwegianPhoneNumber(phoneNumber);
+    const purpose = options.purpose || 'general';
+    const formattedPhone = formatNorwegianPhoneNumber(norwegianDigits);
+    const scopeQuery = buildOtpScopeQuery(formattedPhone, purpose);
     const otp = generateOTP();
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
@@ -61,30 +67,35 @@ export async function sendOTP(phoneNumber: string): Promise<{ success: boolean; 
 
     // Connect to database and store OTP in MongoDB
     await connectDB();
-    await PhoneOTP.deleteMany({ phoneNumber: formattedPhone });
+    await PhoneOTP.deleteMany(scopeQuery);
     await PhoneOTP.create({
       phoneNumber: formattedPhone,
       code: otp,
       expiresAt,
       attempts: 0,
       verified: false,
+      purpose,
     });
+
+    const smsBody = options.message
+      ? `${options.message}: ${otp}`
+      : `Your Pashupatinath Norway Temple verification code is: ${otp}`;
 
     // Send SMS via Twilio
     try {
       await twilioClient.messages.create({
-        body: `Your Pashupatinath Norway Temple verification code is: ${otp}`,
+        body: smsBody,
         from: twilioPhoneNumber,
         to: formattedPhone,
       });
 
-      console.log(`OTP sent to ${formattedPhone}`);
+      console.log(`OTP sent to ${formattedPhone} (purpose: ${purpose})`);
       return { success: true };
     } catch (twilioError: unknown) {
       console.error('Twilio SMS delivery failed:', twilioError);
 
       // Clean up the OTP record if SMS sending failed
-      await PhoneOTP.deleteMany({ phoneNumber: formattedPhone });
+      await PhoneOTP.deleteMany(scopeQuery);
 
       const err = twilioError as { code?: number; message?: string } | null;
       if (err?.code === 21608) {
@@ -106,8 +117,9 @@ export async function sendOTP(phoneNumber: string): Promise<{ success: boolean; 
   }
 }
 
-export async function verifyOTP(phoneNumber: string, code: string): Promise<{ success: boolean; error?: string }> {
-  console.log("verifyOTP called with:", { phoneNumber, code });
+export async function verifyOTP(phoneNumber: string, code: string, options: Pick<OTPOptions, 'purpose'> = {}): Promise<{ success: boolean; error?: string }> {
+  const purpose = options.purpose || 'general';
+  console.log("verifyOTP called for purpose:", purpose);
   
   if (!phoneNumber || !code) {
     return { success: false, error: 'Phone number and code are required' };
@@ -119,23 +131,24 @@ export async function verifyOTP(phoneNumber: string, code: string): Promise<{ su
   }
 
   const formattedPhone = formatNorwegianPhoneNumber(phoneNumber);
+  const scopeQuery = buildOtpScopeQuery(formattedPhone, purpose);
   
   try {
     await connectDB();
 
-    const stored = await PhoneOTP.findOne({ phoneNumber: formattedPhone });
+    const stored = await PhoneOTP.findOne(scopeQuery);
     
     if (!stored) {
       return { success: false, error: 'No verification code found for this number or code expired. Please request a new one.' };
     }
 
     if (Date.now() > new Date(stored.expiresAt).getTime()) {
-      await PhoneOTP.deleteMany({ phoneNumber: formattedPhone });
+      await PhoneOTP.deleteMany(scopeQuery);
       return { success: false, error: 'Verification code has expired. Please request a new one.' };
     }
 
     if (stored.attempts >= 5) {
-      await PhoneOTP.deleteMany({ phoneNumber: formattedPhone });
+      await PhoneOTP.deleteMany(scopeQuery);
       return { success: false, error: 'Too many incorrect attempts. Please request a new verification code.' };
     }
 
@@ -145,9 +158,9 @@ export async function verifyOTP(phoneNumber: string, code: string): Promise<{ su
       return { success: false, error: 'Invalid verification code. Please check and try again.' };
     }
 
-    console.log("OTP verification successful for", formattedPhone);
+    console.log("OTP verification successful for", formattedPhone, "purpose:", purpose);
     // Clean up after successful verification
-    await PhoneOTP.deleteMany({ phoneNumber: formattedPhone });
+    await PhoneOTP.deleteMany(scopeQuery);
     return { success: true };
   } catch (error: unknown) {
     console.error('Error verifying OTP:', error);

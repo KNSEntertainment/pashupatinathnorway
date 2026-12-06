@@ -13,6 +13,7 @@ export interface Download {
 }
 import { ObjectId } from "mongodb";
 import type {
+	BrregReasonCode,
 	MembershipStatus,
 	MembershipType,
 	OsloVerificationStatus,
@@ -46,6 +47,20 @@ export interface Event {
 	description: string;
 }
 
+export interface BrregHistoryEntry {
+	year: number;
+	batchId?: string;
+	status: OsloVerificationStatus;
+	reasonCode?: BrregReasonCode | "";
+	rawReason?: string;
+	additionalInfo?: string;
+	remark?: string;
+	previousPersonalNumber?: string;
+	updatedPersonalNumber?: string;
+	checkedAt: string;
+	checkedBy?: string;
+}
+
 export interface Membership {
 	_id: string;
 	firstName: string;
@@ -65,8 +80,14 @@ export interface Membership {
 	membershipType: MembershipType;
 	membershipStatus: MembershipStatus;
 	osloVerificationStatus?: OsloVerificationStatus;
+	osloVerificationReason?: BrregReasonCode | "";
 	osloVerificationNote?: string;
 	osloVerificationUpdatedAt?: string;
+	lastBrregCheckedYear?: number;
+	lastBrregVerifiedYear?: number;
+	pendingApprovalEmail?: boolean;
+	approvalEmailSentAt?: string;
+	brregHistory?: BrregHistoryEntry[];
 	agreeTerms: boolean;
 	profilePhoto?: string;
 	position?: string;

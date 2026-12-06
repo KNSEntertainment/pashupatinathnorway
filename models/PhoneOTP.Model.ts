@@ -24,12 +24,16 @@ const PhoneOTPSchema = new mongoose.Schema(
 			type: Boolean,
 			default: false,
 		},
+		purpose: {
+			type: String,
+			default: "general",
+		},
 	},
 	{
 		timestamps: true,
 	}
 );
 
-PhoneOTPSchema.index({ phoneNumber: 1, expiresAt: 1 });
+PhoneOTPSchema.index({ phoneNumber: 1, purpose: 1, expiresAt: 1 });
 
 export default mongoose.models.PhoneOTP || mongoose.model("PhoneOTP", PhoneOTPSchema);

@@ -15,6 +15,7 @@ export async function POST(request) {
 
 		const noticetitle = formData.get("noticetitle");
 		const noticedate = formData.get("noticedate");
+		const noticetime = formData.get("noticetime") || "";
 		const notice = formData.get("notice");
 		const noticeImageFile = formData.get("noticeimage");
 
@@ -30,6 +31,7 @@ export async function POST(request) {
 		const newNotice = await Notice.create({
 			noticetitle,
 			noticedate,
+			noticetime,
 			notice,
 			noticeimage: noticeImageUrl,
 		});

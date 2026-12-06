@@ -711,6 +711,7 @@ type AffectedFollowupMember = {
 	name: string;
 	personalNumber: string;
 	reason?: string;
+	membershipType?: string;
 };
 
 type sendVerificationFollowupEmail = {
@@ -982,20 +983,28 @@ export async function sendVerificationFollowupEmail({
 			? affectedMembers
 			: [{ name, personalNumber, reason }];
 
+	const hasChildMember = membersList.some((m) => m.membershipType === "Children");
+	const childPhoneNoticeText = hasChildMember
+		? `\n• बालबालिकाको सदस्यता जाँच गर्न BRREG मा फोन गर्नुहोस् / For children under 16, call BRREG: +47 75 00 75 00 (Mon–Fri 09:00–12:00)`
+		: "";
+	const childPhoneNoticeHtml = hasChildMember
+		? `<li style="margin: 8px 0;">बालबालिका कुन संस्थामा आबद्ध छन् भनेर बुझ्न (For children under 16, Minside only shows adults — call BRREG): <strong>+47 75 00 75 00</strong> (Mon–Fri 09:00–12:00)</li>`
+		: "";
+
 	const maskPn = (pn: string) =>
 		pn && pn.length === 11 ? `${pn.slice(0, 6)}*****` : pn;
 
 	const membersTextBlock = membersList
 		.map(
 			(m) =>
-				`• ${m.name} (${maskPn(m.personalNumber)})${m.reason ? ` — ${m.reason}` : ""}`,
+				`• ${m.name}${m.membershipType === "Children" ? " [Children]" : ""} (${maskPn(m.personalNumber)})${m.reason ? ` — ${m.reason}` : ""}`,
 		)
 		.join("\n");
 
 	const membersHtmlBlock = membersList
 		.map(
 			(m) =>
-				`<li style="margin: 8px 0;"><strong>${m.name}</strong> (<code>${maskPn(m.personalNumber)}</code>)${m.reason ? `<br><span style="color:#b45309;font-size:13px;">${m.reason}</span>` : ""}</li>`,
+				`<li style="margin: 8px 0;"><strong>${m.name}</strong>${m.membershipType === "Children" ? ' <span style="background:#fce7f3;color:#9d174d;padding:1px 6px;border-radius:4px;font-size:11px;">Children</span>' : ""} (<code>${maskPn(m.personalNumber)}</code>)${m.reason ? `<br><span style="color:#b45309;font-size:13px;">${m.reason}</span>` : ""}</li>`,
 		)
 		.join("");
 
@@ -1003,7 +1012,7 @@ export async function sendVerificationFollowupEmail({
 		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
 		to: email,
 		subject: "पशुपतिनाथ नर्वे मन्दिर - BRREG सदस्यता प्रमाणीकरण आवश्यक / BRREG Membership Verification Follow-up",
-		text: `नमस्ते ${name},\n\nBRREG (Brønnøysundregistrene) बाट प्राप्त सदस्यता जाँचमा तल उल्लेखित सदस्यतामा समस्या देखिएको छ:\n\n${membersTextBlock}\n\nयो सामान्यतया दुई कारणले हुन्छ:\n१. व्यक्तिगत नम्बर / D-नम्बर गलत हुनु\n२. अन्य धार्मिक संस्थामा पहिले नै सदस्यता दर्ता हुनु\n\nकृपया निम्न कदम चाल्नुहोस्:\n• अन्य संस्थामा सदस्यता जाँच गर्न: ${brregMinsideUrl}\n• अन्य संस्थाको सदस्यता रद्द गर्न फारम: ${cancellationPdfUrl}\n• वा व्यक्तिगत नम्बर सच्याउन post@nepalihindu.no मा सम्पर्क गर्नुहोस्।\n\n---\n\nHello ${name},\n\nDuring our BRREG membership verification, the following registration(s) were flagged and require follow-up:\n\n${membersTextBlock}\n\nThis usually means either the personal/D-number is invalid or there is an active membership in another religious organization.\n\n• Check existing memberships: ${brregMinsideUrl}\n• Download cancellation form: ${cancellationPdfUrl}\n• Contact us to correct your personal number: post@nepalihindu.no\n\nBest regards,\nPashupatinath Norway Temple Team`,
+		text: `नमस्ते ${name},\n\nBRREG (Brønnøysundregistrene) बाट प्राप्त सदस्यता जाँचमा तल उल्लेखित सदस्यतामा समस्या देखिएको छ:\n\n${membersTextBlock}\n\nयो सामान्यतया दुई कारणले हुन्छ:\n१. व्यक्तिगत नम्बर / D-नम्बर गलत हुनु\n२. अन्य धार्मिक संस्थामा पहिले नै सदस्यता दर्ता हुनु\n\nकृपया निम्न कदम चाल्नुहोस्:\n• अन्य संस्थामा सदस्यता जाँच गर्न: ${brregMinsideUrl}\n• अन्य संस्थाको सदस्यता रद्द गर्न फारम: ${cancellationPdfUrl}${childPhoneNoticeText}\n• वा व्यक्तिगत नम्बर सच्याउन post@nepalihindu.no मा सम्पर्क गर्नुहोस्।\n\n---\n\nHello ${name},\n\nDuring our BRREG membership verification, the following registration(s) were flagged and require follow-up:\n\n${membersTextBlock}\n\nThis usually means either the personal/D-number is invalid or there is an active membership in another religious organization.\n\n• Check existing memberships: ${brregMinsideUrl}\n• Download cancellation form: ${cancellationPdfUrl}${childPhoneNoticeText}\n• Contact us to correct your personal number: post@nepalihindu.no\n\nBest regards,\nPashupatinath Norway Temple Team`,
 		html: `
 			<!DOCTYPE html>
 			<html>
@@ -1039,6 +1048,7 @@ export async function sendVerificationFollowupEmail({
 						<ol style="margin: 16px 0; padding-left: 20px;">
 							<li style="margin: 8px 0;">अन्य संस्थामा तपाईंको सदस्यता हेर्नुहोस् (Check existing memberships): <a href="${brregMinsideUrl}">${brregMinsideUrl}</a></li>
 							<li style="margin: 8px 0;">अन्य संस्थाबाट सदस्यता रद्द गर्न फारम (Download cancellation form PDF): <a href="${cancellationPdfUrl}">${cancellationPdfUrl}</a></li>
+							${childPhoneNoticeHtml}
 							<li style="margin: 8px 0;">यदि व्यक्तिगत नम्बर सच्याउनु पर्ने भएमा <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a> मा सम्पर्क गर्नुहोस्।</li>
 						</ol>
 						<p>शुभकामना / Best regards,<br><strong>पशुपतिनाथ नर्वे मन्दिर टोली / Pashupatinath Norway Temple Team</strong></p>

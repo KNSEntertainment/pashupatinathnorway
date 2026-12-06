@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import {
 	ADULT_MINIMUM_AGE,
 	MEMBERSHIP_TYPES,
+	buildMemberExportMongoQuery,
 	calculateAgeFromPersonalNumber,
+	getAvailableReportingYears,
 	getMembershipTypeBadgeClass,
+	getReportingPeriodBounds,
 	isAdultAge,
 	isChildAge,
 	parseBrregExceptionCsv,
 	parseCsvText,
+	parseMemberExportFilters,
 	partitionBrregCrosscheckMembers,
+	reconcileBrregCounts,
 	resolveInitialMembership,
 	resolveMembershipUpdate,
 } from "./index";
@@ -83,6 +88,42 @@ export function runMembershipUnitTests(): void {
 	);
 	assert.equal(childPromoteBlocked.ok, false);
 
+	const childToGeneralBlocked = resolveMembershipUpdate(
+		{ personalNumber: childPn, membershipType: "Children", membershipStatus: "approved" },
+		{ membershipType: "General" },
+	);
+	assert.equal(childToGeneralBlocked.ok, false);
+
+	const childUnknownPnToGeneralBlocked = resolveMembershipUpdate(
+		{ personalNumber: "00000000000", membershipType: "Children", membershipStatus: "approved" },
+		{ membershipType: "General" },
+	);
+	assert.equal(childUnknownPnToGeneralBlocked.ok, false);
+
+	const childStatusBlockAllowed = resolveMembershipUpdate(
+		{ personalNumber: childPn, membershipType: "Children", membershipStatus: "approved" },
+		{ membershipStatus: "blocked" },
+	);
+	assert.equal(childStatusBlockAllowed.ok, true);
+	if (childStatusBlockAllowed.ok) {
+		assert.equal(childStatusBlockAllowed.membershipType, "Children");
+		assert.equal(childStatusBlockAllowed.membershipStatus, "blocked");
+	}
+
+	// BRREG verification for child keeps Children (never Active) and does not send setup/approval email
+	const childBrregVerified = resolveMembershipUpdate(
+		{ personalNumber: childPn, membershipType: "Children", membershipStatus: "approved" },
+		{ membershipType: "Children", membershipStatus: "approved" },
+	);
+	assert.equal(childBrregVerified.ok, true);
+	if (childBrregVerified.ok) {
+		assert.equal(childBrregVerified.membershipType, "Children");
+		assert.equal(childBrregVerified.membershipStatus, "approved");
+		assert.equal(childBrregVerified.isActivatingMember, false);
+		assert.equal(childBrregVerified.shouldIssueSetupToken, false);
+		assert.equal(childBrregVerified.shouldSendApprovalEmail, false);
+	}
+
 	const adultGeneralApprove = resolveMembershipUpdate(
 		{ personalNumber: adultPn, membershipType: "General", membershipStatus: "pending" },
 		{ membershipStatus: "approved" },
@@ -122,7 +163,8 @@ export function runMembershipUnitTests(): void {
 	assert.equal(parsedHeaderless.entries.length, 1);
 	assert.equal(parsedHeaderless.entries[0].personalNumber, adultPn);
 
-	// Partitioning: flagged (in CSV) vs clean (not in CSV) vs unmatched CSV
+	// Partitioning: flagged (in CSV) vs clean (not in CSV) vs unmatched CSV + rejected children case
+	const cleanChildPn = "12061660000"; // Born 2016-06-12 -> age 10 on refDate
 	const partition = partitionBrregCrosscheckMembers(
 		[
 			{
@@ -143,15 +185,134 @@ export function runMembershipUnitTests(): void {
 				membershipType: "General",
 				membershipStatus: "pending",
 			},
+			{
+				_id: "3",
+				firstName: "Child",
+				lastName: "Clean",
+				personalNumber: cleanChildPn,
+				email: "parent2@example.com",
+				membershipType: "Children",
+				membershipStatus: "approved",
+			},
 		],
 		parsedBrreg.entries,
 		refDate,
 	);
 	assert.equal(partition.flaggedCount, 1);
-	assert.equal(partition.cleanCount, 1);
+	assert.equal(partition.cleanCount, 2);
 	assert.equal(partition.flaggedList[0].firstName, "Child");
+	assert.equal(partition.flaggedList[0].isChild, true);
+	assert.equal(partition.flaggedChildrenList.length, 1);
+	assert.equal(partition.flaggedChildrenList[0].personalNumber, childPn);
+	assert.equal(partition.flaggedSummary.total, 1);
+	assert.equal(partition.flaggedSummary.childrenCount, 1);
+	assert.equal(partition.flaggedSummary.adultCount, 0);
 	assert.equal(partition.cleanList[0].actionPreview, "promote_to_active");
+	assert.equal(partition.cleanList[1].actionPreview, "verify_child");
+	assert.equal(partition.cleanList[1].isChild, true);
 	assert.equal(partition.cleanSummary.toPromoteToActive, 1);
+	assert.equal(partition.cleanSummary.childrenToVerify, 1);
 	assert.equal(partition.unmatchedCsvEntries.length, 1);
 	assert.equal(partition.unmatchedCsvEntries[0].personalNumber, "99999999999");
+
+	// 7. BRREG 3-column CSV (Fødselsnummber, Status, Tilleggsinfo) + D-nummer replacement + 2025/2026 date cutoff
+	const oldDNumber = "52039012345"; // D-number for 1990-03-12
+	const replacementPN = "12039098765"; // Permanent PN in Tilleggsinfo
+	const member2026PN = "15058512345"; // Joined in 2026 (must NOT be verified by 2025 check)
+	const member2025DoublePN = "20019212345";
+
+	const threeColCsv =
+		'Fødselsnummber;Status;Tilleggsinfo\n' +
+		`${oldDNumber};UTGÅTT;Nytt fødselsnummer ${replacementPN}\n` +
+		`${member2025DoublePN};DOBBELT MEDLEMSKAP;Registrert i annet trossamfunn\n` +
+		'44018012345;D-NUMMER;\n';
+
+	const parsedThreeCol = parseBrregExceptionCsv(threeColCsv);
+	assert.equal(parsedThreeCol.hasHeaderRow, true);
+	assert.equal(parsedThreeCol.hasReasonColumn, true);
+	assert.equal(parsedThreeCol.hasAdditionalInfoColumn, true);
+	assert.equal(parsedThreeCol.entries.length, 3);
+	assert.equal(parsedThreeCol.entries[0].reasonCode, "UTGATT");
+	assert.equal(parsedThreeCol.entries[0].replacementPersonalNumber, replacementPN);
+	assert.equal(parsedThreeCol.entries[0].recommendedStatus, "follow_up_needed");
+	assert.equal(parsedThreeCol.entries[1].reasonCode, "DOBBELT_MEDLEMSKAP");
+	assert.equal(parsedThreeCol.entries[1].recommendedStatus, "follow_up_needed");
+	assert.equal(parsedThreeCol.entries[2].reasonCode, "D_NUMMER");
+	assert.equal(parsedThreeCol.reasonCounts.UTGATT, 1);
+	assert.equal(parsedThreeCol.reasonCounts.DOBBELT_MEDLEMSKAP, 1);
+	assert.equal(parsedThreeCol.reasonCounts.D_NUMMER, 1);
+
+	const { periodStart, periodEnd } = getReportingPeriodBounds(2025, "joined_in_year");
+	const year2025Partition = partitionBrregCrosscheckMembers(
+		[
+			{
+				_id: "m1",
+				firstName: "Old",
+				lastName: "DNum",
+				personalNumber: oldDNumber,
+				email: "dnum@example.com",
+				membershipType: "General",
+				membershipStatus: "pending",
+				createdAt: "2025-04-10T10:00:00Z",
+			},
+			{
+				_id: "m2",
+				firstName: "Clean",
+				lastName: "Member2025",
+				personalNumber: adultPn,
+				email: "clean2025@example.com",
+				membershipType: "General",
+				membershipStatus: "pending",
+				createdAt: "2025-11-20T10:00:00Z",
+			},
+			{
+				_id: "m3",
+				firstName: "Joined",
+				lastName: "Early2026",
+				personalNumber: member2026PN,
+				email: "jan2026@example.com",
+				membershipType: "General",
+				membershipStatus: "pending",
+				createdAt: "2026-02-15T10:00:00Z",
+			},
+		],
+		parsedThreeCol.entries,
+		{ referenceDate: refDate, periodStart, periodEnd },
+	);
+
+	assert.equal(year2025Partition.totalScopedMembers, 2);
+	assert.equal(year2025Partition.excludedAfterCutoffCount, 1);
+	assert.equal(year2025Partition.flaggedCount, 1);
+	assert.equal(year2025Partition.cleanCount, 1);
+	assert.equal(year2025Partition.cleanList[0]._id, "m2");
+	assert.equal(year2025Partition.flaggedList[0].replacementPersonalNumber, replacementPN);
+
+	// 8. Reconciliation helper
+	const recon = reconcileBrregCounts({
+		cleanCount: 1,
+		flaggedInScopeCount: 1,
+		totalCsvEntries: 3,
+		brregGyldigCount: 1,
+		brregUtgattCount: 3,
+	});
+	assert.equal(recon.isExactMatch, true);
+	assert.equal(recon.gyldigDelta, 0);
+	assert.equal(recon.utgattDeltaVsCsv, 0);
+
+	// 9. Export filter query builder
+	const exportFilters = parseMemberExportFilters(
+		new URLSearchParams("osloStatus=needs_action&brregReason=DOBBELT_MEDLEMSKAP&year=2025&type=General,Active"),
+	);
+	const exportQuery = buildMemberExportMongoQuery(exportFilters);
+	assert.ok(Array.isArray((exportQuery as { $and?: unknown[] }).$and));
+
+	// 10. Dynamic reporting years from 2025 through current year
+	assert.deepEqual(
+		getAvailableReportingYears([], new Date("2026-12-06T00:00:00Z")),
+		[2026, 2025],
+	);
+	assert.deepEqual(
+		getAvailableReportingYears([], new Date("2028-05-01T00:00:00Z")),
+		[2028, 2027, 2026, 2025],
+	);
 }

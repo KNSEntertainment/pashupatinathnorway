@@ -3,6 +3,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useActiveMenu } from "@/context/ActiveMenuContext";
 import { ArrowLeft, Send, Mail, MessageSquare, CheckCircle, Clock, AlertCircle, XCircle, Eye, ShieldCheck, Sparkles, RefreshCw, Play } from "lucide-react";
+import { getOsloVerificationConfig } from "@/lib/membership";
+import { formatBroadcastGroupLabels } from "@/lib/broadcastFilters";
 
 export default function BroadcastDetailPage() {
 	const { id } = useParams();
@@ -168,7 +170,7 @@ export default function BroadcastDetailPage() {
 								<span className="text-sm font-medium text-gray-500">Recipient Type:</span>
 								<p className="text-gray-900 capitalize">
 									{broadcast.recipientType === "all" && "All Members"}
-									{broadcast.recipientType === "group" && `Groups: ${broadcast.recipientGroups.join(", ")}`}
+									{broadcast.recipientType === "group" && `Groups: ${formatBroadcastGroupLabels(broadcast).summary || "Specific Groups"}`}
 									{broadcast.recipientType === "individual" && `Individual: ${broadcast.individualRecipients.length} selected`}
 								</p>
 							</div>
@@ -354,7 +356,14 @@ export default function BroadcastDetailPage() {
 										</div>
 									</td>
 									<td className="px-6 py-4 whitespace-nowrap">
-										<span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded-full">{track.recipient?.membershipType}</span>
+										<div className="flex flex-wrap items-center gap-1.5">
+											<span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded-full">{track.recipient?.membershipType}</span>
+											{track.recipient && (
+												<span className={`px-2 py-0.5 text-xs font-medium rounded-full border ${getOsloVerificationConfig(track.recipient.osloVerificationStatus).badgeClass}`}>
+													{getOsloVerificationConfig(track.recipient.osloVerificationStatus).label}
+												</span>
+											)}
+										</div>
 									</td>
 									<td className="px-6 py-4 whitespace-nowrap">
 										<div className="flex items-center space-x-2">

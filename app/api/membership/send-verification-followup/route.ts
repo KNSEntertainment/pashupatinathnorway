@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     const flaggedMembers = await Membership.find({
       personalNumber: { $in: normalizedPNs },
       membershipStatus: { $ne: 'blocked' },
-    }).select('firstName lastName email personalNumber osloVerificationStatus osloVerificationNote');
+    }).select('firstName lastName email personalNumber membershipType osloVerificationStatus osloVerificationNote');
 
     if (flaggedMembers.length === 0) {
       return NextResponse.json(
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
       string,
       {
         recipientEmail: string;
-        affectedMembers: Array<{ name: string; personalNumber: string; reason: string }>;
+        affectedMembers: Array<{ name: string; personalNumber: string; reason: string; membershipType?: string }>;
       }
     >();
 
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
 
       const entry: {
         recipientEmail: string;
-        affectedMembers: Array<{ name: string; personalNumber: string; reason: string }>;
+        affectedMembers: Array<{ name: string; personalNumber: string; reason: string; membershipType?: string }>;
       } = membersByEmail.get(emailKey) || {
         recipientEmail: member.email.trim(),
         affectedMembers: [],
@@ -85,6 +85,7 @@ export async function POST(request: NextRequest) {
         name: `${member.firstName} ${member.lastName}`,
         personalNumber: member.personalNumber,
         reason,
+        membershipType: member.membershipType,
       });
       membersByEmail.set(emailKey, entry);
     }

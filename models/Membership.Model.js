@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import {
+	BRREG_REASON_CODES,
 	MEMBERSHIP_STATUSES,
 	MEMBERSHIP_TYPES,
 	OSLO_VERIFICATION_STATUSES,
@@ -25,8 +26,26 @@ const MembershipSchema = new mongoose.Schema({
 	displayOrder: { type: Number, default: 0 }, // For executive member hierarchy ordering
 	boardTermStart: { type: Date }, // When the current Executive/Advisor term began
 	osloVerificationStatus: { type: String, enum: [...OSLO_VERIFICATION_STATUSES], default: "pending" },
+	osloVerificationReason: { type: String, enum: ["", ...BRREG_REASON_CODES], default: "" },
 	osloVerificationNote: { type: String },
 	osloVerificationUpdatedAt: { type: Date },
+	lastBrregCheckedYear: { type: Number },
+	lastBrregVerifiedYear: { type: Number },
+	pendingApprovalEmail: { type: Boolean, default: false },
+	approvalEmailSentAt: { type: Date },
+	brregHistory: [{
+		year: { type: Number, required: true },
+		batchId: { type: mongoose.Schema.Types.ObjectId, ref: "BrregVerificationBatch" },
+		status: { type: String, enum: [...OSLO_VERIFICATION_STATUSES], required: true },
+		reasonCode: { type: String, enum: ["", ...BRREG_REASON_CODES], default: "" },
+		rawReason: { type: String },
+		additionalInfo: { type: String },
+		remark: { type: String },
+		previousPersonalNumber: { type: String },
+		updatedPersonalNumber: { type: String },
+		checkedAt: { type: Date, default: Date.now },
+		checkedBy: { type: String },
+	}],
 	agreeTerms: { type: Boolean, required: false, default: true },
 	profilePhoto: { type: String },
 	familyMembers: [{

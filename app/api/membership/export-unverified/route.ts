@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       personalNumber: { $in: normalizedPNs },
       membershipStatus: { $ne: 'blocked' },
     })
-      .select('firstName lastName email phone address city postalCode personalNumber membershipType membershipStatus osloVerificationStatus osloVerificationNote createdAt')
+      .select('membershipId firstName lastName email phone address city postalCode personalNumber membershipType membershipStatus osloVerificationStatus osloVerificationReason osloVerificationNote lastBrregCheckedYear createdAt')
       .lean();
 
     if (flaggedMembers.length === 0) {
@@ -58,6 +58,7 @@ export async function POST(request: NextRequest) {
     }
 
     const csvRows = flaggedMembers.map((member) => ({
+      MembershipId: member.membershipId || '',
       FirstName: member.firstName,
       LastName: member.lastName,
       Email: member.email,
@@ -69,10 +70,12 @@ export async function POST(request: NextRequest) {
       MembershipType: member.membershipType,
       MembershipStatus: member.membershipStatus,
       BRREGStatus: member.osloVerificationStatus,
+      BRREGReason: member.osloVerificationReason || '',
       BRREGNote:
         reasonByPN.get(member.personalNumber) ||
         member.osloVerificationNote ||
         DEFAULT_BRREG_REJECTION_NOTE,
+      LastCheckedYear: member.lastBrregCheckedYear || '',
       RegistrationDate: member.createdAt ? new Date(member.createdAt).toISOString().split('T')[0] : '',
     }));
 
