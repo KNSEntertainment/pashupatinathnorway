@@ -1,11 +1,11 @@
-import { User, Mail, FileText, Ticket, LucideIcon, HardDrive, PiggyBank, UserPen, IdCard, BarChart3 } from "lucide-react";
+import { User, Mail, FileText, Ticket, LucideIcon, HardDrive, PiggyBank, UserPen, IdCard, BarChart3, CalendarClock, ClipboardCheck } from "lucide-react";
 
 export interface MemberMenuItem {
 	id: string;
 	label: string;
 	icon: LucideIcon;
 	href: string;
-	role?: "member" | "executive";
+	role?: "member" | "executive" | "pujari";
 }
 
 export const memberMenuItems: MemberMenuItem[] = [
@@ -18,4 +18,6 @@ export const memberMenuItems: MemberMenuItem[] = [
 	{ id: "data-management", label: "Data Management", icon: HardDrive, href: "/profile/data-management" },
 	{ id: "donations", label: "Donations", icon: PiggyBank, href: "/profile/member-donations" },
 	{ id: "financials", label: "Financials", icon: BarChart3, href: "/profile/financials", role: "executive" },
+	{ id: "pujari-availability", label: "Pujari Availability", icon: CalendarClock, href: "/profile/pujari-availability", role: "pujari" },
+	{ id: "pujari-bookings", label: "Booking Requests", icon: ClipboardCheck, href: "/profile/pujari-bookings", role: "pujari" },
 ];

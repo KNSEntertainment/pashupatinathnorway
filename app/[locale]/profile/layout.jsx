@@ -17,7 +17,7 @@ function ProfileLayoutContent({ children }) {
 	const [profileOpen, setProfileOpen] = useState(false);
 	const { data: session, status } = useSession();
 	const messageCounts = useMessageCounts();
-	const { isExecutive } = useMembershipData();
+	const { isExecutive, isPujari } = useMembershipData();
 
 	// Protect profile: redirect if not authenticated
 	if (status === "loading") {
@@ -67,6 +67,7 @@ function ProfileLayoutContent({ children }) {
 										if (!item.role) return true;
 										if (item.role === "member") return true;
 										if (item.role === "executive") return isExecutive;
+										if (item.role === "pujari") return isPujari;
 										return false;
 									})
 									.map((item) => {
@@ -107,6 +108,7 @@ function ProfileLayoutContent({ children }) {
 								if (!item.role) return true;
 								if (item.role === "member") return true;
 								if (item.role === "executive") return isExecutive;
+								if (item.role === "pujari") return isPujari;
 								return false;
 							})
 							.map((item) => {

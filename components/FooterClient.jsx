@@ -130,6 +130,8 @@ export default function FooterClient({ settings }) {
 							<LegalLink href="/terms-and-conditions" label={t("terms")} />
 							<LegalLink href="/privacy-policy" label={t("privacy")} />
 							<LegalLink href="/sales-terms-and-conditions" label={t("sales_terms")} />
+							<LegalLink href="/cancellation-policy" label={t("cancellation_policy")} />
+							<LegalLink href="/booking/cancel" label={t("cancel_booking")} />
 						</nav>
 					</div>
 				</div>

@@ -3,6 +3,8 @@ import Stripe from "stripe";
 import connectDB from "@/lib/mongodb";
 import Order from "@/models/Order.Model";
 import Product from "@/models/Product.Model";
+import Booking from "@/models/Booking.Model";
+import { confirmDemoBookingSession } from "@/lib/demoBooking";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
 	apiVersion: "2026-02-25.clover",
@@ -22,6 +24,14 @@ export async function POST(request: Request) {
 			signature,
 			process.env.STRIPE_WEBHOOK_SECRET!
 		);
+
+		if (event.type === "checkout.session.completed") {
+			const session = event.data.object as Stripe.Checkout.Session;
+			if (session.metadata?.demoBooking === "true") {
+				await confirmDemoBookingSession(session.id);
+				return NextResponse.json({ received: true, demoBooking: true });
+			}
+		}
 
 		await connectDB();
 
@@ -58,6 +68,13 @@ export async function POST(request: Request) {
 
 			case "checkout.session.expired": {
 				const session = event.data.object as Stripe.Checkout.Session;
+				if (session.metadata?.demoBooking === "true") {
+					await Booking.findOneAndUpdate(
+						{ stripeSessionId: session.id, paymentStatus: "pending" },
+						{ $set: { paymentStatus: "failed", status: "cancelled" } }
+					);
+					break;
+				}
 				
 				// Find and update the order
 				const order = await Order.findOne({ stripeSessionId: session.id });

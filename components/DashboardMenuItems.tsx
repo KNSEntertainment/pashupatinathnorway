@@ -1,4 +1,4 @@
-import { BookImage, Settings, Book, User, Bell, Users, Mail, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag } from "lucide-react";
+import { BookImage, Settings, Book, User, Bell, Users, Mail, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag, CalendarClock, ClipboardList } from "lucide-react";
 
 export interface MenuItem {
 	id: string;
@@ -68,6 +68,17 @@ export const menuCategories: MenuCategory[] = [
 			{ id: "festivals", label: "Festivals", icon: PartyPopper, color: "bg-pink-600", href: "/en/dashboard/festivals", role: "admin" },
 			{ id: "rituals", label: "Rituals", icon: Flame, color: "bg-orange-600", href: "/en/dashboard/rituals", role: "admin" },
 			{ id: "causes", label: "Causes", icon: Heart, color: "bg-blue-600", href: "/en/dashboard/causes", role: "admin" },
+		],
+		role: "admin"
+	},
+	{
+		id: "booking",
+		title: "Booking & Pujari",
+		icon: CalendarClock,
+		items: [
+			{ id: "booking-management", label: "Booking Catalog & Rates", icon: Settings, color: "bg-amber-600", href: "/en/dashboard/booking-management", role: "admin" },
+			{ id: "pujaris", label: "Poojaris (Members)", icon: Flame, color: "bg-orange-600", href: "/en/dashboard/pujaris", role: "admin" },
+			{ id: "bookings", label: "All Bookings", icon: ClipboardList, color: "bg-red-600", href: "/en/dashboard/bookings", role: "admin" },
 		],
 		role: "admin"
 	},

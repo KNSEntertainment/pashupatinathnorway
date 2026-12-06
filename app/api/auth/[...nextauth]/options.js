@@ -2,6 +2,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcrypt";
 import User from "@/models/User.Model";
 import Membership from "@/models/Membership.Model";
+import Pujari from "@/models/Pujari.Model";
 import connectDB from "@/lib/mongodb";
 import NextAuth from "next-auth";
 
@@ -86,6 +87,8 @@ export const authOptions = {
 								throw new Error("Invalid credentials");
 							}
 							
+							const pujariRecord = await Pujari.findOne({ membershipRef: pendingMember._id, isActive: true }).lean();
+
 							// Return the member with the updated email (pendingEmail becomes primary after verification)
 							return {
 								_id: pendingMember._id,
@@ -96,6 +99,8 @@ export const authOptions = {
 								membershipType: pendingMember.membershipType,
 								membershipStatus: pendingMember.membershipStatus,
 								isMember: true,
+								isPujari: Boolean(pujariRecord),
+								pujariId: pujariRecord ? String(pujariRecord._id) : undefined,
 							};
 						}
 					}
@@ -111,6 +116,8 @@ export const authOptions = {
 						throw new Error("Invalid credentials");
 					}
 					
+					const pujariRecord = await Pujari.findOne({ membershipRef: member._id, isActive: true }).lean();
+
 					// Return member data for NextAuth
 					return {
 						_id: member._id,
@@ -121,6 +128,8 @@ export const authOptions = {
 						membershipType: member.membershipType,
 						membershipStatus: member.membershipStatus,
 						isMember: true, // Flag to identify this is a member
+						isPujari: Boolean(pujariRecord),
+						pujariId: pujariRecord ? String(pujariRecord._id) : undefined,
 					};
 				} catch (error) {
 					throw new Error(error.message);
@@ -149,6 +158,8 @@ export const authOptions = {
 				token.isMember = user.isMember;
 				token.membershipType = user.membershipType;
 				token.membershipStatus = user.membershipStatus;
+				token.isPujari = user.isPujari;
+				token.pujariId = user.pujariId;
 			}
 			return token;
 		},
@@ -167,6 +178,8 @@ export const authOptions = {
 					isMember: token.isMember,
 					membershipType: token.membershipType,
 					membershipStatus: token.membershipStatus,
+					isPujari: token.isPujari,
+					pujariId: token.pujariId,
 				};
 			}
 

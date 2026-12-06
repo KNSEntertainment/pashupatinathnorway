@@ -95,3 +95,40 @@ export function ensureEncrypted(personalNumber: string): string {
   // If plain text, encrypt it
   return encryptPersonalNumber(personalNumber);
 }
+
+/**
+ * Encrypts a 6-digit gate keybox PIN using AES-256-GCM.
+ */
+export function encryptPin(pin: string): string {
+  if (!pin) return '';
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const cipher = crypto.createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
+  cipher.setAAD(Buffer.from('keybox-pin', 'utf8'));
+  let encrypted = cipher.update(pin, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted}`;
+}
+
+/**
+ * Decrypts a 6-digit gate keybox PIN encrypted by encryptPin.
+ */
+export function decryptPin(encryptedData: string): string {
+  if (!encryptedData) return '';
+  try {
+    const parts = encryptedData.split(':');
+    if (parts.length !== 3) return '';
+    const iv = Buffer.from(parts[0], 'hex');
+    const tag = Buffer.from(parts[1], 'hex');
+    const encrypted = parts[2];
+    const decipher = crypto.createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
+    decipher.setAAD(Buffer.from('keybox-pin', 'utf8'));
+    decipher.setAuthTag(tag);
+    let decrypted = decipher.update(encrypted, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch (error) {
+    console.error('Error decrypting PIN:', error);
+    return '';
+  }
+}

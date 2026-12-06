@@ -1668,3 +1668,502 @@ export async function sendBirthdayWishEmail({ name, email, age }: sendBirthdayWi
 		}
 	}
 }
+
+export interface DemoBookingEmailPayload {
+	bookingRef: string;
+	category: string;
+	serviceTitle: string;
+	hallTitle?: string;
+	locationType: string;
+	pujariName: string;
+	date: string;
+	timeSlot: string;
+	customerName: string;
+	customerEmail: string;
+	customerPhone?: string;
+	homeAddress?: string;
+	gotraOrNotes?: string;
+	includeSamagriKit?: boolean;
+	isTempleMember?: boolean;
+	totalNOK: number;
+	paymentStatus: string;
+	stripeSessionId: string;
+	paymentIntentId?: string;
+	pinCode: string;
+}
+
+function escapeHtml(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
+
+function formatDemoCategoryLabel(category: string): string {
+	if (category === "hall") return "Temple Hall / Area Hire (Demo)";
+	if (category === "combined") return "Pujari + Temple Hall Hire (Demo)";
+	return "Pujari Booking (Demo)";
+}
+
+export async function sendDemoBookingUserEmail(payload: DemoBookingEmailPayload) {
+	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+	const spacedPin = `${payload.pinCode.slice(0, 3)} ${payload.pinCode.slice(3)}`;
+	const categoryLabel = formatDemoCategoryLabel(payload.category);
+
+	const html = `
+	<!DOCTYPE html>
+	<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body { font-family: Arial, sans-serif; color: #1f2937; line-height: 1.6; margin: 0; padding: 0; background: #f9fafb; }
+			.wrapper { max-width: 620px; margin: 24px auto; background: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e5e7eb; }
+			.header { background: linear-gradient(135deg, #CC0000 0%, #990000 100%); color: #ffffff; padding: 28px 24px; text-align: center; }
+			.demo-pill { display: inline-block; background: #ffc445; color: #1f2937; font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 999px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px; }
+			.content { padding: 28px 24px; }
+			.pin-card { background: #fffbeb; border: 2px dashed #f59e0b; border-radius: 12px; padding: 20px; text-align: center; margin: 20px 0; }
+			.pin-code { font-size: 36px; font-weight: 800; letter-spacing: 0.18em; color: #991b1b; font-family: monospace; margin: 8px 0; }
+			.details { width: 100%; border-collapse: collapse; margin-top: 16px; }
+			.details td { padding: 9px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+			.details td.label { color: #6b7280; width: 42%; }
+			.details td.val { font-weight: 600; color: #111827; }
+			.footer { background: #f3f4f6; padding: 16px 24px; font-size: 12px; color: #6b7280; text-align: center; }
+		</style>
+	</head>
+	<body>
+		<div class="wrapper">
+			<div class="header">
+				<div class="demo-pill">Demo Booking Confirmation</div>
+				<h1 style="margin:0;font-size:22px;">Namaste ${escapeHtml(payload.customerName)}!</h1>
+				<p style="margin:6px 0 0;opacity:0.9;font-size:14px;">Pashupatinath Norway Temple • Reference ${escapeHtml(payload.bookingRef)}</p>
+			</div>
+			<div class="content">
+				<p>Thank you for testing our <strong>Demo Booking</strong> system. Your Stripe demo payment of <strong>${payload.totalNOK} NOK</strong> has been confirmed.</p>
+
+				<div class="pin-card">
+					<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#92400e;">
+						One-Time 6-Digit Gate Keybox PIN (Demo)
+					</div>
+					<div class="pin-code">${escapeHtml(spacedPin)}</div>
+					<p style="margin:0;font-size:13px;color:#78350f;">
+						Use this 6-digit PIN code on the temple gate keybox to unlock the key placed inside.
+						<br /><em>(Note: This is a demo PIN generated for preview testing; no live lockbox is connected yet.)</em>
+					</p>
+				</div>
+
+				<h3 style="margin:20px 0 8px;font-size:16px;">Booking Summary</h3>
+				<table class="details">
+					<tr><td class="label">Booking Type</td><td class="val">${escapeHtml(categoryLabel)}</td></tr>
+					<tr><td class="label">Service</td><td class="val">${escapeHtml(payload.serviceTitle)}</td></tr>
+					${payload.hallTitle ? `<tr><td class="label">Temple Hall / Area</td><td class="val">${escapeHtml(payload.hallTitle)}</td></tr>` : ""}
+					<tr><td class="label">Location</td><td class="val">${payload.locationType === "home_visit" ? "Home Visit" : "At Pashupatinath Temple"}</td></tr>
+					${payload.homeAddress ? `<tr><td class="label">Visit Address</td><td class="val">${escapeHtml(payload.homeAddress)}</td></tr>` : ""}
+					<tr><td class="label">Preferred Pujari</td><td class="val">${escapeHtml(payload.pujariName)}</td></tr>
+					<tr><td class="label">Date &amp; Time</td><td class="val">${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</td></tr>
+					<tr><td class="label">Samagri Kit</td><td class="val">${payload.includeSamagriKit ? "Included (+350 NOK)" : "Devotee brings own"}</td></tr>
+					<tr><td class="label">Total Paid (Stripe)</td><td class="val">${payload.totalNOK} NOK (${escapeHtml(payload.paymentStatus.toUpperCase())})</td></tr>
+					${payload.gotraOrNotes ? `<tr><td class="label">Sankalpa / Notes</td><td class="val">${escapeHtml(payload.gotraOrNotes)}</td></tr>` : ""}
+				</table>
+			</div>
+			<div class="footer">
+				Demo Booking Preview — Pashupatinath Norway Temple. No database record was created for this preview.
+			</div>
+		</div>
+	</body>
+	</html>`;
+
+	const text = [
+		`DEMO BOOKING CONFIRMATION (${payload.bookingRef})`,
+		`Namaste ${payload.customerName},`,
+		``,
+		`Your Stripe demo payment of ${payload.totalNOK} NOK is confirmed.`,
+		`One-Time 6-Digit Gate Keybox PIN (Demo): ${payload.pinCode}`,
+		``,
+		`Type: ${categoryLabel}`,
+		`Service: ${payload.serviceTitle}`,
+		payload.hallTitle ? `Hall / Area: ${payload.hallTitle}` : null,
+		`Location: ${payload.locationType === "home_visit" ? "Home Visit" : "At Temple"}`,
+		payload.homeAddress ? `Address: ${payload.homeAddress}` : null,
+		`Pujari: ${payload.pujariName}`,
+		`Date & Time: ${payload.date} (${payload.timeSlot})`,
+		``,
+		`Note: This is a Demo Booking preview; no database record was saved.`,
+	]
+		.filter(Boolean)
+		.join("\n");
+
+	const { error } = await resend.emails.send({
+		from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+		to: [payload.customerEmail],
+		subject: `[DEMO] Booking Confirmed & Your 6-Digit Gate Keybox PIN (${payload.bookingRef})`,
+		text,
+		html,
+	});
+
+	if (error) {
+		throw new Error(`Resend user demo email error: ${JSON.stringify(error)}`);
+	}
+}
+
+export async function sendDemoBookingAdminEmail(payload: DemoBookingEmailPayload) {
+	const adminEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER;
+	if (!adminEmail) {
+		throw new Error("ADMIN_EMAIL / EMAIL_USER is not configured");
+	}
+	const senderEmail = process.env.EMAIL_USER || adminEmail;
+	const categoryLabel = formatDemoCategoryLabel(payload.category);
+
+	const html = `
+	<!DOCTYPE html>
+	<html>
+	<head><meta charset="utf-8" /></head>
+	<body style="font-family:Arial,sans-serif;color:#111827;background:#f9fafb;padding:20px;">
+		<div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+			<div style="background:#111827;color:#ffffff;padding:20px 24px;">
+				<span style="display:inline-block;background:#ffc445;color:#111827;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;text-transform:uppercase;">Demo Booking &amp; Payment Alert</span>
+				<h2 style="margin:10px 0 0;font-size:20px;">New Demo Booking: ${escapeHtml(payload.bookingRef)}</h2>
+			</div>
+			<div style="padding:24px;">
+				<p style="margin-top:0;">A user completed a <strong>Demo Booking</strong> payment via Stripe.</p>
+				<table style="width:100%;border-collapse:collapse;font-size:14px;">
+					<tr><td style="padding:8px 0;color:#6b7280;width:40%;">Customer Name</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(payload.customerName)}</td></tr>
+					<tr><td style="padding:8px 0;color:#6b7280;">Customer Email</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(payload.customerEmail)}</td></tr>
+					<tr><td style="padding:8px 0;color:#6b7280;">Customer Phone</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(payload.customerPhone || "Not provided")}</td></tr>
+					<tr><td style="padding:8px 0;color:#6b7280;">Booking Type</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(categoryLabel)}</td></tr>
+					<tr><td style="padding:8px 0;color:#6b7280;">Service</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(payload.serviceTitle)}</td></tr>
+					${payload.hallTitle ? `<tr><td style="padding:8px 0;color:#6b7280;">Hall / Area</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(payload.hallTitle)}</td></tr>` : ""}
+					<tr><td style="padding:8px 0;color:#6b7280;">Location</td><td style="padding:8px 0;font-weight:600;">${payload.locationType === "home_visit" ? "Home Visit" : "At Temple"}</td></tr>
+					${payload.homeAddress ? `<tr><td style="padding:8px 0;color:#6b7280;">Address</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(payload.homeAddress)}</td></tr>` : ""}
+					<tr><td style="padding:8px 0;color:#6b7280;">Pujari</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(payload.pujariName)}</td></tr>
+					<tr><td style="padding:8px 0;color:#6b7280;">Date &amp; Time</td><td style="padding:8px 0;font-weight:600;">${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</td></tr>
+					<tr><td style="padding:8px 0;color:#6b7280;">Generated 6-Digit PIN</td><td style="padding:8px 0;font-weight:800;font-family:monospace;font-size:16px;color:#991b1b;">${escapeHtml(payload.pinCode)}</td></tr>
+					<tr><td style="padding:8px 0;color:#6b7280;">Payment Status</td><td style="padding:8px 0;font-weight:700;color:#059669;">${escapeHtml(payload.paymentStatus.toUpperCase())} — ${payload.totalNOK} NOK</td></tr>
+					<tr><td style="padding:8px 0;color:#6b7280;">Stripe Session ID</td><td style="padding:8px 0;font-family:monospace;font-size:12px;">${escapeHtml(payload.stripeSessionId)}</td></tr>
+					${payload.paymentIntentId ? `<tr><td style="padding:8px 0;color:#6b7280;">Payment Intent</td><td style="padding:8px 0;font-family:monospace;font-size:12px;">${escapeHtml(payload.paymentIntentId)}</td></tr>` : ""}
+					${payload.gotraOrNotes ? `<tr><td style="padding:8px 0;color:#6b7280;">Sankalpa / Notes</td><td style="padding:8px 0;">${escapeHtml(payload.gotraOrNotes)}</td></tr>` : ""}
+				</table>
+			</div>
+		</div>
+	</body>
+	</html>`;
+
+	const text = [
+		`[ADMIN ALERT] New Demo Booking & Stripe Payment`,
+		`Reference: ${payload.bookingRef}`,
+		`Customer: ${payload.customerName} (${payload.customerEmail}, ${payload.customerPhone || "no phone"})`,
+		`Type: ${categoryLabel}`,
+		`Service: ${payload.serviceTitle}`,
+		payload.hallTitle ? `Hall: ${payload.hallTitle}` : null,
+		`Date & Time: ${payload.date} (${payload.timeSlot})`,
+		`Generated 6-Digit Gate Keybox PIN: ${payload.pinCode}`,
+		`Payment: ${payload.paymentStatus.toUpperCase()} - ${payload.totalNOK} NOK`,
+		`Stripe Session: ${payload.stripeSessionId}`,
+	]
+		.filter(Boolean)
+		.join("\n");
+
+	const { error } = await resend.emails.send({
+		from: `"Pashupatinath Norway Booking Demo" <${senderEmail}>`,
+		to: [adminEmail],
+		subject: `[ADMIN DEMO] Booking & Payment Received: ${payload.bookingRef} (${payload.totalNOK} NOK)`,
+		text,
+		html,
+	});
+
+	if (error) {
+		throw new Error(`Resend admin demo email error: ${JSON.stringify(error)}`);
+	}
+}
+
+export interface PujariDecisionEmailPayload {
+	bookingRef: string;
+	action: "accepted" | "declined" | "remarks_updated";
+	pujariName: string;
+	pujariEmail?: string;
+	customerName: string;
+	customerEmail: string;
+	serviceTitle: string;
+	date: string;
+	timeSlot: string;
+	reason?: string;
+	remarks?: string;
+}
+
+export async function sendPujariDecisionEmails(payload: PujariDecisionEmailPayload): Promise<{
+	userEmailSent: boolean;
+	adminEmailSent: boolean;
+}> {
+	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+	const adminEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER;
+
+	const actionBadge =
+		payload.action === "accepted"
+			? { label: "Booking Accepted by Pujari", color: "#059669", bg: "#ecfdf5" }
+			: payload.action === "declined"
+			? { label: "Booking Declined by Pujari", color: "#dc2626", bg: "#fef2f2" }
+			: { label: "Pujari Remarks Updated", color: "#d97706", bg: "#fffbeb" };
+
+	const userHtml = `
+	<!DOCTYPE html>
+	<html>
+	<head><meta charset="utf-8" /></head>
+	<body style="font-family:Arial,sans-serif;color:#1f2937;background:#f9fafb;padding:20px;">
+		<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+			<div style="background:#CC0000;color:#ffffff;padding:24px;text-align:center;">
+				<span style="display:inline-block;background:${actionBadge.bg};color:${actionBadge.color};font-size:11px;font-weight:700;padding:4px 12px;border-radius:999px;text-transform:uppercase;">${escapeHtml(actionBadge.label)}</span>
+				<h2 style="margin:12px 0 0;font-size:20px;">Namaste ${escapeHtml(payload.customerName)}</h2>
+				<p style="margin:4px 0 0;font-size:13px;opacity:0.9;">Booking Reference: ${escapeHtml(payload.bookingRef)}</p>
+			</div>
+			<div style="padding:24px;font-size:14px;line-height:1.6;">
+				<p>There is an update from <strong>${escapeHtml(payload.pujariName)}</strong> regarding your booking for <strong>${escapeHtml(payload.serviceTitle)}</strong> on <strong>${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</strong>.</p>
+				${payload.reason ? `<div style="background:#fef2f2;border-left:4px solid #dc2626;padding:12px 16px;border-radius:6px;margin:14px 0;"><strong>Reason:</strong> ${escapeHtml(payload.reason)}</div>` : ""}
+				${payload.remarks ? `<div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:6px;margin:14px 0;"><strong>Pujari Remarks:</strong> ${escapeHtml(payload.remarks)}</div>` : ""}
+				${payload.action === "declined" ? `<p style="color:#4b5563;">Our temple administration has been notified and will assist you with rescheduling, assigning another Pujari, or processing a refund if needed.</p>` : `<p style="color:#4b5563;">If you have any questions, please reply to this email or contact Pashupatinath Norway Temple.</p>`}
+			</div>
+		</div>
+	</body>
+	</html>`;
+
+	const userText = [
+		`${actionBadge.label} (${payload.bookingRef})`,
+		`Namaste ${payload.customerName},`,
+		`Pujari: ${payload.pujariName}`,
+		`Service: ${payload.serviceTitle}`,
+		`Date & Time: ${payload.date} (${payload.timeSlot})`,
+		payload.reason ? `Reason: ${payload.reason}` : null,
+		payload.remarks ? `Pujari Remarks: ${payload.remarks}` : null,
+	]
+		.filter(Boolean)
+		.join("\n");
+
+	let userEmailSent = false;
+	let adminEmailSent = false;
+
+	if (payload.customerEmail) {
+		try {
+			const { error } = await resend.emails.send({
+				from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+				to: [payload.customerEmail],
+				subject: `[${payload.bookingRef}] ${actionBadge.label}`,
+				text: userText,
+				html: userHtml,
+			});
+			if (!error) userEmailSent = true;
+			else console.error("[PujariDecision] User email error:", error);
+		} catch (err) {
+			console.error("[PujariDecision] User email exception:", err);
+		}
+	}
+
+	if (adminEmail) {
+		const adminHtml = `
+		<!DOCTYPE html>
+		<html>
+		<head><meta charset="utf-8" /></head>
+		<body style="font-family:Arial,sans-serif;color:#111827;background:#f9fafb;padding:20px;">
+			<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+				<div style="background:#111827;color:#ffffff;padding:20px 24px;">
+					<span style="display:inline-block;background:${actionBadge.bg};color:${actionBadge.color};font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;text-transform:uppercase;">${escapeHtml(actionBadge.label)}</span>
+					<h2 style="margin:10px 0 0;font-size:18px;">Booking ${escapeHtml(payload.bookingRef)} Updated by Pujari</h2>
+				</div>
+				<div style="padding:24px;font-size:14px;line-height:1.6;">
+					<p><strong>Pujari:</strong> ${escapeHtml(payload.pujariName)} (${escapeHtml(payload.pujariEmail || "")})</p>
+					<p><strong>Devotee:</strong> ${escapeHtml(payload.customerName)} (${escapeHtml(payload.customerEmail)})</p>
+					<p><strong>Service:</strong> ${escapeHtml(payload.serviceTitle)}</p>
+					<p><strong>Date &amp; Time:</strong> ${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</p>
+					${payload.reason ? `<p><strong>Decline Reason:</strong> ${escapeHtml(payload.reason)}</p>` : ""}
+					${payload.remarks ? `<p><strong>Pujari Remarks:</strong> ${escapeHtml(payload.remarks)}</p>` : ""}
+				</div>
+			</div>
+		</body>
+		</html>`;
+
+		try {
+			const { error } = await resend.emails.send({
+				from: `"Pashupatinath Norway Booking" <${senderEmail}>`,
+				to: [adminEmail],
+				subject: `[ADMIN] ${actionBadge.label}: ${payload.bookingRef} (${payload.pujariName})`,
+				text: `${actionBadge.label} by ${payload.pujariName}\nBooking: ${payload.bookingRef}\nDevotee: ${payload.customerName} (${payload.customerEmail})\nService: ${payload.serviceTitle}\nDate: ${payload.date} (${payload.timeSlot})${payload.reason ? `\nReason: ${payload.reason}` : ""}${payload.remarks ? `\nRemarks: ${payload.remarks}` : ""}`,
+				html: adminHtml,
+			});
+			if (!error) adminEmailSent = true;
+			else console.error("[PujariDecision] Admin email error:", error);
+		} catch (err) {
+			console.error("[PujariDecision] Admin email exception:", err);
+		}
+	}
+
+	return { userEmailSent, adminEmailSent };
+}
+
+export async function sendPujariRoleAssignedEmail(params: {
+	name: string;
+	email: string;
+	setupToken?: string;
+}) {
+	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+	const baseUrl = (process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+	const actionUrl = params.setupToken
+		? `${baseUrl}/en/set-password?token=${params.setupToken}`
+		: `${baseUrl}/en/login`;
+
+	const html = `
+	<!DOCTYPE html>
+	<html>
+	<head><meta charset="utf-8" /></head>
+	<body style="font-family:Arial,sans-serif;color:#1f2937;background:#f9fafb;padding:20px;">
+		<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+			<div style="background:#CC0000;color:#ffffff;padding:24px;text-align:center;">
+				<h2 style="margin:0;font-size:20px;">Namaste ${escapeHtml(params.name)}!</h2>
+				<p style="margin:6px 0 0;font-size:13px;opacity:0.9;">You have been added as a Temple Pujari at Pashupatinath Norway</p>
+			</div>
+			<div style="padding:24px;font-size:14px;line-height:1.6;">
+				<p>You can now log into your member dashboard where you will see two new Pujari tools in your sidebar:</p>
+				<ul>
+					<li><strong>Pujari Availability:</strong> Set the dates and time slots when you are available for pujas.</li>
+					<li><strong>Booking Requests:</strong> View incoming puja requests, accept or decline with a reason, and add remarks.</li>
+				</ul>
+				<div style="text-align:center;margin:24px 0;">
+					<a href="${actionUrl}" style="display:inline-block;background:#CC0000;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:700;">
+						${params.setupToken ? "Set Your Password & Open Dashboard" : "Log In to Member Dashboard"}
+					</a>
+				</div>
+			</div>
+		</div>
+	</body>
+	</html>`;
+
+	const { error } = await resend.emails.send({
+		from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+		to: [params.email],
+		subject: "Pujari Dashboard Access Enabled — Pashupatinath Norway Temple",
+		text: `Namaste ${params.name},\n\nYou have been added as a Temple Pujari. ${params.setupToken ? "Set your password and log in here:" : "Log in to your member dashboard here:"} ${actionUrl}`,
+		html,
+	});
+
+	if (error) {
+		throw new Error(`Resend Pujari assignment email error: ${JSON.stringify(error)}`);
+	}
+}
+
+export interface BookingCancelledEmailPayload {
+	bookingRef: string;
+	customerName: string;
+	customerEmail: string;
+	customerPhone?: string;
+	serviceTitle: string;
+	hallTitle?: string;
+	date: string;
+	timeSlot: string;
+	totalNOK: number;
+	feePercent: number;
+	feeAmountNOK: number;
+	refundAmountNOK: number;
+	stripeRefundId?: string;
+	isEmergency?: boolean;
+	reason?: string;
+	pujariEmail?: string;
+	pujariName?: string;
+	pujariRecipients?: Array<{ email: string; name: string }>;
+}
+
+export async function sendBookingCancelledEmails(payload: BookingCancelledEmailPayload): Promise<{
+	userEmailSent: boolean;
+	adminEmailSent: boolean;
+	pujariEmailsSent: number;
+}> {
+	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+	const adminEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER;
+	let userEmailSent = false;
+	let adminEmailSent = false;
+	let pujariEmailsSent = 0;
+
+	const userHtml = `
+	<!DOCTYPE html>
+	<html>
+	<head><meta charset="utf-8" /></head>
+	<body style="font-family:Arial,sans-serif;color:#1f2937;background:#f9fafb;padding:20px;">
+		<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+			<div style="background:#991b1b;color:#ffffff;padding:24px;text-align:center;">
+				<h2 style="margin:0;font-size:20px;">Booking Cancelled (${escapeHtml(payload.bookingRef)})</h2>
+				<p style="margin:6px 0 0;font-size:13px;opacity:0.9;">Pashupatinath Norway Temple</p>
+			</div>
+			<div style="padding:24px;font-size:14px;line-height:1.6;">
+				<p>Namaste <strong>${escapeHtml(payload.customerName)}</strong>,</p>
+				<p>Your booking for <strong>${escapeHtml(payload.serviceTitle)}</strong>${payload.hallTitle ? ` + <strong>${escapeHtml(payload.hallTitle)}</strong>` : ""} on <strong>${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</strong> has been cancelled.</p>
+				<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
+					<tr><td style="padding:6px 0;color:#6b7280;">Original Amount Paid</td><td style="padding:6px 0;font-weight:600;text-align:right;">${payload.totalNOK} NOK</td></tr>
+					<tr><td style="padding:6px 0;color:#6b7280;">Cancellation / Admin Fee (${payload.feePercent}%)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#b91c1c;">-${payload.feeAmountNOK} NOK</td></tr>
+					<tr style="border-top:1px solid #e5e7eb;"><td style="padding:8px 0;font-weight:700;">Refund Amount</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#059669;">${payload.refundAmountNOK} NOK</td></tr>
+				</table>
+				${payload.stripeRefundId ? `<p style="font-size:12px;color:#4b5563;">Stripe Refund ID: <code>${escapeHtml(payload.stripeRefundId)}</code>. Refunds typically appear on your card within 5–10 business days.</p>` : `<p style="font-size:12px;color:#4b5563;">Per our cancellation policy, no refund applies to cancellations within 24 hours of the scheduled time or no-shows.</p>`}
+				${payload.reason ? `<p style="font-size:13px;color:#4b5563;"><strong>Reason provided:</strong> ${escapeHtml(payload.reason)}</p>` : ""}
+				<p style="font-size:12px;color:#6b7280;margin-top:18px;">Note: Any previously issued gate keybox PIN for this booking has been deactivated.</p>
+			</div>
+		</div>
+	</body>
+	</html>`;
+
+	if (payload.customerEmail) {
+		try {
+			const { error } = await resend.emails.send({
+				from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+				to: [payload.customerEmail],
+				subject: `Booking Cancelled & Refund Summary (${payload.bookingRef})`,
+				text: `Namaste ${payload.customerName},\n\nYour booking ${payload.bookingRef} (${payload.serviceTitle} on ${payload.date} ${payload.timeSlot}) has been cancelled.\nOriginal: ${payload.totalNOK} NOK\nFee (${payload.feePercent}%): ${payload.feeAmountNOK} NOK\nRefund: ${payload.refundAmountNOK} NOK${payload.stripeRefundId ? `\nStripe Refund ID: ${payload.stripeRefundId}` : ""}`,
+				html: userHtml,
+			});
+			if (error) console.error("[CancelEmail] Resend user error:", error);
+			else userEmailSent = true;
+		} catch (err) {
+			console.error("[CancelEmail] Failed sending user cancellation email:", err);
+		}
+	}
+
+	if (adminEmail) {
+		try {
+			const { error } = await resend.emails.send({
+				from: `"Pashupatinath Norway Booking" <${senderEmail}>`,
+				to: [adminEmail],
+				subject: `[ADMIN] Booking Cancelled by User: ${payload.bookingRef} (Refund ${payload.refundAmountNOK} NOK)`,
+				text: `Booking ${payload.bookingRef} cancelled by ${payload.customerName} (${payload.customerEmail}, ${payload.customerPhone || "no phone"}).\nService: ${payload.serviceTitle}\nDate: ${payload.date} (${payload.timeSlot})\nEmergency: ${payload.isEmergency ? "Yes" : "No"}\nReason: ${payload.reason || "None"}\nFee (${payload.feePercent}%): ${payload.feeAmountNOK} NOK\nRefund: ${payload.refundAmountNOK} NOK\nStripe Refund ID: ${payload.stripeRefundId || "N/A"}`,
+				html: `<p><strong>Booking ${escapeHtml(payload.bookingRef)} Cancelled by User</strong></p><p><strong>Customer:</strong> ${escapeHtml(payload.customerName)} (${escapeHtml(payload.customerEmail)}, ${escapeHtml(payload.customerPhone || "")})</p><p><strong>Service:</strong> ${escapeHtml(payload.serviceTitle)}</p><p><strong>Date &amp; Time:</strong> ${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</p><p><strong>Emergency:</strong> ${payload.isEmergency ? "Yes" : "No"}</p><p><strong>Reason:</strong> ${escapeHtml(payload.reason || "None")}</p><p><strong>Fee (${payload.feePercent}%):</strong> ${payload.feeAmountNOK} NOK | <strong>Refunded:</strong> ${payload.refundAmountNOK} NOK</p><p><strong>Stripe Refund ID:</strong> ${escapeHtml(payload.stripeRefundId || "N/A")}</p>`,
+			});
+			if (error) console.error("[CancelEmail] Resend admin error:", error);
+			else adminEmailSent = true;
+		} catch (err) {
+			console.error("[CancelEmail] Failed sending admin cancellation email:", err);
+		}
+	}
+
+	const pujariList: Array<{ email: string; name: string }> =
+		payload.pujariRecipients && payload.pujariRecipients.length > 0
+			? payload.pujariRecipients
+			: payload.pujariEmail
+			? [{ email: payload.pujariEmail, name: payload.pujariName || "Pujari" }]
+			: [];
+
+	const seenEmails = new Set<string>();
+	for (const pj of pujariList) {
+		const cleanEmail = pj.email?.trim().toLowerCase();
+		if (!cleanEmail || seenEmails.has(cleanEmail)) continue;
+		seenEmails.add(cleanEmail);
+		try {
+			const { error } = await resend.emails.send({
+				from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+				to: [cleanEmail],
+				subject: `Booking Cancelled by Devotee: ${payload.bookingRef} (${payload.date})`,
+				text: `Namaste ${pj.name || "Pujari"},\n\nThe booking ${payload.bookingRef} for ${payload.serviceTitle} on ${payload.date} (${payload.timeSlot}) was cancelled by ${payload.customerName}.${payload.reason ? `\nReason: ${payload.reason}` : ""}\nThat time slot is now open again.`,
+				html: `<p>Namaste <strong>${escapeHtml(pj.name || "Pujari")}</strong>,</p><p>The booking <strong>${escapeHtml(payload.bookingRef)}</strong> for <strong>${escapeHtml(payload.serviceTitle)}</strong> on <strong>${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</strong> was cancelled by <strong>${escapeHtml(payload.customerName)}</strong>.</p>${payload.reason ? `<p><strong>Reason:</strong> ${escapeHtml(payload.reason)}</p>` : ""}<p>That time slot is now free and available again.</p>`,
+			});
+			if (error) console.error("[CancelEmail] Resend pujari error:", cleanEmail, error);
+			else pujariEmailsSent += 1;
+		} catch (err) {
+			console.error("[CancelEmail] Failed notifying Pujari of cancellation:", cleanEmail, err);
+		}
+	}
+
+	return { userEmailSent, adminEmailSent, pujariEmailsSent };
+}

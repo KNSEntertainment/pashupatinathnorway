@@ -12,6 +12,8 @@ declare module "next-auth" {
 			isMember?: boolean;
 			membershipType?: string;
 			membershipStatus?: string;
+			isPujari?: boolean;
+			pujariId?: string;
 		} & DefaultSession["user"];
 	}
 
@@ -24,6 +26,8 @@ declare module "next-auth" {
 		isMember?: boolean;
 		membershipType?: string;
 		membershipStatus?: string;
+		isPujari?: boolean;
+		pujariId?: string;
 	}
 }
 
@@ -37,5 +41,7 @@ declare module "next-auth/jwt" {
 		isMember?: boolean;
 		membershipType?: string;
 		membershipStatus?: string;
+		isPujari?: boolean;
+		pujariId?: string;
 	}
 }

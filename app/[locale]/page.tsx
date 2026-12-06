@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import dynamic from "next/dynamic";
 import Hero from "@/components/Hero";
+import DemoBookingSection from "@/components/DemoBookingSection";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 
 // Dynamic imports for non-critical components with loading states
@@ -37,6 +38,9 @@ export default function LandingPage() {
 		<main>
 			{/* Hero Section - Critical, loaded immediately */}
 			<Hero />
+
+			{/* Demo Pujari & Hall Booking Form */}
+			<DemoBookingSection />
 
 			{/* Latest 3 Notices Section */}
 			<NoticesPreview />
