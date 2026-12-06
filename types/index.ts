@@ -12,7 +12,11 @@ export interface Download {
 	title?: string;
 }
 import { ObjectId } from "mongodb";
-import type { MembershipStatus, MembershipType } from "@/lib/membership/constants";
+import type {
+	MembershipStatus,
+	MembershipType,
+	OsloVerificationStatus,
+} from "@/lib/membership/constants";
 
 export interface Blog {
 	_id: ObjectId;
@@ -60,6 +64,9 @@ export interface Membership {
 	kommune?: string;
 	membershipType: MembershipType;
 	membershipStatus: MembershipStatus;
+	osloVerificationStatus?: OsloVerificationStatus;
+	osloVerificationNote?: string;
+	osloVerificationUpdatedAt?: string;
 	agreeTerms: boolean;
 	profilePhoto?: string;
 	position?: string;

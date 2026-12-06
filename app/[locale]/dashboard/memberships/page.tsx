@@ -16,8 +16,11 @@ import {
 	ADULT_MINIMUM_AGE,
 	MEMBERSHIP_TYPES,
 	MEMBERSHIP_TYPE_CONFIG,
+	OSLO_VERIFICATION_CONFIG,
+	OSLO_VERIFICATION_STATUSES,
 	calculateAgeFromPersonalNumber,
 	getMembershipTypeBadgeClass,
+	getOsloVerificationConfig,
 	isAdultAge,
 	isBoardMembershipType,
 	isChildAge,
@@ -38,6 +41,7 @@ export default function MembershipsPage() {
 	const [search, setSearch] = useState("");
 	const [statusFilter, setStatusFilter] = useState("");
 	const [typeFilter, setTypeFilter] = useState("");
+	const [osloStatusFilter, setOsloStatusFilter] = useState("");
 	const [currentPage, setCurrentPage] = useState(1);
 	const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
 	const [bulkStatus, setBulkStatus] = useState("");
@@ -188,6 +192,8 @@ export default function MembershipsPage() {
 			kommune: member.kommune,
 			membershipType: member.membershipType,
 			membershipStatus: member.membershipStatus,
+			osloVerificationStatus: member.osloVerificationStatus || "pending",
+			osloVerificationNote: member.osloVerificationNote || "",
 			position: member.position || "",
 			createdAt: formattedJoinedDate,
 		});
@@ -458,7 +464,8 @@ export default function MembershipsPage() {
 				(/^\d+$/.test(compactSearch) && (member.personalNumber?.includes(compactSearch) ?? false));
 			const matchesStatus = statusFilter ? member.membershipStatus === statusFilter : true;
 			const matchesType = typeFilter ? member.membershipType === typeFilter : true;
-			return matchesSearch && matchesStatus && matchesType;
+			const matchesOsloStatus = osloStatusFilter ? (member.osloVerificationStatus || "pending") === osloStatusFilter : true;
+			return matchesSearch && matchesStatus && matchesType && matchesOsloStatus;
 		}) || [];
 
 	// Pagination
@@ -1071,7 +1078,7 @@ export default function MembershipsPage() {
 									}}
 								/>
 							</div>
-							<div className="flex gap-3">
+							<div className="flex flex-wrap gap-3">
 								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
 									<option value="">All Status</option>
 									<option value="pending">Pending</option>
@@ -1083,6 +1090,14 @@ export default function MembershipsPage() {
 									{MEMBERSHIP_TYPES.map((type) => (
 										<option key={type} value={type}>
 											{MEMBERSHIP_TYPE_CONFIG[type].label}
+										</option>
+									))}
+								</select>
+								<select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" value={osloStatusFilter} onChange={(e) => { setOsloStatusFilter(e.target.value); setCurrentPage(1); }}>
+									<option value="">All BRREG Status</option>
+									{OSLO_VERIFICATION_STATUSES.map((st) => (
+										<option key={st} value={st}>
+											{OSLO_VERIFICATION_CONFIG[st].label}
 										</option>
 									))}
 								</select>
@@ -1185,6 +1200,7 @@ export default function MembershipsPage() {
 									<TableHead className="font-medium text-gray-700 py-4">Contact</TableHead>
 									<TableHead className="font-medium text-gray-700 py-4">Type</TableHead>
 									<TableHead className="font-medium text-gray-700 py-4">Status</TableHead>
+									<TableHead className="font-medium text-gray-700 py-4">BRREG</TableHead>
 									<TableHead className="font-medium text-gray-700 py-4 text-right pr-6">Actions</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -1218,6 +1234,23 @@ export default function MembershipsPage() {
 												</Badge>
 											</TableCell>
 											<TableCell className="py-4">{getStatusBadge(member.membershipStatus)}</TableCell>
+											<TableCell className="py-4">
+												{(() => {
+													const brregCfg = getOsloVerificationConfig(member.osloVerificationStatus);
+													return (
+														<div className="space-y-1">
+															<Badge variant="outline" className={brregCfg.badgeClass} title={member.osloVerificationNote || undefined}>
+																{brregCfg.label}
+															</Badge>
+															{member.osloVerificationNote && (member.osloVerificationStatus === "rejected" || member.osloVerificationStatus === "follow_up_needed") && (
+																<div className="text-xs text-red-700 max-w-[180px] truncate" title={member.osloVerificationNote}>
+																	{member.osloVerificationNote}
+																</div>
+															)}
+														</div>
+													);
+												})()}
+											</TableCell>
 
 											<TableCell onClick={(e) => e.stopPropagation()} className="py-4 pr-6">
 												<div className="flex items-center justify-end gap-2">
@@ -1412,6 +1445,23 @@ export default function MembershipsPage() {
 													{getStatusBadge(viewingMember.membershipStatus)}
 												</div>
 												<div>
+													<p className="text-sm text-gray-500">BRREG Verification</p>
+													{(() => {
+														const brregCfg = getOsloVerificationConfig(viewingMember.osloVerificationStatus);
+														return (
+															<Badge variant="outline" className={brregCfg.badgeClass}>
+																{brregCfg.label}
+															</Badge>
+														);
+													})()}
+												</div>
+												{viewingMember.osloVerificationNote && (
+													<div className="md:col-span-2 bg-red-50 border border-red-200 rounded-lg p-3">
+														<p className="text-xs font-semibold text-red-800 uppercase">BRREG Remarks</p>
+														<p className="text-sm text-red-900 mt-1">{viewingMember.osloVerificationNote}</p>
+													</div>
+												)}
+												<div>
 													<p className="text-sm text-gray-500">Joined Date</p>
 													<p className="font-medium">{formatDate(viewingMember.createdAt)}</p>
 												</div>
@@ -1578,6 +1628,22 @@ export default function MembershipsPage() {
 													<option value="approved">Approved</option>
 													<option value="blocked">Blocked</option>
 												</select>
+											</div>
+
+											<div>
+												<label className="block text-sm font-medium text-gray-900 mb-2">BRREG Verification Status</label>
+												<select value={editFormData.osloVerificationStatus || "pending"} onChange={(e) => handleEditChange("osloVerificationStatus", e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+													{OSLO_VERIFICATION_STATUSES.map((st) => (
+														<option key={st} value={st}>
+															{OSLO_VERIFICATION_CONFIG[st].label}
+														</option>
+													))}
+												</select>
+											</div>
+
+											<div>
+												<label className="block text-sm font-medium text-gray-900 mb-2">BRREG Remarks</label>
+												<input type="text" value={editFormData.osloVerificationNote || ""} onChange={(e) => handleEditChange("osloVerificationNote", e.target.value)} placeholder="e.g., Rejected from BRREG - follow-up needed" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
 											</div>
 
 											<div>

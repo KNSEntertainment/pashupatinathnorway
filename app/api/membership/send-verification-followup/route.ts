@@ -3,7 +3,12 @@ import Membership from '@/models/Membership.Model';
 import connectDB from '@/lib/mongodb';
 import { sendVerificationFollowupEmail } from '@/lib/email';
 import { requireAdmin } from '@/lib/apiAuth';
-import { normalizePersonalNumber } from '@/lib/membership';
+import { DEFAULT_BRREG_REJECTION_NOTE, normalizePersonalNumber } from '@/lib/membership';
+
+interface FlaggedPayloadItem {
+  personalNumber: string;
+  reason?: string;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,84 +17,137 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    const { unverifiedPersonalNumbers } = await request.json();
+    const body = await request.json();
+    const flaggedMembersPayload: FlaggedPayloadItem[] = Array.isArray(body?.flaggedMembers)
+      ? body.flaggedMembers
+      : Array.isArray(body?.unverifiedPersonalNumbers)
+        ? body.unverifiedPersonalNumbers.map((pn: unknown) => ({ personalNumber: String(pn ?? '') }))
+        : [];
 
-    if (!unverifiedPersonalNumbers || !Array.isArray(unverifiedPersonalNumbers)) {
+    if (flaggedMembersPayload.length === 0) {
       return NextResponse.json(
-        { error: 'unverifiedPersonalNumbers array is required' },
+        { error: 'flaggedMembers array is required' },
         { status: 400 }
       );
     }
 
-    const normalizedPNs = unverifiedPersonalNumbers
-      .map((pn: unknown) => normalizePersonalNumber(String(pn ?? '')))
-      .filter((pn: string) => /^\d{11}$/.test(pn));
+    const reasonByPN = new Map<string, string>();
+    const normalizedPNs: string[] = [];
 
-    // Get unverified non-blocked members details (including Children, General, etc.)
-    const unverifiedMembers = await Membership.find({
+    for (const item of flaggedMembersPayload) {
+      const pn = normalizePersonalNumber(String(item?.personalNumber ?? ''));
+      if (/^\d{11}$/.test(pn)) {
+        normalizedPNs.push(pn);
+        if (item?.reason?.trim()) {
+          reasonByPN.set(pn, item.reason.trim());
+        }
+      }
+    }
+
+    const flaggedMembers = await Membership.find({
       personalNumber: { $in: normalizedPNs },
       membershipStatus: { $ne: 'blocked' },
-    }).select('firstName lastName email personalNumber');
+    }).select('firstName lastName email personalNumber osloVerificationStatus osloVerificationNote');
 
-    if (unverifiedMembers.length === 0) {
+    if (flaggedMembers.length === 0) {
       return NextResponse.json(
-        { error: 'No unverified members found' },
+        { error: 'No matching flagged members found' },
         { status: 404 }
       );
     }
 
-    // Send follow-up emails to all unverified members
-    const emailResults = [];
-    for (const member of unverifiedMembers) {
+    // Group by lowercase email so shared family emails (parent + child) receive one combined follow-up email
+    const membersByEmail = new Map<
+      string,
+      {
+        recipientEmail: string;
+        affectedMembers: Array<{ name: string; personalNumber: string; reason: string }>;
+      }
+    >();
+
+    for (const member of flaggedMembers) {
+      const emailKey = String(member.email || '').trim().toLowerCase();
+      if (!emailKey) continue;
+
+      const reason =
+        reasonByPN.get(member.personalNumber) ||
+        member.osloVerificationNote ||
+        DEFAULT_BRREG_REJECTION_NOTE;
+
+      const entry: {
+        recipientEmail: string;
+        affectedMembers: Array<{ name: string; personalNumber: string; reason: string }>;
+      } = membersByEmail.get(emailKey) || {
+        recipientEmail: member.email.trim(),
+        affectedMembers: [],
+      };
+      entry.affectedMembers.push({
+        name: `${member.firstName} ${member.lastName}`,
+        personalNumber: member.personalNumber,
+        reason,
+      });
+      membersByEmail.set(emailKey, entry);
+    }
+
+    const emailResults: Array<{ email: string; status: 'sent' | 'failed'; error?: string }> = [];
+
+    for (const group of membersByEmail.values()) {
+      const primary = group.affectedMembers[0];
       try {
         await sendVerificationFollowupEmail({
-          name: `${member.firstName} ${member.lastName}`,
-          email: member.email,
-          personalNumber: member.personalNumber
+          name: primary.name,
+          email: group.recipientEmail,
+          personalNumber: primary.personalNumber,
+          reason: primary.reason,
+          affectedMembers: group.affectedMembers,
         });
-        emailResults.push({
-          email: member.email,
-          status: 'sent',
-          name: `${member.firstName} ${member.lastName}`
-        });
+        emailResults.push({ email: group.recipientEmail, status: 'sent' });
       } catch (emailError) {
-        console.error(`Failed to send email to ${member.email}:`, emailError);
+        console.error(`Failed to send follow-up email to ${group.recipientEmail}:`, emailError);
         emailResults.push({
-          email: member.email,
+          email: group.recipientEmail,
           status: 'failed',
-          name: `${member.firstName} ${member.lastName}`,
-          error: emailError instanceof Error ? emailError.message : 'Unknown error'
+          error: emailError instanceof Error ? emailError.message : 'Unknown error',
         });
       }
     }
 
-    // Update osloVerificationStatus to "follow_up_needed" for all
-    await Membership.updateMany(
-      {
-        personalNumber: { $in: normalizedPNs },
-        membershipStatus: { $ne: 'blocked' },
-      },
-      {
-        $set: {
-          osloVerificationStatus: 'follow_up_needed'
-        }
-      }
-    );
+    // Preserve "rejected" if already rejected; otherwise set "follow_up_needed"
+    const now = new Date();
+    for (const member of flaggedMembers) {
+      const nextStatus =
+        member.osloVerificationStatus === 'rejected' ? 'rejected' : 'follow_up_needed';
+      const nextNote =
+        reasonByPN.get(member.personalNumber) ||
+        member.osloVerificationNote ||
+        DEFAULT_BRREG_REJECTION_NOTE;
 
-    const successfulEmails = emailResults.filter(r => r.status === 'sent').length;
-    const failedEmails = emailResults.filter(r => r.status === 'failed').length;
+      await Membership.updateOne(
+        { _id: member._id },
+        {
+          $set: {
+            osloVerificationStatus: nextStatus,
+            osloVerificationNote: nextNote,
+            osloVerificationUpdatedAt: now,
+          },
+        }
+      );
+    }
+
+    const successfulEmails = emailResults.filter((r) => r.status === 'sent').length;
+    const failedEmails = emailResults.filter((r) => r.status === 'failed').length;
 
     return NextResponse.json({
       success: true,
       results: {
-        totalMembers: unverifiedMembers.length,
+        totalMembers: flaggedMembers.length,
+        uniqueEmailsCount: membersByEmail.size,
         emailsSent: successfulEmails,
         emailsFailed: failedEmails,
         emailResults,
-        message: `Sent ${successfulEmails} follow-up emails successfully. ${failedEmails} emails failed.`
-      }
+        message: `Sent ${successfulEmails} follow-up email(s) covering ${flaggedMembers.length} flagged member(s). ${failedEmails} failed.`,
+      },
     });
-
   } catch (error) {
     console.error('Send verification followup error:', error);
     return NextResponse.json(

@@ -19,20 +19,30 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
-    const { verifiedPersonalNumbers } = await request.json();
+    const body = await request.json();
+    const rawNumbers = Array.isArray(body?.cleanPersonalNumbers)
+      ? body.cleanPersonalNumbers
+      : body?.verifiedPersonalNumbers;
 
-    if (!verifiedPersonalNumbers || !Array.isArray(verifiedPersonalNumbers)) {
+    if (!rawNumbers || !Array.isArray(rawNumbers)) {
       return NextResponse.json(
-        { error: 'verifiedPersonalNumbers array is required' },
+        { error: 'cleanPersonalNumbers array is required' },
         { status: 400 }
       );
     }
 
-    const normalizedVerifiedPNs = verifiedPersonalNumbers
+    const normalizedVerifiedPNs = rawNumbers
       .map((pn: unknown) => normalizePersonalNumber(String(pn ?? '')))
       .filter((pn: string) => /^\d{11}$/.test(pn));
 
-    // Fetch all matched non-blocked members (Children, General, Active, Executive, Advisor)
+    if (normalizedVerifiedPNs.length === 0) {
+      return NextResponse.json(
+        { error: 'No valid 11-digit personal numbers provided' },
+        { status: 400 }
+      );
+    }
+
+    // Fetch all matched clean non-blocked members (Children, General, Active, Executive, Advisor)
     const verifiedMembers = await Membership.find({
       personalNumber: { $in: normalizedVerifiedPNs },
       membershipStatus: { $ne: 'blocked' },
@@ -66,13 +76,15 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
+      const now = new Date();
       const updateFields: Record<string, unknown> = {
         membershipType: transition.membershipType,
         membershipStatus: transition.membershipStatus,
         osloVerificationStatus: 'verified',
+        osloVerificationNote: '',
+        osloVerificationUpdatedAt: now,
       };
 
-      const now = new Date();
       if (transition.setActiveMemberSince) {
         updateFields.activeMemberSince = now;
       }
@@ -117,20 +129,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Update unverified non-blocked members: set osloVerificationStatus to "follow_up_needed"
-    const unverifiedUpdateResult = await Membership.updateMany(
-      {
-        personalNumber: { $nin: normalizedVerifiedPNs },
-        membershipStatus: { $ne: 'blocked' },
-        osloVerificationStatus: { $ne: 'verified' },
-      },
-      {
-        $set: {
-          osloVerificationStatus: 'follow_up_needed',
-        },
-      },
-    );
-
     const successfulEmails = emailResults.filter((r) => r.status === 'sent').length;
     const failedEmails = emailResults.filter((r) => r.status === 'failed').length;
 
@@ -141,10 +139,9 @@ export async function POST(request: NextRequest) {
         promotedToActiveCount,
         childrenVerifiedCount,
         alreadyApprovedVerifiedCount,
-        unverifiedUpdated: unverifiedUpdateResult.modifiedCount,
         emailsSent: successfulEmails,
         emailsFailed: failedEmails,
-        message: `Verified ${verifiedMembers.length} members (${promotedToActiveCount} General → Active with ${successfulEmails} approval emails, ${childrenVerifiedCount} Children verified, ${alreadyApprovedVerifiedCount} already-active verified). ${failedEmails} emails failed. ${unverifiedUpdateResult.modifiedCount} members marked for follow-up.`,
+        message: `Verified ${verifiedMembers.length} clean members (${promotedToActiveCount} General → Active with ${successfulEmails} approval emails, ${childrenVerifiedCount} Children verified, ${alreadyApprovedVerifiedCount} already-active verified). ${failedEmails} emails failed.`,
       },
     });
   } catch (error) {

@@ -79,6 +79,13 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 	updateData.membershipType = transition.membershipType;
 	updateData.membershipStatus = transition.membershipStatus;
 
+	if (
+		data.osloVerificationStatus !== undefined &&
+		data.osloVerificationStatus !== existingMembership.osloVerificationStatus
+	) {
+		updateData.osloVerificationUpdatedAt = new Date();
+	}
+
 	const nowIso = new Date().toISOString();
 	if (transition.setBoardTermStart) {
 		updateData.boardTermStart = nowIso;

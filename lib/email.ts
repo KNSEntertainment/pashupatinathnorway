@@ -706,11 +706,19 @@ export async function sendActiveMemberApprovalEmail({ name, email, setupToken, f
 	}
 }
 
-// Verification follow-up email for unverified members
+// Verification follow-up email for BRREG-flagged / rejected members
+type AffectedFollowupMember = {
+	name: string;
+	personalNumber: string;
+	reason?: string;
+};
+
 type sendVerificationFollowupEmail = {
 	name: string;
 	email: string;
 	personalNumber: string;
+	reason?: string;
+	affectedMembers?: AffectedFollowupMember[];
 };
 
 // General donation thank you email for all donors (members and non-members)
@@ -958,12 +966,44 @@ export async function sendDonationThankYouEmail({ name, email, amount, currency 
 	}
 }
 
-export async function sendVerificationFollowupEmail({ name, email, personalNumber }: sendVerificationFollowupEmail) {
+export async function sendVerificationFollowupEmail({
+	name,
+	email,
+	personalNumber,
+	reason,
+	affectedMembers,
+}: sendVerificationFollowupEmail) {
+	const baseUrl = process.env.NEXTAUTH_URL || "https://nepalihindu.no";
+	const cancellationPdfUrl = `${baseUrl}/utmeldingsblankett-juli2006.pdf`;
+	const brregMinsideUrl = "https://person.brreg.no/en/minside/tros-og-livssyn";
+
+	const membersList =
+		affectedMembers && affectedMembers.length > 0
+			? affectedMembers
+			: [{ name, personalNumber, reason }];
+
+	const maskPn = (pn: string) =>
+		pn && pn.length === 11 ? `${pn.slice(0, 6)}*****` : pn;
+
+	const membersTextBlock = membersList
+		.map(
+			(m) =>
+				`• ${m.name} (${maskPn(m.personalNumber)})${m.reason ? ` — ${m.reason}` : ""}`,
+		)
+		.join("\n");
+
+	const membersHtmlBlock = membersList
+		.map(
+			(m) =>
+				`<li style="margin: 8px 0;"><strong>${m.name}</strong> (<code>${maskPn(m.personalNumber)}</code>)${m.reason ? `<br><span style="color:#b45309;font-size:13px;">${m.reason}</span>` : ""}</li>`,
+		)
+		.join("");
+
 	const mailOptions = {
 		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
 		to: email,
-		subject: "पशुपतिनाथ नर्वे मन्दिर - ओस्लो कम्युन द्वारा प्रमाणीकरण आवश्यक",
-		text: `नमस्ते ${name},\n\nपशुपतिनाथ नर्वे मन्दिरमा तपाईंको सदस्यताको लागि धन्यवाद।\n\nहामीले हालै ओस्लो कम्युनसँग तपाईंको व्यक्तिगत नम्बर (${personalNumber}) को प्रमाणीकरण गरेका छौं, तर अहिले सम्पर्कमा आएको छैन।\n\nकृपया निम्न कुराहरू गर्नुहोस्:\n१. आफ्नो व्यक्तिगत नम्बर सही छ भनेर पुष्टि गर्नुहोस्\n२. यदि कुनै त्रुटि छ भने, हामीलाई तुरुन्त सूचित गर्नुहोस्\n३. आफ्नो प्रमाणीकरण पूरा गर्न आवश्यक कागजातहरू प्रदान गर्नुहोस्\n\nयदि तपाईंसँग कुनै प्रश्नहरू छन् भने, कृपया हाम्रो समर्थन टोलीलाई सम्पर्क गर्नुहोस्।\n\nशुभकामना,\nपशुपतिनाथ नर्वे मन्दिर टोली`,
+		subject: "पशुपतिनाथ नर्वे मन्दिर - BRREG सदस्यता प्रमाणीकरण आवश्यक / BRREG Membership Verification Follow-up",
+		text: `नमस्ते ${name},\n\nBRREG (Brønnøysundregistrene) बाट प्राप्त सदस्यता जाँचमा तल उल्लेखित सदस्यतामा समस्या देखिएको छ:\n\n${membersTextBlock}\n\nयो सामान्यतया दुई कारणले हुन्छ:\n१. व्यक्तिगत नम्बर / D-नम्बर गलत हुनु\n२. अन्य धार्मिक संस्थामा पहिले नै सदस्यता दर्ता हुनु\n\nकृपया निम्न कदम चाल्नुहोस्:\n• अन्य संस्थामा सदस्यता जाँच गर्न: ${brregMinsideUrl}\n• अन्य संस्थाको सदस्यता रद्द गर्न फारम: ${cancellationPdfUrl}\n• वा व्यक्तिगत नम्बर सच्याउन post@nepalihindu.no मा सम्पर्क गर्नुहोस्।\n\n---\n\nHello ${name},\n\nDuring our BRREG membership verification, the following registration(s) were flagged and require follow-up:\n\n${membersTextBlock}\n\nThis usually means either the personal/D-number is invalid or there is an active membership in another religious organization.\n\n• Check existing memberships: ${brregMinsideUrl}\n• Download cancellation form: ${cancellationPdfUrl}\n• Contact us to correct your personal number: post@nepalihindu.no\n\nBest regards,\nPashupatinath Norway Temple Team`,
 		html: `
 			<!DOCTYPE html>
 			<html>
@@ -975,41 +1015,36 @@ export async function sendVerificationFollowupEmail({ name, email, personalNumbe
 					.header { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
 					.content { background: #ffffff; padding: 30px; border-radius: 0 0 10px 10px; }
 					.warning-box { background: #fef3c7; border-left: 4px solid #f59e0b; padding: 20px; margin: 20px 0; border-radius: 5px; }
-					.personal-number { background: #f3f4f6; padding: 10px; border-radius: 5px; font-family: monospace; font-size: 14px; text-align: center; margin: 10px 0; }
 					.footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
 				</style>
 			</head>
 			<body>
 				<div class="container">
 					<div class="header">
-						<h1>📋 प्रमाणीकरण आवश्यक</h1>
-						<p style="margin: 10px 0 0 0; font-size: 18px;">ओस्लो कम्युन द्वारा प्रमाणीकरण</p>
+						<h1>📋 BRREG प्रमाणीकरण आवश्यक</h1>
+						<p style="margin: 10px 0 0 0; font-size: 16px;">Membership Verification Follow-up Required</p>
 					</div>
 					<div class="content">
-						<p>नमस्ते <strong>${name}</strong>,</p>
-						<p>पशुपतिनाथ नर्वे मन्दिरमा तपाईंको सदस्यताको लागि धन्यवाद।</p>
-						
+						<p>नमस्ते / Hello <strong>${name}</strong>,</p>
 						<div class="warning-box">
-							<h3 style="margin: 0 0 10px 0; color: #d97706;">⚠️ महत्त्वपूर्ण सूचना</h3>
-							<p style="margin: 0;">हामीले हालै ओस्लो कम्युनसँग तपाईंको व्यक्तिगत नम्बरको प्रमाणीकरण गरेका छौं, तर अहिले सम्पर्कमा आएको छैन।</p>
+							<h3 style="margin: 0 0 10px 0; color: #b45309;">⚠️ BRREG बाट अस्वीकृत / Flagged by BRREG</h3>
+							<ul style="margin: 0; padding-left: 20px;">${membersHtmlBlock}</ul>
 						</div>
-						
-						<p><strong>तपाईंको व्यक्तिगत नम्बर:</strong></p>
-						<div class="personal-number">${personalNumber}</div>
-						
-						<p><strong>कृपया निम्न कुराहरू गर्नुहोस्:</strong></p>
-						<ol style="margin: 20px 0; padding-left: 20px;">
-							<li style="margin: 10px 0;">आफ्नो व्यक्तिगत नम्बर सही छ भनेर पुष्टि गर्नुहोस्</li>
-							<li style="margin: 10px 0;">यदि कुनै त्रुटि छ भने, हामीलाई तुरुन्त सूचित गर्नुहोस्</li>
-							<li style="margin: 10px 0;">आफ्नो प्रमाणीकरण पूरा गर्न आवश्यक कागजातहरू प्रदान गर्नुहोस्</li>
+						<p><strong>यो सामान्यतया दुई कारणले हुन्छ / Common reasons:</strong></p>
+						<ul>
+							<li>व्यक्तिगत नम्बर वा D-नम्बर गलत हुनु (Invalid personal number or D-number)</li>
+							<li>अन्य धार्मिक संस्थामा पहिले नै सदस्यता हुनु (Already registered with another religious organization)</li>
+						</ul>
+						<p><strong>कृपया निम्न कदम चाल्नुहोस् / Next steps:</strong></p>
+						<ol style="margin: 16px 0; padding-left: 20px;">
+							<li style="margin: 8px 0;">अन्य संस्थामा तपाईंको सदस्यता हेर्नुहोस् (Check existing memberships): <a href="${brregMinsideUrl}">${brregMinsideUrl}</a></li>
+							<li style="margin: 8px 0;">अन्य संस्थाबाट सदस्यता रद्द गर्न फारम (Download cancellation form PDF): <a href="${cancellationPdfUrl}">${cancellationPdfUrl}</a></li>
+							<li style="margin: 8px 0;">यदि व्यक्तिगत नम्बर सच्याउनु पर्ने भएमा <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a> मा सम्पर्क गर्नुहोस्।</li>
 						</ol>
-						
-						<p>यदि तपाईंसँग कुनै प्रश्नहरू छन् भने, कृपया हाम्रो समर्थन टोलीलाई सम्पर्क गर्नुहोस्।</p>
-						<p>हामी तपाईंलाई यो प्रक्रिया पूरा गर्न मद्दत गर्न चाहन्छौं।</p>
-						<p>शुभकामना,<br><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>
+						<p>शुभकामना / Best regards,<br><strong>पशुपतिनाथ नर्वे मन्दिर टोली / Pashupatinath Norway Temple Team</strong></p>
 					</div>
 					<div class="footer">
-						<p>यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ दिनुहुँदैन।</p>
+						<p>This is an automated email. Please contact post@nepalihindu.no if you need assistance.</p>
 					</div>
 				</div>
 			</body>

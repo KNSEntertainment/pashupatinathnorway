@@ -13,6 +13,46 @@ export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
 export const OSLO_VERIFICATION_STATUSES = ["pending", "verified", "rejected", "follow_up_needed"] as const;
 export type OsloVerificationStatus = (typeof OSLO_VERIFICATION_STATUSES)[number];
 
+export interface OsloVerificationMetadata {
+	value: OsloVerificationStatus;
+	label: string;
+	badgeClass: string;
+}
+
+export const OSLO_VERIFICATION_CONFIG: Record<OsloVerificationStatus, OsloVerificationMetadata> = {
+	pending: {
+		value: "pending",
+		label: "BRREG Pending",
+		badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+	},
+	verified: {
+		value: "verified",
+		label: "BRREG Verified",
+		badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+	},
+	rejected: {
+		value: "rejected",
+		label: "BRREG Rejected",
+		badgeClass: "bg-red-50 text-red-700 border-red-200",
+	},
+	follow_up_needed: {
+		value: "follow_up_needed",
+		label: "Follow-up Needed",
+		badgeClass: "bg-orange-50 text-orange-700 border-orange-200",
+	},
+};
+
+export function isValidOsloVerificationStatus(value: unknown): value is OsloVerificationStatus {
+	return typeof value === "string" && (OSLO_VERIFICATION_STATUSES as readonly string[]).includes(value);
+}
+
+export function getOsloVerificationConfig(status?: string | null): OsloVerificationMetadata {
+	if (status && isValidOsloVerificationStatus(status)) {
+		return OSLO_VERIFICATION_CONFIG[status];
+	}
+	return OSLO_VERIFICATION_CONFIG.pending;
+}
+
 export const LOGIN_ELIGIBLE_TYPES: readonly MembershipType[] = ["Active", "Executive", "Advisor"];
 export const BOARD_MEMBERSHIP_TYPES: readonly MembershipType[] = ["Executive", "Advisor"];
 export const ADULT_MEMBERSHIP_TYPES: readonly MembershipType[] = ["General", "Active", "Executive", "Advisor"];

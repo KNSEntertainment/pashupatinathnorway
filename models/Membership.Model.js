@@ -25,6 +25,8 @@ const MembershipSchema = new mongoose.Schema({
 	displayOrder: { type: Number, default: 0 }, // For executive member hierarchy ordering
 	boardTermStart: { type: Date }, // When the current Executive/Advisor term began
 	osloVerificationStatus: { type: String, enum: [...OSLO_VERIFICATION_STATUSES], default: "pending" },
+	osloVerificationNote: { type: String },
+	osloVerificationUpdatedAt: { type: Date },
 	agreeTerms: { type: Boolean, required: false, default: true },
 	profilePhoto: { type: String },
 	familyMembers: [{
