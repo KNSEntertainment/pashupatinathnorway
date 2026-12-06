@@ -8,6 +8,7 @@ import { useSession } from "next-auth/react";
 import { memberMenuItems } from "@/components/MemberMenuItems";
 import { useMessageCounts } from "@/hooks/useMessageCounts";
 import { useMembershipData } from "@/hooks/useMembershipData";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 function ProfileLayoutContent({ children }) {
 	const router = useRouter();
@@ -22,9 +23,8 @@ function ProfileLayoutContent({ children }) {
 	// Protect profile: redirect if not authenticated
 	if (status === "loading") {
 		return (
-			<div className="flex flex-col space-y-6 items-center justify-center min-h-screen w-full">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-brand"></div>
-				<div>Loading...</div>
+			<div className="flex flex-col items-center justify-center min-h-screen w-full">
+				<UniversalLoader text="Loading..." />
 			</div>
 		);
 	}

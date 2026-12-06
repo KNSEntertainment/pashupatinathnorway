@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { User, Users, Calendar, CreditCard, CheckCircle, AlertCircle, Clock, UserPlus, UserCheck, ArrowLeft, ArrowRight, Heart, Target } from "lucide-react";
 import { toast } from "react-hot-toast";
 import CustomCaptcha from "@/components/ui/custom-captcha";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Event {
 	_id: string;
@@ -618,7 +619,7 @@ export default function EventRegistrationFlow({ eventId, onRegistrationComplete,
 	if (!event) {
 		return (
 			<div className="flex items-center justify-center min-h-screen">
-				<div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}

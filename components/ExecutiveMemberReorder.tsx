@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GripVertical, ArrowUpDown, Save, RefreshCw, Users, Crown } from "lucide-react";
 import { toast } from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface ExecutiveMember {
 	_id: string;
@@ -148,7 +149,7 @@ export default function ExecutiveMemberReorder() {
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center h-64">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-brand_primary"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}

@@ -3,8 +3,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, TrendingUp, Calendar } from "lucide-react";
+import { TrendingUp, Calendar } from "lucide-react";
 import { formatNOK } from "@/lib/norwegianCurrency";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface ChartDataPoint {
   date: string;
@@ -289,7 +290,7 @@ export default function DonationChart({ className = "" }: DonationChartProps) {
       <CardContent>
         {loading ? (
           <div className="flex items-center justify-center h-96">
-            <Loader2 className="w-8 h-8 animate-spin text-red-600" />
+            <UniversalLoader />
           </div>
         ) : error ? (
           <div className="flex items-center justify-center h-96 text-red-600">

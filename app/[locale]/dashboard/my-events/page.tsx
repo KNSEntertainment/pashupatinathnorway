@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Event {
 	_id: string;
@@ -114,7 +115,7 @@ export default function MemberEventsPage() {
 	if (loading) {
 		return (
 			<div className="min-h-screen bg-gray-50 flex items-center justify-center">
-				<div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-700"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}

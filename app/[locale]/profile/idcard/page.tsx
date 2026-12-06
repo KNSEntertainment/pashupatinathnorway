@@ -2,7 +2,8 @@
 
 import { useSession } from "next-auth/react";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Shield, CreditCard, Loader2, Printer } from "lucide-react";
+import { Shield, CreditCard, Printer } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -125,7 +126,7 @@ export default function IDCardPage() {
         return (
             <div className="max-w-4xl mx-auto">
                 <div className="flex items-center justify-center min-h-64">
-                    <Loader2 className="h-8 w-8 animate-spin text-brand_primary" />
+                    <UniversalLoader />
                 </div>
             </div>
         );

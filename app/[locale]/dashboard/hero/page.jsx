@@ -7,13 +7,18 @@ import { Pencil, Trash2, Plus, Image as ImageIcon, MoveUp, MoveDown } from "luci
 import Image from "next/image";
 import HeroSlideForm from "@/components/HeroSlideForm";
 import useFetchData from "@/hooks/useFetchData";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function HeroPage() {
 	const [openSlideModal, setOpenSlideModal] = useState(false);
 	const [slideToEdit, setSlideToEdit] = useState(null);
 	const { data: heroData, error, loading, mutate } = useFetchData("/api/hero", "slides");
 
-	if (loading) return <p>Loading...</p>;
+	if (loading) return (
+		<div className="flex items-center justify-center min-h-[60vh]">
+			<UniversalLoader text="Loading..." />
+		</div>
+	);
 	if (error) return <p>Error: {error}</p>;
 
 	const slides = Array.isArray(heroData) ? heroData : [];

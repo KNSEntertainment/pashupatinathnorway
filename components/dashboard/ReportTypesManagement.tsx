@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Plus, Edit, Trash2, Search, Filter, ChevronDown, Palette } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface ReportType {
 	id: string;
@@ -347,7 +348,7 @@ export default function ReportTypesManagement({ onSubmit, onCancel }: ReportType
 			<div className="container mx-auto px-4 py-6">
 				{loading ? (
 					<div className="flex items-center justify-center py-12">
-						<div className="animate-spin rounded-full h-8 w-8 border-b-2 border-red-600"></div>
+						<UniversalLoader />
 					</div>
 				) : filteredReportTypes.length === 0 ? (
 					<div className="text-center py-12">

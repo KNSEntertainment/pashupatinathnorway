@@ -10,6 +10,7 @@ import { Users, CheckCircle, Clock, XCircle, Search, Upload, ChevronLeft, Chevro
 import { formatNOK } from "@/lib/norwegianCurrency";
 import DonationChart from "@/components/DonationChart";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Donation {
 	_id: string;
@@ -297,7 +298,7 @@ export default function DonationsManagement() {
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center min-h-screen">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-brand"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}

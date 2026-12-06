@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, Filter, User, FileText, CheckCircle, XCircle, Clock, AlertTriangle, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface AuditLog {
 	id: string;
@@ -292,7 +293,7 @@ export default function AuditLogsManagement() {
 				<CardContent>
 					{loading ? (
 						<div className="flex justify-center py-8">
-							<div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+							<UniversalLoader />
 						</div>
 					) : (
 						<div className="overflow-x-auto">

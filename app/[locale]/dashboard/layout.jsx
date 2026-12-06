@@ -8,6 +8,7 @@ import { ActiveMenuProvider, useActiveMenu } from "@/context/ActiveMenuContext";
 import { menuCategories } from "@/components/DashboardMenuItems";
 import { useMembershipData } from "@/hooks/useMembershipData";
 import { Menu, X } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 function DashboardLayoutContent({ children }) {
 	const { activeMenu } = useActiveMenu();
@@ -47,9 +48,8 @@ function DashboardLayoutContent({ children }) {
 	// Show loading state while checking authentication and membership
 	if (status === "loading" || membershipLoading) {
 		return (
-			<div className="flex flex-col space-y-6 items-center justify-center min-h-screen w-full">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-brand"></div>
-				<div>Loading...</div>
+			<div className="flex flex-col items-center justify-center min-h-screen w-full">
+				<UniversalLoader text="Loading..." />
 			</div>
 		);
 	}

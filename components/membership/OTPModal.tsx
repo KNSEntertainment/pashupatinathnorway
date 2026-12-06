@@ -2,6 +2,7 @@
 "use client";
 
 import { useRef, useEffect } from "react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface OTPModalProps {
 	show: boolean;
@@ -66,7 +67,6 @@ export function OTPModal({
 	const isDanger = variant === "danger";
 	const iconBgClass = isDanger ? "bg-red-50" : "bg-blue-50";
 	const iconTextClass = isDanger ? "text-red-600" : "text-blue-600";
-	const spinnerBorderClass = isDanger ? "border-red-200 border-t-red-600" : "border-blue-200 border-t-blue-600";
 	const primaryBtnClass = isDanger ? "bg-red-600 hover:bg-red-700" : "bg-blue-600 hover:bg-blue-700";
 	const linkClass = isDanger ? "text-red-600 hover:text-red-800" : "text-blue-600 hover:text-blue-800";
 	const filledBoxClass = isDanger ? "border-red-600 bg-red-50/20 text-gray-900 shadow-xs" : "border-blue-600 bg-blue-50/20 text-gray-900 shadow-xs";
@@ -99,7 +99,7 @@ export function OTPModal({
 					{/* State 1: Sending in progress */}
 					{otpSending && (
 						<div className="py-8 flex flex-col items-center justify-center space-y-4 text-center">
-							<div className={`w-10 h-10 border-4 ${spinnerBorderClass} rounded-full animate-spin`} />
+							<UniversalLoader size="sm" />
 							<p className="text-sm font-medium text-gray-700">
 								Sending verification code to <span className="font-semibold text-gray-900">{resolvedPhone}</span>...
 							</p>

@@ -9,7 +9,6 @@ import {
   Trash2, 
   Save, 
   X, 
-  RefreshCw,
   Eye,
   EyeOff,
   Upload,
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import Image from "next/image";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -347,7 +347,7 @@ export default function FestivalForm() {
   if (loading && festivals.length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
-        <RefreshCw className="w-8 h-8 animate-spin text-brand_primary" />
+        <UniversalLoader />
       </div>
     );
   }

@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { Users, DollarSign, Calendar, TrendingUp, TrendingDown, Activity, UserCheck, CreditCard, Target } from "lucide-react";
+import { Users, DollarSign, Calendar, TrendingUp, TrendingDown, UserCheck, CreditCard, Target } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface DashboardStats {
 	overview: {
@@ -94,7 +95,7 @@ export default function AnalyticsDashboard() {
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center h-64">
-				<Activity className="w-8 h-8 animate-spin text-brand_primary" />
+				<UniversalLoader />
 			</div>
 		);
 	}

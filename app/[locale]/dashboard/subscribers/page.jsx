@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Trash2, Users, Mail, Calendar, TrendingUp, Download, Search, Filter, Activity } from "lucide-react";
 import toast from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function SubscribersPage() {
 	const [deleteId, setDeleteId] = useState(null);
@@ -102,7 +103,7 @@ export default function SubscribersPage() {
 	if (loading)
 		return (
 			<div className="flex items-center justify-center min-h-screen">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-brand"></div>
+				<UniversalLoader />
 			</div>
 		);
 	if (error) return <p>Error: {error}</p>;

@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Membership } from "@/types";
 import { getPostalCodeInfo } from "@/lib/postalCodeLookup";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Translations {
 	title: string;
@@ -544,7 +545,7 @@ export default function UpdateClient({ translations: t }: Props) {
 	if (status === "loading") {
 		return (
 			<div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-purple-50">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-blue-600"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}

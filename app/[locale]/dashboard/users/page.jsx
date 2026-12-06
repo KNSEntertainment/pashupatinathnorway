@@ -8,6 +8,7 @@ import { Trash2 } from "lucide-react";
 import RegisterForm from "@/components/RegisterForm";
 import EditUserForm from "@/components/EditUserForm";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function UsersPage() {
 	const [openUserModal, setOpenUserModal] = useState(false);
@@ -21,7 +22,11 @@ export default function UsersPage() {
 	const USERS_PER_PAGE = 10;
 	const { data: users, error, loading, mutate } = useFetchData("/api/users", "users");
 
-	if (loading) return <p>Loading...</p>;
+	if (loading) return (
+		<div className="flex items-center justify-center min-h-[60vh]">
+			<UniversalLoader text="Loading..." />
+		</div>
+	);
 	if (error) return <p>Error: {error}</p>;
 
 	const handleDelete = async (id) => {

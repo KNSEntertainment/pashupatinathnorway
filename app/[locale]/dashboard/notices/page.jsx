@@ -13,6 +13,7 @@ import { Pencil, Trash2, Plus, Search, Filter, Calendar, FileText, Bell, Trendin
 import Image from "next/image";
 import NoticeForm from "@/components/NoticeForm";
 import toast from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function NoticesPage() {
 	const [openNoticeModal, setOpenNoticeModal] = useState(false);
@@ -123,7 +124,7 @@ export default function NoticesPage() {
 	if (loading)
 		return (
 			<div className="flex items-center justify-center min-h-screen">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-brand"></div>
+				<UniversalLoader />
 			</div>
 		);
 	if (error) return <p>Error: {error}</p>;

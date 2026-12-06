@@ -27,6 +27,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 type BookingCategory = "pujari" | "hall" | "combined";
 type ActiveTabMode = BookingCategory | "cancel";
@@ -430,9 +431,8 @@ export default function DemoBookingSection() {
 				{activeMode === "cancel" ? (
 					<CancelBookingPanel />
 				) : catalogLoading ? (
-					<div className="bg-white rounded-2xl border border-gray-200 p-12 text-center text-gray-500 flex flex-col items-center gap-3">
-						<Loader2 className="w-7 h-7 animate-spin text-brand_secondary" />
-						<span className="text-sm">{t("loading_catalog")}</span>
+					<div className="bg-white rounded-2xl border border-gray-200 p-12 text-center text-gray-500 flex flex-col items-center">
+						<UniversalLoader text={t("loading_catalog")} />
 					</div>
 				) : (
 					<form

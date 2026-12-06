@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Lightbulb, History } from "lucide-react";
 import SectionHeader from "./SectionHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface BoardMember {
 	_id?: string;
@@ -158,7 +159,7 @@ export default function Management() {
 			<div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100 pt-12">
 				<div className="container mx-auto px-4 max-w-7xl">
 					<div className="flex items-center justify-center h-64">
-						<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-brand_primary"></div>
+						<UniversalLoader />
 					</div>
 				</div>
 			</div>

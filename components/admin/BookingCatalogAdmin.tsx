@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 type LocaleCode = "en" | "no" | "ne";
 
@@ -258,7 +259,7 @@ export default function BookingCatalogAdmin() {
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center h-64">
-				<RefreshCw className="w-6 h-6 animate-spin text-brand_secondary" />
+				<UniversalLoader />
 			</div>
 		);
 	}

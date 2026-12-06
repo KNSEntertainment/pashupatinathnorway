@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 type FinalState = "loading" | "authorized" | "aborted" | "expired" | "error";
 
@@ -160,12 +161,7 @@ function PaymentSuccessContent() {
 		return (
 			<Shell>
 				<div className="flex flex-col items-center gap-4 text-center">
-					<div className="w-16 h-16 rounded-full bg-orange-50 flex items-center justify-center">
-						<svg className="animate-spin h-8 w-8 text-orange-500" viewBox="0 0 24 24" fill="none">
-							<circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-							<path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-						</svg>
-					</div>
+					<UniversalLoader />
 					<h2 className="text-xl font-bold text-gray-900">Confirming your donation…</h2>
 					<p className="text-sm text-gray-500">Checking with Vipps{attempt > 0 ? ` (${attempt}/10)` : ""}…</p>
 					<p className="text-xs text-gray-400">If you approved in the Vipps app, this will update in a moment.</p>
@@ -299,7 +295,7 @@ export default function PaymentSuccessPage() {
 		<Suspense
 			fallback={
 				<main className="min-h-screen bg-gray-50 flex items-center justify-center">
-					<p className="text-gray-400 text-sm">Loading…</p>
+					<UniversalLoader text="Loading…" />
 				</main>
 			}
 		>

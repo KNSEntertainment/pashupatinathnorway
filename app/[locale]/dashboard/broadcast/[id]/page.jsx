@@ -5,6 +5,7 @@ import { useActiveMenu } from "@/context/ActiveMenuContext";
 import { ArrowLeft, Send, Mail, MessageSquare, CheckCircle, Clock, AlertCircle, XCircle, Eye, ShieldCheck, Sparkles, RefreshCw, Play } from "lucide-react";
 import { getOsloVerificationConfig } from "@/lib/membership";
 import { formatBroadcastGroupLabels } from "@/lib/broadcastFilters";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function BroadcastDetailPage() {
 	const { id } = useParams();
@@ -119,7 +120,7 @@ export default function BroadcastDetailPage() {
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center min-h-screen">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-blue-600"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}

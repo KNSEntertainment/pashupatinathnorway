@@ -9,7 +9,6 @@ import {
   Calendar,
   Target,
   AlertCircle,
-  RefreshCw,
   BarChart3,
   PieChart,
   CreditCard,
@@ -18,6 +17,7 @@ import {
   UserPlus
 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Event {
   _id: string;
@@ -184,7 +184,7 @@ export default function EventFinancialDashboard() {
         </div>
       ) : loading ? (
         <div className="flex items-center justify-center min-h-screen">
-          <RefreshCw className="animate-spin text-blue-500" size={48} />
+          <UniversalLoader />
         </div>
       ) : !eventReport ? (
         <div className="bg-white p-12 rounded-lg shadow border border-gray-200 text-center">

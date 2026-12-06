@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { EditableText } from "@/components/ui/EditableText";
 import { AddSection } from "@/components/ui/AddSection";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface CustomSection {
   id: string;
@@ -272,7 +273,11 @@ export default function PrivacyPolicy() {
   };
 
   if (loading) {
-    return <div className="flex justify-center items-center min-h-screen">Loading...</div>;
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <UniversalLoader text="Loading..." />
+      </div>
+    );
   }
 
   if (!privacyPolicyContent) {

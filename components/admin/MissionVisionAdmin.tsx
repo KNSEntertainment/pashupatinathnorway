@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Target, Eye, Save, RefreshCw, MessageCirclePlusIcon } from "lucide-react";
+import { Target, Eye, Save, MessageCirclePlusIcon } from "lucide-react";
 import { toast } from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface MultilingualField {
 	en: string;
@@ -157,7 +158,7 @@ export default function MissionVisionAdmin() {
 	if (loading && !data.mission.title.en) {
 		return (
 			<div className="flex items-center justify-center h-64">
-				<RefreshCw className="w-8 h-8 animate-spin text-brand_primary" />
+				<UniversalLoader />
 			</div>
 		);
 	}

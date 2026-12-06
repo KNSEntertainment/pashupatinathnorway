@@ -16,6 +16,7 @@ import {
 import { toast } from "react-hot-toast";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface OverallReport {
   summary: {
@@ -491,7 +492,7 @@ export default function GlobalFinancialDashboard() {
 
       {loading ? (
         <div className="flex items-center justify-center min-h-screen">
-          <RefreshCw className="animate-spin text-blue-500" size={48} />
+          <UniversalLoader />
         </div>
       ) : !report ? (
         <div className="bg-white p-12 rounded-lg shadow border border-gray-200 text-center">

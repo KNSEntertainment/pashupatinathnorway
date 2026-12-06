@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "../../../../components/ui/progress";
 import Link from "next/link";
 import { formatNOK } from "@/lib/norwegianCurrency";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Cause {
 	_id: string;
@@ -143,7 +144,7 @@ export default function DonationReportsPage({ params }: { params: Promise<{ loca
 	if (status === "loading" || !session || session.user.role !== "admin") {
 		return (
 			<div className="min-h-screen flex items-center justify-center">
-				<div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand_primary"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}
@@ -165,8 +166,7 @@ export default function DonationReportsPage({ params }: { params: Promise<{ loca
 				{/* Loading State */}
 				{loading && (
 					<div className="flex flex-col items-center justify-center py-16">
-						<div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand_primary mb-4"></div>
-						<p className="text-gray-600 text-lg">{t("loading_reports") || "Loading donation reports..."}</p>
+						<UniversalLoader text={t("loading_reports") || "Loading donation reports..."} />
 					</div>
 				)}
 

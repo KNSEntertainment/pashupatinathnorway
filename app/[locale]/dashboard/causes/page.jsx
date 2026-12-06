@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, X, Edit, Trash2, Upload } from "lucide-react";
 import Image from "next/image";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 const categories = [
 	{ value: "health", label: "Health" },
@@ -330,7 +331,11 @@ export default function CausesManagement() {
 	};
 
 	if (loading && causes.length === 0) {
-		return <div className="flex justify-center items-center h-64">Loading...</div>;
+		return (
+			<div className="flex justify-center items-center h-64">
+				<UniversalLoader text="Loading..." />
+			</div>
+		);
 	}
 
 	return (

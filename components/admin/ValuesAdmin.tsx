@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Sparkles, Eye, Save, RefreshCw, Plus, Trash2, GripVertical, Landmark, Users, Globe } from "lucide-react";
+import { Sparkles, Eye, Save, Plus, Trash2, GripVertical, Landmark, Users, Globe } from "lucide-react";
 import { toast } from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface MultilingualField {
 	en: string;
@@ -227,7 +228,7 @@ export default function ValuesAdmin() {
 	if (loading && !data.title.en) {
 		return (
 			<div className="flex items-center justify-center h-64">
-				<RefreshCw className="w-8 h-8 animate-spin text-gray-700" />
+				<UniversalLoader />
 			</div>
 		);
 	}

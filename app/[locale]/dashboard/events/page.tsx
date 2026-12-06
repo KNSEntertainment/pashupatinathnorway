@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import EventForm from "@/components/EventForm";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Event {
 	_id: string;
@@ -118,7 +119,7 @@ export default function EventsManagementPage() {
 	if (loading) {
 		return (
 			<div className="min-h-screen bg-gray-50 flex items-center justify-center">
-				<div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-700"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}

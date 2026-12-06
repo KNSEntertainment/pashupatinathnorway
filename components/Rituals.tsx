@@ -123,6 +123,7 @@
 
 import { useState, useEffect } from "react";
 import { useTranslations, useLocale } from "next-intl";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import {
   Clock,
   Image as ImageIcon,
@@ -174,7 +175,7 @@ export default function Rituals() {
             <SectionHeader heading={t("title")} subtitle={t("subtitle")} />
           </header>
           <div className="flex items-center justify-center h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand_primary"></div>
+            <UniversalLoader />
           </div>
         </div>
       </div>

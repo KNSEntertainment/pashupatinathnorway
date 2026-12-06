@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Mail, MailMinus, MailPlus, AlertCircle, Heart } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 function UnsubscribeContent() {
   const searchParams = useSearchParams();
@@ -122,7 +123,7 @@ function UnsubscribeContent() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-blue-600"></div>
+        <UniversalLoader />
       </div>
     );
   }
@@ -251,7 +252,7 @@ export default function UnsubscribePage() {
   return (
     <Suspense fallback={
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-blue-600"></div>
+        <UniversalLoader />
       </div>
     }>
       <UnsubscribeContent />

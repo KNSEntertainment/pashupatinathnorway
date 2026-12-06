@@ -4,6 +4,7 @@ import { X, ChevronLeft, ChevronRight, Grid3x3, LayoutGrid, Folder, Image as Ima
 import { useTranslations, useLocale } from "next-intl";
 import SectionHeader from "@/components/SectionHeader";
 import Image from "next/image";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface GalleryItem {
 	_id: string;
@@ -229,10 +230,7 @@ const UnifiedGallery = () => {
 	if (loading) {
 		return (
 			<div className="flex justify-center items-center min-h-[400px] bg-gray-50">
-				<div className="text-center">
-					<div className="inline-block h-12 w-12 animate-spin rounded-full border-4 border-solid border-brand border-r-transparent mb-4"></div>
-					<p className="text-gray-600 text-lg">{t("loading")}</p>
-				</div>
+				<UniversalLoader text={t("loading")} />
 			</div>
 		);
 	}

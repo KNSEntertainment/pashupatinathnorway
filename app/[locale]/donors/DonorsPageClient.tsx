@@ -9,6 +9,7 @@ import { Search, ArrowUpDown, ArrowUp, ArrowDown, Heart, Users, Calendar, Dollar
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Donor {
 	name: string;
@@ -139,7 +140,7 @@ export default function DonorsPageClient() {
 			<div className="min-h-screen bg-gradient-to-b from-amber-50 to-orange-50 py-12 px-4">
 				<div className="max-w-7xl mx-auto">
 					<div className="flex justify-center items-center h-64">
-						<div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand_primary"></div>
+						<UniversalLoader />
 					</div>
 				</div>
 			</div>

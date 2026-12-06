@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Search, Download, Calendar, FileText, Filter, ChevronDown } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { getMembershipTypeConfig } from "@/lib/membership";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 interface Publication {
 	id: string;
 	title: string;
@@ -219,7 +220,7 @@ export default function MemberPublicationsClient() {
 			<div className="container mx-auto px-4 py-8">
 				{loading ? (
 					<div className="flex items-center justify-center py-12">
-						<div className="animate-spin rounded-full h-8 w-8 border-b-2 border-red-600"></div>
+						<UniversalLoader />
 					</div>
 				) : filteredPublications.length === 0 ? (
 					<div className="text-center py-12">

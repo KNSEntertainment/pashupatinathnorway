@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface PujariBookingItem {
 	_id: string;
@@ -151,8 +152,8 @@ export default function PujariBookingsPage() {
 			</div>
 
 			{loading ? (
-				<div className="p-8 text-center text-sm text-gray-500 bg-white rounded-xl border border-gray-200">
-					Loading booking requests...
+				<div className="p-8 flex justify-center bg-white rounded-xl border border-gray-200">
+					<UniversalLoader text="Loading booking requests..." />
 				</div>
 			) : filtered.length === 0 ? (
 				<div className="p-8 text-center text-sm text-gray-500 bg-white rounded-xl border border-gray-200">

@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface EligibleMember {
 	_id: string;
@@ -262,7 +263,9 @@ export default function AdminPujarisPage() {
 					Active &amp; Listed Poojaris ({pujaris.length})
 				</div>
 				{loading ? (
-					<div className="p-8 text-center text-sm text-gray-500">Loading...</div>
+					<div className="p-8 flex justify-center">
+						<UniversalLoader text="Loading..." />
+					</div>
 				) : pujaris.length === 0 ? (
 					<div className="p-8 text-center text-sm text-gray-500">
 						No Pujaris assigned yet. Select an approved member above to add your first Pujari.

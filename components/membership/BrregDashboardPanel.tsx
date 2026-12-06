@@ -30,6 +30,7 @@ import {
 	Search,
 	Send,
 } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import {
 	BRREG_REASON_CODES,
 	BRREG_REASON_CONFIG,
@@ -993,7 +994,9 @@ export default function BrregDashboardPanel({
 							</div>
 						</>
 					) : (
-						<div className="text-sm text-gray-500 py-4">Loading...</div>
+						<div className="flex justify-center py-6">
+							<UniversalLoader size="sm" text="Loading..." />
+						</div>
 					)}
 				</CardContent>
 			</Card>

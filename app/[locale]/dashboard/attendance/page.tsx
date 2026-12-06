@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Loader2, Users, Calendar, CheckCircle, Download, Search, Upload, Camera } from "lucide-react";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Event {
 	_id: string;
@@ -517,7 +518,7 @@ export default function AttendanceDashboard() {
 	if (status === "loading" || loading) {
 		return (
 			<div className="flex items-center justify-center min-h-64">
-				<Loader2 className="h-8 w-8 animate-spin text-brand_primary" />
+				<UniversalLoader />
 			</div>
 		);
 	}

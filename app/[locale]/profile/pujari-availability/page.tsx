@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
-import { Calendar, Clock, Plus, RefreshCw, Save, Trash2, CheckCircle2 } from "lucide-react";
+import { Calendar, Clock, Plus, Save, Trash2, CheckCircle2 } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -162,9 +163,8 @@ export default function PujariAvailabilityPage() {
 
 	if (loading) {
 		return (
-			<div className="p-8 text-center text-gray-500">
-				<RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-brand_secondary" />
-				Loading Pujari schedule...
+			<div className="p-8 flex justify-center">
+				<UniversalLoader text="Loading Pujari schedule..." />
 			</div>
 		);
 	}

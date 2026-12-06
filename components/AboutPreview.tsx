@@ -4,6 +4,7 @@ import { Users, RefreshCcw, Sparkles } from "lucide-react";
 import Image from "next/image";
 import { useLocale } from "next-intl";
 import ViewAllButton from "@/components/ViewAllButton";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface AboutUsData {
 	title: string;
@@ -77,8 +78,8 @@ export default function AboutPreview() {
 		return (
 			<section className="relative min-h-screen py-12 lg:py-20 bg-gradient-to-br from-slate-50 via-white to-orange-50/30 overflow-hidden">
 				<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-					<div className="text-center">
-						<p>Loading...</p>
+					<div className="flex justify-center py-12">
+						<UniversalLoader text="Loading..." />
 					</div>
 				</div>
 			</section>

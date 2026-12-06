@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CheckCircle, Home, Receipt } from "lucide-react";
 import Link from "next/link";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function DonationSuccessPage() {
 	const searchParams = useSearchParams();
@@ -23,7 +24,7 @@ export default function DonationSuccessPage() {
 	if (loading) {
 		return (
 			<div className="min-h-screen flex items-center justify-center">
-				<div className="animate-spin rounded-full h-12 w-12 border-t-4 border-b-4 border-brand"></div>
+				<UniversalLoader />
 			</div>
 		);
 	}

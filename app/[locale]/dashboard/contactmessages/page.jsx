@@ -6,11 +6,16 @@ import useFetchData from "@/hooks/useFetchData";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { MessageCircleReply, Trash2 } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function EventsPage() {
 	const { data: messages, error, loading, mutate } = useFetchData("/api/messages", "messages");
 
-	if (loading) return <p>Loading...</p>;
+	if (loading) return (
+		<div className="flex items-center justify-center min-h-[60vh]">
+			<UniversalLoader text="Loading..." />
+		</div>
+	);
 	if (error) return <p>Error: {error}</p>;
 
 	const handleDelete = async (id) => {

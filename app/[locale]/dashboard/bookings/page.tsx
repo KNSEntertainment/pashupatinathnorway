@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { Eye, EyeOff, KeyRound, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface AdminBookingItem {
 	_id: string;
@@ -76,8 +77,8 @@ export default function AdminBookingsPage() {
 			</div>
 
 			{loading ? (
-				<div className="p-10 text-center text-sm text-gray-500 bg-white rounded-xl border border-gray-200">
-					Loading bookings...
+				<div className="p-10 flex justify-center bg-white rounded-xl border border-gray-200">
+					<UniversalLoader text="Loading bookings..." />
 				</div>
 			) : bookings.length === 0 ? (
 				<div className="p-10 text-center text-sm text-gray-500 bg-white rounded-xl border border-gray-200">

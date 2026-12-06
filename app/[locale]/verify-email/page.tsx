@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, CheckCircle, XCircle } from "lucide-react";
+import { CheckCircle, XCircle } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function VerifyEmailPage() {
   const router = useRouter();
@@ -102,7 +103,7 @@ export default function VerifyEmailPage() {
             </div>
           ) : isVerifying ? (
             <div className="text-center">
-              <Loader2 className="w-16 h-16 text-blue-500 mx-auto mb-4 animate-spin" />
+              <UniversalLoader className="mb-4" />
               <h2 className="text-2xl font-bold text-gray-900 mb-2">Verifying Email...</h2>
               <p className="text-gray-600 mb-4">
                 Please wait while we verify your email address.
@@ -110,7 +111,7 @@ export default function VerifyEmailPage() {
             </div>
           ) : (
             <div className="text-center">
-              <Loader2 className="w-16 h-16 text-blue-500 mx-auto mb-4 animate-spin" />
+              <UniversalLoader className="mb-4" />
               <h2 className="text-2xl font-bold text-gray-900 mb-2">Initializing...</h2>
               <p className="text-gray-600 mb-4">
                 Please wait while we initialize the verification process.

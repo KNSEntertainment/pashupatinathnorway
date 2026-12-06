@@ -13,6 +13,7 @@ import { Membership } from "@/types";
 import { Link } from "@/i18n/navigation";
 import ExecutiveMemberReorder from "@/components/ExecutiveMemberReorder";
 import BrregDashboardPanel from "@/components/membership/BrregDashboardPanel";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import {
 	ADULT_MINIMUM_AGE,
 	BRREG_REASON_CODES,
@@ -93,7 +94,11 @@ export default function MembershipsPage() {
 		if (brregReason !== null) setBrregReasonFilter(brregReason);
 	}, []);
 
-	if (loading) return <p>Loading...</p>;
+	if (loading) return (
+		<div className="flex items-center justify-center min-h-[60vh]">
+			<UniversalLoader text="Loading..." />
+		</div>
+	);
 	if (error) return <p>Error: {error}</p>;
 
 	// const handleDelete = async (id: string) => {

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import useFetchData from "@/hooks/useFetchData";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Pencil, Trash2 } from "lucide-react";
@@ -24,7 +25,11 @@ export default function DownloadsDashboardPage() {
 	const [downloadToEdit, setDownloadToEdit] = useState(null);
 	const { data: downloads, error, loading, mutate } = useFetchData("/api/downloads", "downloads");
 
-	if (loading) return <p>Loading...</p>;
+	if (loading) return (
+		<div className="flex items-center justify-center min-h-[60vh]">
+			<UniversalLoader text="Loading..." />
+		</div>
+	);
 	if (error) return <p>Error: {error}</p>;
 
 	const handleEdit = (download) => {

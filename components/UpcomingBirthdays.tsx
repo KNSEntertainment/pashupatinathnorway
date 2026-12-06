@@ -9,6 +9,7 @@ import { Calendar, Gift, Mail, Phone, User, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import Image from "next/image";
 import { getMembershipTypeBadgeClass } from "@/lib/membership";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface BirthdayMember {
 	_id: string;
@@ -80,8 +81,7 @@ export default function UpcomingBirthdays() {
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center py-8">
-				<RefreshCw className="w-6 h-6 animate-spin text-blue-500" />
-				<span className="ml-2">Loading upcoming birthdays...</span>
+				<UniversalLoader text="Loading upcoming birthdays..." />
 			</div>
 		);
 	}

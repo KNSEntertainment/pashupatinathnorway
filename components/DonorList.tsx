@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Heart, Loader2 } from "lucide-react";
+import { Heart } from "lucide-react";
 import { useTranslations } from "next-intl";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Donor {
 	name: string;
@@ -40,7 +41,7 @@ export default function DonorList({ refreshTrigger }: { refreshTrigger?: number 
 			<Card className="border-0 shadow-lg">
 				<CardContent className="pt-6">
 					<div className="flex items-center justify-center py-8">
-						<Loader2 className="w-6 h-6 animate-spin text-brand_primary" />
+						<UniversalLoader />
 					</div>
 				</CardContent>
 			</Card>

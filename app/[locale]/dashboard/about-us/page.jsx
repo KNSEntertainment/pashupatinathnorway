@@ -7,12 +7,17 @@ import { Pencil, Image as ImageIcon, Globe } from "lucide-react";
 import Image from "next/image";
 import AboutUsForm from "@/components/AboutUsForm";
 import useFetchData from "@/hooks/useFetchData";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function AboutUsPage() {
 	const [openFormModal, setOpenFormModal] = useState(false);
 	const { data: aboutUsData, error, loading, mutate } = useFetchData("/api/about-us?edit=true", "");
 
-	if (loading) return <p>Loading...</p>;
+	if (loading) return (
+		<div className="flex items-center justify-center min-h-[60vh]">
+			<UniversalLoader text="Loading..." />
+		</div>
+	);
 	if (error) return <p>Error: {error}</p>;
 
 	const handleEdit = () => {

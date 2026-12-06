@@ -7,7 +7,6 @@ import {
   Trash2, 
   Save, 
   X, 
-  RefreshCw,
   Eye,
   EyeOff,
   Upload,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { toast } from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface MultilingualField {
   en: string;
@@ -255,7 +255,7 @@ export default function RitualsAdmin() {
   if (loading && rituals.length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
-        <RefreshCw className="w-8 h-8 animate-spin text-brand_primary" />
+        <UniversalLoader />
       </div>
     );
   }

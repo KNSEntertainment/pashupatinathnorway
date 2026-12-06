@@ -12,11 +12,11 @@ import {
 	Copy,
 	Home,
 	KeyRound,
-	Loader2,
 	Mail,
 	MessageSquare,
 	ShieldCheck,
 } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import type { DemoConfirmedBooking } from "@/lib/demoBooking";
 
 function DemoBookingSuccessContent() {
@@ -82,7 +82,7 @@ function DemoBookingSuccessContent() {
 	if (loading) {
 		return (
 			<div className="min-h-[75vh] flex flex-col items-center justify-center px-4 py-16 text-center">
-				<Loader2 className="w-10 h-10 animate-spin text-brand_secondary mb-4" />
+				<UniversalLoader className="mb-4" />
 				<h1 className="text-xl font-bold text-gray-900">{t("success_loading_title")}</h1>
 				<p className="text-sm text-gray-600 mt-1">{t("success_loading_sub")}</p>
 			</div>
@@ -259,7 +259,7 @@ export default function DemoBookingSuccessPage() {
 		<Suspense
 			fallback={
 				<div className="min-h-[75vh] flex flex-col items-center justify-center px-4 py-16 text-center">
-					<Loader2 className="w-10 h-10 animate-spin text-brand_secondary mb-4" />
+					<UniversalLoader />
 				</div>
 			}
 		>

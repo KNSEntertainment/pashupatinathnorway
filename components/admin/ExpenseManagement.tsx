@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Edit, Trash2, Save, X, RefreshCw, DollarSign, TrendingDown, Calendar, FileText, Filter, Receipt, Upload } from "lucide-react";
+import { Plus, Edit, Trash2, Save, X, DollarSign, TrendingDown, Calendar, FileText, Filter, Receipt, Upload } from "lucide-react";
 import { toast } from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Event {
 	_id: string;
@@ -224,7 +225,7 @@ export default function ExpenseManagement() {
 	if (loading) {
 		return (
 			<div className="flex items-center justify-center min-h-screen">
-				<RefreshCw className="animate-spin text-blue-500" size={48} />
+				<UniversalLoader />
 			</div>
 		);
 	}

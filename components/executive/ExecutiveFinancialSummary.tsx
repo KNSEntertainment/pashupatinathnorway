@@ -12,6 +12,7 @@ import {
   CreditCard
 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface FinancialSummary {
   summary: {
@@ -122,7 +123,7 @@ export default function ExecutiveFinancialSummary() {
 
       {loading ? (
         <div className="flex items-center justify-center min-h-screen">
-          <RefreshCw className="animate-spin text-blue-500" size={48} />
+          <UniversalLoader />
         </div>
       ) : !summary ? (
         <div className="bg-white p-12 rounded-lg shadow border border-gray-200 text-center">

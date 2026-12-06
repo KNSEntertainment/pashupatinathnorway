@@ -4,12 +4,17 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import SettingForm from "@/components/SettingForm";
 import useFetchData from "@/hooks/useFetchData";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 
 export default function SettingsPage() {
 	const { data: settings, error, loading } = useFetchData("/api/settings", "settings");
 	const router = useRouter();
 
-	if (loading) return <p>Loading...</p>;
+	if (loading) return (
+		<div className="flex items-center justify-center min-h-[60vh]">
+			<UniversalLoader text="Loading..." />
+		</div>
+	);
 	if (error) return <p>Error: {error}</p>;
 
 	return (

@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { CheckCircle, XCircle } from "lucide-react";
+import UniversalLoader from "@/components/ui/UniversalLoader";
 import { toast } from "react-hot-toast";
 import { Link } from "@/i18n/navigation";
 
@@ -94,7 +95,7 @@ export default function DonationConfirmPage() {
         <Card className="w-full max-w-md">
           <CardContent className="pt-6">
             <div className="flex flex-col items-center space-y-4">
-              <Loader2 className="w-12 h-12 animate-spin text-brand_primary" />
+              <UniversalLoader />
               <h2 className="text-xl font-semibold text-gray-900">
                 {t("confirming_donation") || "Confirming your donation..."}
               </h2>
