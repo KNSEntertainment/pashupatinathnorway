@@ -32,10 +32,14 @@ export interface BrregMalformedEntry {
 	reason: string;
 }
 
+export const MISSING_FODSELSNUMMER_COLUMN_ERROR =
+	"CSV file does not have 'Fødselsnummer' as one of the columns.";
+
 export interface ParsedBrregCsvResult {
 	entries: BrregExceptionEntry[];
 	malformedEntries: BrregMalformedEntry[];
 	hasHeaderRow: boolean;
+	hasFodselsnummerColumn: boolean;
 	hasReasonColumn: boolean;
 	hasAdditionalInfoColumn: boolean;
 	reasonCounts: Record<BrregReasonCode, number>;
@@ -157,16 +161,11 @@ export function classifyBrregReason(rawReason?: string, additionalInfo?: string)
 	return classifyBrregReasonDetails(rawReason, additionalInfo).reason;
 }
 
-const HEADER_PN_KEYWORDS = [
-	"fødselsnummber",
+const FODSELSNUMMER_HEADER_COLUMNS = [
 	"fødselsnummer",
-	"fodselsnummber",
+	"fødselsnummber",
 	"fodselsnummer",
-	"personnummer",
-	"personal",
-	"number",
-	"fnr",
-	"ssn",
+	"fodselsnummber",
 ];
 
 const HEADER_REASON_KEYWORDS = [
@@ -192,11 +191,67 @@ const HEADER_INFO_KEYWORDS = [
 	"remark",
 ];
 
+function splitBrregCsvLine(line: string, forceSemicolon = false): string[] {
+	if (forceSemicolon) {
+		return line.split(";").map((c) => c.trim().replace(/^"|"$/g, ""));
+	}
+	const commaCells = parseCsvLine(line);
+	if (commaCells.length === 1 && line.includes(";")) {
+		return line.split(";").map((c) => c.trim().replace(/^"|"$/g, ""));
+	}
+	return commaCells;
+}
+
+/**
+ * Checks whether a CSV header cell represents the required Fødselsnummer column
+ * (including BRREG's historical "Fødselsnummber" spelling and ASCII variants).
+ */
+export function isFodselsnummerHeader(cell: string): boolean {
+	const normalized = cell.trim().replace(/^"|"$/g, "").toLowerCase();
+	if (!normalized) return false;
+	return FODSELSNUMMER_HEADER_COLUMNS.includes(normalized);
+}
+
+/**
+ * Validates that an uploaded BRREG CSV has a header row containing a Fødselsnummer column.
+ */
+export function validateBrregCsvColumns(csvText: string): {
+	valid: boolean;
+	error?: string;
+	headers: string[];
+} {
+	const cleanedText = csvText.replace(/^\uFEFF/, "");
+	const firstNonEmptyLine = cleanedText
+		.split(/\r?\n/)
+		.find((line) => line.trim().length > 0);
+
+	if (!firstNonEmptyLine) {
+		return {
+			valid: false,
+			error: MISSING_FODSELSNUMMER_COLUMN_ERROR,
+			headers: [],
+		};
+	}
+
+	const headers = splitBrregCsvLine(firstNonEmptyLine);
+	const hasFodselsnummer = headers.some(isFodselsnummerHeader);
+
+	if (!hasFodselsnummer) {
+		return {
+			valid: false,
+			error: MISSING_FODSELSNUMMER_COLUMN_ERROR,
+			headers,
+		};
+	}
+
+	return { valid: true, headers };
+}
+
 /**
  * Parses a BRREG exception CSV.
  * Supports:
- * - BRREG 3-column CSV: Fødselsnummber / Fødselsnummer, Status (e.g. UTGÅTT), Tilleggsinfo (e.g. updated PN)
- * - 2-column CSV (PN + Status/Reason) and 1-column headerless PN lists
+ * - BRREG 3-column CSV: Fødselsnummer / Fødselsnummber, Status (e.g. UTGÅTT), Tilleggsinfo (e.g. updated PN)
+ * - Multi-column CSVs containing a Fødselsnummer column (with optional Status/Reason & Tilleggsinfo)
  * - Both comma (,) and semicolon (;) Norwegian Excel delimiters
  */
 export function parseBrregExceptionCsv(csvText: string): ParsedBrregCsvResult {
@@ -216,74 +271,54 @@ export function parseBrregExceptionCsv(csvText: string): ParsedBrregCsvResult {
 			entries: [],
 			malformedEntries: [],
 			hasHeaderRow: false,
+			hasFodselsnummerColumn: false,
 			hasReasonColumn: false,
 			hasAdditionalInfoColumn: false,
 			reasonCounts: emptyCounts,
 		};
 	}
 
-	// Support semicolon-delimited Norwegian Excel CSV exports as well as standard comma CSVs
-	const splitLine = (line: string): string[] => {
-		const commaCells = parseCsvLine(line);
-		if (commaCells.length === 1 && line.includes(";")) {
-			return line.split(";").map((c) => c.trim().replace(/^"|"$/g, ""));
-		}
-		return commaCells;
-	};
+	const firstRowCommaCells = parseCsvLine(rawLines[0]);
+	const usesSemicolon = firstRowCommaCells.length === 1 && rawLines[0].includes(";");
+	const firstRowCells = splitBrregCsvLine(rawLines[0], usesSemicolon);
+	const pnColIndex = firstRowCells.findIndex(isFodselsnummerHeader);
 
-	const firstRowCells = splitLine(rawLines[0]);
-	const firstRowPNCol = firstRowCells.findIndex((cell) => {
+	if (pnColIndex === -1) {
+		return {
+			entries: [],
+			malformedEntries: [],
+			hasHeaderRow: false,
+			hasFodselsnummerColumn: false,
+			hasReasonColumn: false,
+			hasAdditionalInfoColumn: false,
+			reasonCounts: emptyCounts,
+		};
+	}
+
+	const dataStartIndex = 1;
+	let reasonColIndex = firstRowCells.findIndex((cell, idx) => {
+		if (idx === pnColIndex) return false;
 		const lower = cell.toLowerCase();
-		return HEADER_PN_KEYWORDS.some((kw) => lower.includes(kw));
+		return HEADER_REASON_KEYWORDS.some((kw) => lower.includes(kw));
 	});
 
-	// Determine whether row 0 is a header row or already data
-	const firstCellNormalized = normalizePersonalNumber(firstRowCells[0] || "");
-	const looksLikeHeaderRow =
-		firstRowPNCol !== -1 ||
-		(firstRowCells.some((c) => /[a-zA-ZæøåÆØÅ]/.test(c)) && !/^\d{11}$/.test(firstCellNormalized));
+	let infoColIndex = firstRowCells.findIndex((cell, idx) => {
+		if (idx === pnColIndex || idx === reasonColIndex) return false;
+		const lower = cell.toLowerCase();
+		return HEADER_INFO_KEYWORDS.some((kw) => lower.includes(kw));
+	});
 
-	let pnColIndex = firstRowPNCol !== -1 ? firstRowPNCol : 0;
-	let reasonColIndex = -1;
-	let infoColIndex = -1;
-	let dataStartIndex = 0;
-
-	if (looksLikeHeaderRow) {
-		dataStartIndex = 1;
-		// If header row didn't match known PN keywords, check if another column is numeric in row 1
-		if (firstRowPNCol === -1 && rawLines.length > 1) {
-			const sampleCells = splitLine(rawLines[1]);
-			const numericCol = sampleCells.findIndex((c) => /^\d{11}$/.test(normalizePersonalNumber(c)));
-			if (numericCol !== -1) pnColIndex = numericCol;
-		}
-
-		reasonColIndex = firstRowCells.findIndex((cell, idx) => {
-			if (idx === pnColIndex) return false;
-			const lower = cell.toLowerCase();
-			return HEADER_REASON_KEYWORDS.some((kw) => lower.includes(kw));
-		});
-
-		infoColIndex = firstRowCells.findIndex((cell, idx) => {
-			if (idx === pnColIndex || idx === reasonColIndex) return false;
-			const lower = cell.toLowerCase();
-			return HEADER_INFO_KEYWORDS.some((kw) => lower.includes(kw));
-		});
-
-		// Fallback if 2nd header wasn't matched as reason but matched info
-		if (reasonColIndex === -1 && infoColIndex !== -1 && firstRowCells.length === 2) {
-			reasonColIndex = infoColIndex;
-			infoColIndex = -1;
-		}
-	} else {
-		if (firstRowCells.length >= 2) reasonColIndex = 1;
-		if (firstRowCells.length >= 3) infoColIndex = 2;
+	// Fallback if 2nd header wasn't matched as reason but matched info
+	if (reasonColIndex === -1 && infoColIndex !== -1 && firstRowCells.length === 2) {
+		reasonColIndex = infoColIndex;
+		infoColIndex = -1;
 	}
 
 	const entryMap = new Map<string, BrregExceptionEntry>();
 	const malformedEntries: BrregMalformedEntry[] = [];
 
 	for (let i = dataStartIndex; i < rawLines.length; i++) {
-		const cells = splitLine(rawLines[i]);
+		const cells = splitBrregCsvLine(rawLines[i], usesSemicolon);
 		if (cells.every((c) => !c.trim())) continue;
 
 		const rawValue = (cells[pnColIndex] ?? "").trim();
@@ -336,7 +371,8 @@ export function parseBrregExceptionCsv(csvText: string): ParsedBrregCsvResult {
 	return {
 		entries,
 		malformedEntries,
-		hasHeaderRow: looksLikeHeaderRow,
+		hasHeaderRow: true,
+		hasFodselsnummerColumn: true,
 		hasReasonColumn: reasonColIndex !== -1,
 		hasAdditionalInfoColumn: infoColIndex !== -1,
 		reasonCounts,

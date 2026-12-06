@@ -36,10 +36,12 @@ import {
 	BRREG_START_YEAR,
 	BrregReasonCode,
 	MEMBERSHIP_TYPES,
+	MISSING_FODSELSNUMMER_COLUMN_ERROR,
 	OsloVerificationStatus,
 	getAvailableReportingYears,
 	getBrregReasonConfig,
 	getOsloVerificationConfig,
+	validateBrregCsvColumns,
 } from "@/lib/membership";
 
 interface FlaggedMemberRow {
@@ -442,16 +444,45 @@ export default function BrregDashboardPanel({
 		}
 	};
 
-	const handleVerificationFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const selectedFile = e.target.files?.[0];
-		if (isCsvFile(selectedFile)) {
+	const handleVerificationFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+		const inputEl = e.target;
+		const selectedFile = inputEl.files?.[0];
+		if (!selectedFile) {
+			setVerificationFile(null);
+			return;
+		}
+
+		if (!isCsvFile(selectedFile)) {
+			setVerificationError("Please select a CSV file");
+			setVerificationFile(null);
+			setVerificationResult(null);
+			setVerificationActionMessage(null);
+			inputEl.value = "";
+			return;
+		}
+
+		try {
+			const text = await selectedFile.text();
+			const columnValidation = validateBrregCsvColumns(text);
+			if (!columnValidation.valid) {
+				setVerificationError(columnValidation.error || MISSING_FODSELSNUMMER_COLUMN_ERROR);
+				setVerificationFile(null);
+				setVerificationResult(null);
+				setVerificationActionMessage(null);
+				inputEl.value = "";
+				return;
+			}
+
 			setVerificationFile(selectedFile);
 			setVerificationError(null);
 			setVerificationResult(null);
 			setVerificationActionMessage(null);
-		} else {
-			setVerificationError("Please select a CSV file");
+		} catch {
+			setVerificationError("Failed to read the selected CSV file");
 			setVerificationFile(null);
+			setVerificationResult(null);
+			setVerificationActionMessage(null);
+			inputEl.value = "";
 		}
 	};
 

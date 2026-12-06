@@ -8,6 +8,7 @@ import connectDB from "@/lib/mongodb";
 import {
 	BrregScopeMode,
 	BrregVerificationScope,
+	MISSING_FODSELSNUMMER_COLUMN_ERROR,
 	getReportingPeriodBounds,
 	parseBrregExceptionCsv,
 	partitionBrregCrosscheckMembers,
@@ -110,6 +111,18 @@ export async function POST(request: NextRequest) {
 
 		const text = await file.text();
 		const parsed = parseBrregExceptionCsv(text);
+
+		if (!parsed.hasFodselsnummerColumn) {
+			await AuditLog.findByIdAndUpdate(auditLog._id, {
+				status: "failed",
+				errorMessage: MISSING_FODSELSNUMMER_COLUMN_ERROR,
+			});
+
+			return NextResponse.json(
+				{ error: MISSING_FODSELSNUMMER_COLUMN_ERROR },
+				{ status: 400 },
+			);
+		}
 
 		if (parsed.entries.length === 0 && parsed.malformedEntries.length === 0) {
 			await AuditLog.findByIdAndUpdate(auditLog._id, {

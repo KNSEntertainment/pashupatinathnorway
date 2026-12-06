@@ -7,6 +7,7 @@ import {
 	calculateAgeFromPersonalNumber,
 	evaluateBirthdayForPersonalNumber,
 	findTodaysBirthdayMembers,
+	MISSING_FODSELSNUMMER_COLUMN_ERROR,
 	getAvailableReportingYears,
 	getMembershipTypeBadgeClass,
 	getReportingPeriodBounds,
@@ -19,6 +20,7 @@ import {
 	reconcileBrregCounts,
 	resolveInitialMembership,
 	resolveMembershipUpdate,
+	validateBrregCsvColumns,
 } from "./index";
 
 export function runMembershipUnitTests(): void {
@@ -145,26 +147,51 @@ export function runMembershipUnitTests(): void {
 	assert.deepEqual(parsed.headers, ["firstName", "personalNumber"]);
 	assert.deepEqual(parsed.rows, [["Doe, Jane", "10 05 15 60000"]]);
 
-	// 6. BRREG exception CSV parsing (headered + semicolon + headerless) and inverted tally
+	// 6. BRREG exception CSV parsing (requires Fødselsnummer column; supports semicolon & comma)
 	const brregHeaderedCsv =
-		'personnummer;merknad\n' +
+		'Fødselsnummer;merknad\n' +
 		`${childPn};Annet trossamfunn\n` +
 		'99999999999;Ugyldig fødselsnummer\n' +
 		'bad-pn;Ugyldig\n';
 	const parsedBrreg = parseBrregExceptionCsv(brregHeaderedCsv);
 	assert.equal(parsedBrreg.hasHeaderRow, true);
+	assert.equal(parsedBrreg.hasFodselsnummerColumn, true);
 	assert.equal(parsedBrreg.hasReasonColumn, true);
 	assert.equal(parsedBrreg.entries.length, 2);
 	assert.equal(parsedBrreg.malformedEntries.length, 1);
 	assert.ok(parsedBrreg.entries[0].reason.includes("another religious organization"));
 	assert.ok(parsedBrreg.entries[1].reason.includes("Invalid personal/D-number"));
 
-	// Headerless single-column BRREG CSV
+	// CSV without Fødselsnummer column (headerless, wrong column name, or empty) must fail validation
+	const brregMissingColCsv = `personnummer;merknad\n${adultPn};UTGÅTT\n`;
+	const missingColCheck = validateBrregCsvColumns(brregMissingColCsv);
+	assert.equal(missingColCheck.valid, false);
+	assert.equal(missingColCheck.error, MISSING_FODSELSNUMMER_COLUMN_ERROR);
+	const parsedMissingCol = parseBrregExceptionCsv(brregMissingColCsv);
+	assert.equal(parsedMissingCol.hasFodselsnummerColumn, false);
+	assert.equal(parsedMissingCol.entries.length, 0);
+
 	const brregHeaderlessCsv = `${adultPn}\n`;
+	const headerlessCheck = validateBrregCsvColumns(brregHeaderlessCsv);
+	assert.equal(headerlessCheck.valid, false);
+	assert.equal(headerlessCheck.error, MISSING_FODSELSNUMMER_COLUMN_ERROR);
 	const parsedHeaderless = parseBrregExceptionCsv(brregHeaderlessCsv);
-	assert.equal(parsedHeaderless.hasHeaderRow, false);
-	assert.equal(parsedHeaderless.entries.length, 1);
-	assert.equal(parsedHeaderless.entries[0].personalNumber, adultPn);
+	assert.equal(parsedHeaderless.hasFodselsnummerColumn, false);
+	assert.equal(parsedHeaderless.entries.length, 0);
+
+	// Headerless 2-column row where column 2 contains "fødselsnummer" text must NOT falsely match
+	const headerlessFalsePositiveCsv = `${adultPn};Ugyldig fødselsnummer\n`;
+	assert.equal(validateBrregCsvColumns(headerlessFalsePositiveCsv).valid, false);
+	assert.equal(parseBrregExceptionCsv(headerlessFalsePositiveCsv).hasFodselsnummerColumn, false);
+
+	// Multi-column CSV with Fødselsnummer as non-first column is accepted
+	const multiColCsv = `First Name,Fødselsnummer,Status\nRam,${adultPn},UTGÅTT\n`;
+	assert.equal(validateBrregCsvColumns(multiColCsv).valid, true);
+	const parsedMultiCol = parseBrregExceptionCsv(multiColCsv);
+	assert.equal(parsedMultiCol.hasFodselsnummerColumn, true);
+	assert.equal(parsedMultiCol.entries.length, 1);
+	assert.equal(parsedMultiCol.entries[0].personalNumber, adultPn);
+	assert.equal(parsedMultiCol.entries[0].reasonCode, "UTGATT");
 
 	// Partitioning: flagged (in CSV) vs clean (not in CSV) vs unmatched CSV + rejected children case
 	const cleanChildPn = "12061660000"; // Born 2016-06-12 -> age 10 on refDate
