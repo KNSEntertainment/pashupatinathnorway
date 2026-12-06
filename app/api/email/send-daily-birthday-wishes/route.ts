@@ -3,43 +3,13 @@ import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import { sendBirthdayWishEmail } from "@/lib/email";
 import { requireAdmin } from "@/lib/apiAuth";
+import {
+	buildBirthdayEligibleMemberQuery,
+	findTodaysBirthdayMembers,
+} from "@/lib/membership";
 
-// Helper function to extract birth date from Norwegian personal number
-const extractBirthDateFromPersonalNumber = (personalNumber: string): Date | null => {
-	if (!personalNumber || personalNumber.length !== 11 || !/^\d{11}$/.test(personalNumber)) {
-		return null;
-	}
-
-	const day = parseInt(personalNumber.substring(0, 2));
-	const month = parseInt(personalNumber.substring(2, 4)) - 1; // JavaScript months are 0-indexed
-	const yearShort = parseInt(personalNumber.substring(4, 6));
-	const individualNumber = parseInt(personalNumber.substring(6, 9));
-	const currentYear = new Date().getFullYear();
-
-	let fullYear: number;
-
-	if (yearShort === 0) {
-		fullYear = 2000;
-	} else if (individualNumber >= 500 && individualNumber <= 999 && yearShort <= 39) {
-		fullYear = 2000 + yearShort;
-	} else {
-		// Everyone else in 0-99 age range → born 1900–1999
-		fullYear = 1900 + yearShort;
-	}
-
-	// Safety check: if resolved year is somehow in the future, step back
-	if (fullYear > currentYear) {
-		fullYear -= 100;
-	}
-
-	return new Date(fullYear, month, day);
-};
-
-// Function to check if today is someone's birthday
-const isBirthdayToday = (birthDate: Date): boolean => {
-	const today = new Date();
-	return birthDate.getDate() === today.getDate() && birthDate.getMonth() === today.getMonth();
-};
+const MEMBER_SELECT_FIELDS =
+	"firstName middleName lastName email phone personalNumber membershipType membershipStatus";
 
 export async function POST(request: Request) {
 	try {
@@ -59,39 +29,22 @@ export async function POST(request: Request) {
 		await connectDB();
 
 		console.log("Starting daily birthday wish process...");
-		const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD format
+
+		// Get all non-blocked registered members irrespective of membership type
+		// (Children, General, Active, Executive, Advisor; both approved and pending)
+		const members = await Membership.find(buildBirthdayEligibleMemberQuery()).select(MEMBER_SELECT_FIELDS);
+
+		console.log(`Found ${members.length} registered members to check`);
+
+		const { date: today, birthdayMembers, skippedInvalidPersonalNumber, skippedMissingEmail } =
+			findTodaysBirthdayMembers(members);
+
 		console.log(`Processing birthday wishes for: ${today}`);
-
-		// Get all approved members with personal numbers
-		const members = await Membership.find({
-			membershipStatus: "approved",
-			personalNumber: { $exists: true, $ne: "" },
-		}).select("firstName middleName lastName email phone personalNumber membershipType");
-
-		console.log(`Found ${members.length} approved members to check`);
-
-		const birthdayMembers = [];
-		const emailResults = [];
-
-		for (const member of members) {
-			const birthDate = extractBirthDateFromPersonalNumber(member.personalNumber);
-			if (!birthDate) {
-				const fullName = `${member.firstName} ${member.middleName ? member.middleName + " " : ""}${member.lastName}`;
-				console.log(`Skipping ${fullName} - invalid personal number`);
-				continue;
-			}
-
-			if (isBirthdayToday(birthDate)) {
-				const age = new Date().getFullYear() - birthDate.getFullYear();
-				birthdayMembers.push({
-					...member.toObject(),
-					birthDate: birthDate.toISOString(),
-					age: age,
-					fullName: `${member.firstName} ${member.middleName ? member.middleName + " " : ""}${member.lastName}`,
-				});
-			}
+		if (skippedInvalidPersonalNumber > 0 || skippedMissingEmail > 0) {
+			console.log(
+				`Skipped ${skippedInvalidPersonalNumber} with invalid personal number and ${skippedMissingEmail} with missing email`,
+			);
 		}
-
 		console.log(`Found ${birthdayMembers.length} members with birthdays today`);
 
 		if (birthdayMembers.length === 0) {
@@ -103,6 +56,8 @@ export async function POST(request: Request) {
 				results: [],
 			});
 		}
+
+		const emailResults = [];
 
 		// Send birthday wishes to all members with birthdays today
 		for (const member of birthdayMembers) {
@@ -117,13 +72,15 @@ export async function POST(request: Request) {
 					memberId: member._id,
 					name: member.fullName,
 					email: member.email,
+					membershipType: member.membershipType,
+					membershipStatus: member.membershipStatus,
 					status: "success",
 					message: "Birthday wish sent successfully",
 				});
 
 				console.log(`✅ Birthday wish sent to ${member.fullName} (${member.email})`);
 
-				// Add a small delay between emails to avoid overwhelming the email server
+				// Add a small delay between emails to stay within Resend's 2 req/sec rate limit
 				await new Promise((resolve) => setTimeout(resolve, 1000));
 			} catch (emailError) {
 				console.error(`❌ Failed to send birthday wish to ${member.fullName}:`, emailError);
@@ -132,6 +89,8 @@ export async function POST(request: Request) {
 					memberId: member._id,
 					name: member.fullName,
 					email: member.email,
+					membershipType: member.membershipType,
+					membershipStatus: member.membershipStatus,
 					status: "error",
 					message: emailError instanceof Error ? emailError.message : "Unknown error",
 				});
@@ -169,35 +128,14 @@ export async function GET() {
 	try {
 		await connectDB();
 
-		const today = new Date();
-		const members = await Membership.find({
-			membershipStatus: "approved",
-			personalNumber: { $exists: true, $ne: "" },
-		}).select("firstName middleName lastName email personalNumber");
-
-		const birthdayMembers = [];
-
-		for (const member of members) {
-			const birthDate = extractBirthDateFromPersonalNumber(member.personalNumber);
-			if (!birthDate) continue;
-
-			if (isBirthdayToday(birthDate)) {
-				const age = new Date().getFullYear() - birthDate.getFullYear();
-				birthdayMembers.push({
-					_id: member._id,
-					fullName: `${member.firstName} ${member.middleName ? member.middleName + " " : ""}${member.lastName}`,
-					email: member.email,
-					age: age,
-					birthDate: birthDate.toISOString(),
-				});
-			}
-		}
+		const members = await Membership.find(buildBirthdayEligibleMemberQuery()).select(MEMBER_SELECT_FIELDS);
+		const { date, birthdayMembers } = findTodaysBirthdayMembers(members);
 
 		return NextResponse.json({
 			success: true,
-			date: today.toISOString().split("T")[0],
+			date,
 			birthdayCount: birthdayMembers.length,
-			birthdayMembers: birthdayMembers,
+			birthdayMembers,
 		});
 	} catch (error) {
 		console.error("Error checking today's birthdays:", error);

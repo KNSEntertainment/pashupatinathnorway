@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import {
 	ADULT_MINIMUM_AGE,
 	MEMBERSHIP_TYPES,
+	buildBirthdayEligibleMemberQuery,
 	buildMemberExportMongoQuery,
 	calculateAgeFromPersonalNumber,
+	evaluateBirthdayForPersonalNumber,
+	findTodaysBirthdayMembers,
 	getAvailableReportingYears,
 	getMembershipTypeBadgeClass,
 	getReportingPeriodBounds,
@@ -315,4 +318,135 @@ export function runMembershipUnitTests(): void {
 		getAvailableReportingYears([], new Date("2028-05-01T00:00:00Z")),
 		[2028, 2027, 2026, 2025],
 	);
+
+	// 11. Birthday matching across all membership types, statuses, D-numbers, and Oslo timezone
+	assert.deepEqual(buildBirthdayEligibleMemberQuery(), {
+		membershipStatus: { $ne: "blocked" },
+		personalNumber: { $exists: true, $ne: "" },
+		email: { $exists: true, $ne: "" },
+	});
+
+	const osloDec6 = new Date("2026-12-06T08:00:00Z"); // 09:00 CET on 2026-12-06
+	const dec6DNumEval = evaluateBirthdayForPersonalNumber(dNumber16, osloDec6);
+	assert.equal(dec6DNumEval.isBirthday, true);
+	assert.equal(dec6DNumEval.birthDateIso, "2010-12-06");
+	assert.equal(dec6DNumEval.age, 16);
+
+	const birthdayMatchResult = findTodaysBirthdayMembers(
+		[
+			{
+				_id: "b-general",
+				firstName: "Ram",
+				lastName: "General",
+				email: "ram@example.com",
+				personalNumber: "06129012345",
+				membershipType: "General",
+				membershipStatus: "pending",
+			},
+			{
+				_id: "b-child",
+				firstName: "Sita",
+				lastName: "Child",
+				email: "parent@example.com",
+				personalNumber: "06121560000",
+				membershipType: "Children",
+				membershipStatus: "approved",
+			},
+			{
+				_id: "b-active-dnum",
+				firstName: "Hari",
+				lastName: "ActiveDNum",
+				email: "hari@example.com",
+				personalNumber: dNumber16,
+				membershipType: "Active",
+				membershipStatus: "approved",
+			},
+			{
+				_id: "b-exec",
+				firstName: "Gita",
+				lastName: "Exec",
+				email: "gita@example.com",
+				personalNumber: "06128012345",
+				membershipType: "Executive",
+				membershipStatus: "approved",
+			},
+			{
+				_id: "b-advisor",
+				firstName: "Shyam",
+				lastName: "Advisor",
+				email: "shyam@example.com",
+				personalNumber: "06127012345",
+				membershipType: "Advisor",
+				membershipStatus: "approved",
+			},
+			{
+				_id: "b-blocked",
+				firstName: "Blocked",
+				lastName: "User",
+				email: "blocked@example.com",
+				personalNumber: "06129099999",
+				membershipType: "General",
+				membershipStatus: "blocked",
+			},
+			{
+				_id: "b-other-day",
+				firstName: "Other",
+				lastName: "Day",
+				email: "other@example.com",
+				personalNumber: pn15, // 07 Dec
+				membershipType: "General",
+				membershipStatus: "pending",
+			},
+			{
+				_id: "b-no-email",
+				firstName: "No",
+				lastName: "Email",
+				email: "   ",
+				personalNumber: "06129011111",
+				membershipType: "General",
+				membershipStatus: "pending",
+			},
+			{
+				_id: "b-bad-pn",
+				firstName: "Bad",
+				lastName: "PN",
+				email: "bad@example.com",
+				personalNumber: "31029012345",
+				membershipType: "Active",
+				membershipStatus: "approved",
+			},
+		],
+		osloDec6,
+	);
+
+	assert.equal(birthdayMatchResult.date, "2026-12-06");
+	assert.equal(birthdayMatchResult.birthdayMembers.length, 5);
+	assert.deepEqual(
+		birthdayMatchResult.birthdayMembers.map((m) => m.membershipType),
+		["General", "Children", "Active", "Executive", "Advisor"],
+	);
+	assert.equal(birthdayMatchResult.birthdayMembers[0].age, 36);
+	assert.equal(birthdayMatchResult.birthdayMembers[1].age, 11);
+	assert.equal(birthdayMatchResult.birthdayMembers[2].age, 16);
+	assert.equal(birthdayMatchResult.skippedMissingEmail, 1);
+	assert.equal(birthdayMatchResult.skippedInvalidPersonalNumber, 1);
+
+	// Late-night UTC (23:30Z on Dec 6) is already Dec 7 in Europe/Oslo (CET = UTC+1)
+	const osloDec7FromUtcLateNight = findTodaysBirthdayMembers(
+		[
+			{
+				_id: "b-dec7",
+				firstName: "Dec",
+				lastName: "Seven",
+				email: "dec7@example.com",
+				personalNumber: pn15, // 07.12.2010
+				membershipType: "General",
+				membershipStatus: "pending",
+			},
+		],
+		new Date("2026-12-06T23:30:00Z"),
+	);
+	assert.equal(osloDec7FromUtcLateNight.date, "2026-12-07");
+	assert.equal(osloDec7FromUtcLateNight.birthdayMembers.length, 1);
+	assert.equal(osloDec7FromUtcLateNight.birthdayMembers[0].age, 16);
 }
