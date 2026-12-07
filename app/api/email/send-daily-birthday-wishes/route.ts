@@ -151,9 +151,12 @@ export async function POST(request: Request) {
 	}
 }
 
-// GET method for testing/logging
+// GET method for testing/logging (admin only)
 export async function GET() {
 	try {
+		const auth = await requireAdmin();
+		if (auth.response) return auth.response;
+
 		await connectDB();
 
 		const members = await Membership.find(buildBirthdayEligibleMemberQuery()).select(MEMBER_SELECT_FIELDS);

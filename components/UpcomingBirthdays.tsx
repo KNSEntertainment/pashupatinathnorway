@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import useFetchData from "@/hooks/useFetchData";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, CheckCircle2, Clock, Gift, Loader2, Mail, Phone, User, RefreshCw } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { Calendar, Gift, Mail, Phone, User, RefreshCw } from "lucide-react";
 import Image from "next/image";
 import { getMembershipTypeBadgeClass } from "@/lib/membership";
 import UniversalLoader from "@/components/ui/UniversalLoader";
@@ -31,70 +30,68 @@ interface BirthdayMember {
 
 export default function UpcomingBirthdays() {
 	const { data: birthdays, error, loading, mutate } = useFetchData("/api/membership/upcoming-birthdays", "data");
-	const { toast } = useToast();
-	const [sendingMemberId, setSendingMemberId] = useState<string | null>(null);
 
-	const getDaysText = (days: number) => {
-		if (days === 0) return "Today";
-		if (days === 1) return "Tomorrow";
-		return `In ${days} days`;
-	};
+	// const getDaysText = (days: number) => {
+	// 	if (days === 0) return "Today";
+	// 	if (days === 1) return "Tomorrow";
+	// 	return `In ${days} days`;
+	// };
 
-	const getDaysColor = (days: number) => {
-		if (days === 0) return "bg-red-500 text-white";
-		if (days === 1) return "bg-orange-500 text-white";
-		if (days <= 3) return "bg-brand_primary text-white";
-		return "bg-blue-500 text-white";
-	};
+	// const getDaysColor = (days: number) => {
+	// 	if (days === 0) return "bg-red-500 text-white";
+	// 	if (days === 1) return "bg-orange-500 text-white";
+	// 	if (days <= 3) return "bg-brand_primary text-white";
+	// 	return "bg-blue-500 text-white";
+	// };
 
-	const formatSentDate = (sentAt?: string | null) => {
-		if (!sentAt) return null;
-		const parsed = new Date(sentAt);
-		if (isNaN(parsed.getTime())) return null;
-		return parsed.toLocaleString("en-NO", {
-			timeZone: "Europe/Oslo",
-			dateStyle: "short",
-			timeStyle: "short",
-		});
-	};
+	// const formatSentDate = (sentAt?: string | null) => {
+	// 	if (!sentAt) return null;
+	// 	const parsed = new Date(sentAt);
+	// 	if (isNaN(parsed.getTime())) return null;
+	// 	return parsed.toLocaleString("en-NO", {
+	// 		timeZone: "Europe/Oslo",
+	// 		dateStyle: "short",
+	// 		timeStyle: "short",
+	// 	});
+	// };
 
-	const sendBirthdayEmail = async (member: BirthdayMember) => {
-		setSendingMemberId(member._id);
-		try {
-			const response = await fetch("/api/email/birthday-wish", {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({
-					memberId: member._id,
-					name: member.fullName,
-					email: member.email,
-					age: member.age,
-				}),
-			});
-
-			if (response.ok) {
-				toast({
-					title: "Birthday Email Sent",
-					description: `Birthday wish sent to ${member.fullName}`,
-				});
-				mutate();
-			} else {
-				const errorData = await response.json();
-				throw new Error(errorData.error || "Failed to send birthday email");
-			}
-		} catch (error) {
-			console.error("Birthday email error:", error);
-			toast({
-				title: "Error",
-				description: error instanceof Error ? error.message : "Failed to send birthday email. Please try again.",
-				variant: "destructive",
-			});
-		} finally {
-			setSendingMemberId(null);
-		}
-	};
+	// const sendBirthdayEmail = async (member: BirthdayMember) => {
+	// 	setSendingMemberId(member._id);
+	// 	try {
+	// 		const response = await fetch("/api/email/birthday-wish", {
+	// 			method: "POST",
+	// 			headers: {
+	// 				"Content-Type": "application/json",
+	// 			},
+	// 			body: JSON.stringify({
+	// 				memberId: member._id,
+	// 				name: member.fullName,
+	// 				email: member.email,
+	// 				age: member.age,
+	// 			}),
+	// 		});
+	//
+	// 		if (response.ok) {
+	// 			toast({
+	// 				title: "Birthday Email Sent",
+	// 				description: `Birthday wish sent to ${member.fullName}`,
+	// 			});
+	// 			mutate();
+	// 		} else {
+	// 			const errorData = await response.json();
+	// 			throw new Error(errorData.error || "Failed to send birthday email");
+	// 		}
+	// 	} catch (error) {
+	// 		console.error("Birthday email error:", error);
+	// 		toast({
+	// 			title: "Error",
+	// 			description: error instanceof Error ? error.message : "Failed to send birthday email. Please try again.",
+	// 			variant: "destructive",
+	// 		});
+	// 	} finally {
+	// 		setSendingMemberId(null);
+	// 	}
+	// };
 
 	if (loading) {
 		return (
@@ -154,8 +151,6 @@ export default function UpcomingBirthdays() {
 			<CardContent>
 				<div className="space-y-4">
 					{birthdays.map((member: BirthdayMember) => {
-						const sentDateLabel = formatSentDate(member.lastBirthdayEmailSentAt);
-						const isSending = sendingMemberId === member._id;
 						return (
 							<div key={member._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 border rounded-lg hover:bg-gray-50 transition-colors">
 								<div className="flex items-center gap-4">
