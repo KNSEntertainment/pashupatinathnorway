@@ -364,9 +364,10 @@ export async function getAvailabilityForDate(params: {
 	date: string;
 	pujariId?: string;
 	category?: string;
+	locationType?: string;
 }) {
 	await ensureBookingCatalogSeeded();
-	const { date, pujariId, category } = params;
+	const { date, pujariId, category, locationType } = params;
 
 	const pendingExpiryCutoff = new Date(Date.now() - 15 * 60 * 1000);
 
@@ -444,10 +445,15 @@ export async function getAvailabilityForDate(params: {
 		};
 	}
 
+	const eligiblePujaris =
+		locationType === "home_visit" && category !== "hall"
+			? activePujaris.filter((p) => Boolean(p.supportsHomeVisit))
+			: activePujaris;
+
 	const targetPujaris =
 		pujariId && pujariId !== "any"
-			? activePujaris.filter((p) => String(p._id) === pujariId)
-			: activePujaris;
+			? eligiblePujaris.filter((p) => String(p._id) === pujariId)
+			: eligiblePujaris;
 
 	// Helper: for any slot key/label, compute which active Pujaris are actually free
 	const getFreePujarisForSlot = (dateStr: string, slotLabel: string, slotKey: string) => {
@@ -488,7 +494,23 @@ export async function getAvailabilityForDate(params: {
 			return [];
 		}
 
-		// Filter to targetPujaris if user picked a specific Pujari
+		if (locationType === "home_visit" && category !== "hall") {
+			const homeVisitCandidates = candidates.filter((c) => Boolean(c.supportsHomeVisit));
+			const unassignedHomeVisitCount = existingBookings.filter(
+				(b) =>
+					b.category !== "hall" &&
+					b.locationType === "home_visit" &&
+					!b.pujariId &&
+					b.pujariStatus !== "declined" &&
+					((b.timeSlotLabel || "").trim() === normalizedLabel ||
+						(b.timeSlotId || "").trim() === slotKey)
+			).length;
+			if (homeVisitCandidates.length - unassignedHomeVisitCount <= 0) {
+				return [];
+			}
+		}
+
+		// Filter to targetPujaris if user picked a specific Pujari (and home-visit-enabled Pujaris when home_visit)
 		return candidates.filter((c) => targetPujaris.some((t) => String(t._id) === String(c._id)));
 	};
 

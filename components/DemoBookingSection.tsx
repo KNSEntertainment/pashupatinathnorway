@@ -180,7 +180,34 @@ export default function DemoBookingSection() {
 		};
 	}, [locale]);
 
-	// Fetch real date-based Pujari / Hall availability whenever date, pujariId, or category changes
+	const selectedPuja = useMemo(
+		() => pujas.find((p) => p.id === pujaId) || pujas[0],
+		[pujas, pujaId]
+	);
+
+	const selectedHall = useMemo(
+		() => halls.find((h) => h.id === hallId) || halls[0],
+		[halls, hallId]
+	);
+
+	const effectiveLocation: LocationType =
+		category === "hall" || !selectedPuja?.allowsHomeVisit ? "temple" : locationType;
+
+	const visiblePujaris = useMemo(
+		() =>
+			effectiveLocation === "home_visit"
+				? pujaris.filter((p) => p.supportsHomeVisit)
+				: pujaris,
+		[pujaris, effectiveLocation]
+	);
+
+	useEffect(() => {
+		if (!catalogLoading && pujariId !== "any" && !visiblePujaris.some((p) => p.id === pujariId)) {
+			setPujariId("any");
+		}
+	}, [catalogLoading, pujariId, visiblePujaris]);
+
+	// Fetch real date-based Pujari / Hall availability whenever date, pujariId, category, or location changes
 	useEffect(() => {
 		if (!date) return;
 		let active = true;
@@ -191,6 +218,7 @@ export default function DemoBookingSection() {
 					date,
 					pujariId,
 					category,
+					locationType: effectiveLocation,
 				});
 				const res = await fetch(`/api/booking/availability?${params.toString()}`, {
 					cache: "no-store",
@@ -212,20 +240,7 @@ export default function DemoBookingSection() {
 		return () => {
 			active = false;
 		};
-	}, [date, pujariId, category]);
-
-	const selectedPuja = useMemo(
-		() => pujas.find((p) => p.id === pujaId) || pujas[0],
-		[pujas, pujaId]
-	);
-
-	const selectedHall = useMemo(
-		() => halls.find((h) => h.id === hallId) || halls[0],
-		[halls, hallId]
-	);
-
-	const effectiveLocation: LocationType =
-		category === "hall" || !selectedPuja?.allowsHomeVisit ? "temple" : locationType;
+	}, [date, pujariId, category, effectiveLocation]);
 
 	const pricing = useMemo(() => {
 		const includePuja = category === "pujari" || category === "combined";
@@ -652,7 +667,7 @@ export default function DemoBookingSection() {
 												className="w-full h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand_secondary/30"
 											>
 												<option value="any">{t("any_pujari")}</option>
-												{pujaris.map((p) => (
+												{visiblePujaris.map((p) => (
 													<option key={p.id} value={p.id}>
 														{p.name} ({p.languages.join(", ")})
 													</option>

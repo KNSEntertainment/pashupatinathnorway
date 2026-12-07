@@ -93,6 +93,13 @@ export async function POST(request: Request) {
 		const effectiveLocation: "temple" | "home_visit" =
 			category === "hall" || !pujaDoc?.allowsHomeVisit ? "temple" : locationType;
 
+		if (category !== "hall" && effectiveLocation === "home_visit" && pujariDoc && !pujariDoc.supportsHomeVisit) {
+			return NextResponse.json(
+				{ error: "Selected Pujari is not available for Home Visit bookings. Please select another Pujari." },
+				{ status: 400 }
+			);
+		}
+
 		if (category !== "hall" && effectiveLocation === "home_visit" && !homeAddress) {
 			return NextResponse.json(
 				{ error: "Home address is required for Home Visit bookings" },
@@ -105,6 +112,7 @@ export async function POST(request: Request) {
 			date,
 			pujariId: pujariDoc ? String(pujariDoc._id) : "any",
 			category,
+			locationType: effectiveLocation,
 		});
 		const matchedSlot =
 			timeSlotId || timeSlotLabelInput
