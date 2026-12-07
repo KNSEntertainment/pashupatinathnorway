@@ -14,6 +14,7 @@ import {
 } from "@/lib/bookingCatalogService";
 
 const ALLOWED_LOCALES = new Set(["en", "no", "ne"]);
+const ALLOWED_CANCEL_PATHS = new Set(["", "/booking", "/booking/pujari", "/booking/hall", "/booking/combined"]);
 
 export async function POST(request: Request) {
 	try {
@@ -47,6 +48,10 @@ export async function POST(request: Request) {
 		const homeAddress = typeof body.homeAddress === "string" ? body.homeAddress.trim() : "";
 		const gotraOrNotes = typeof body.gotraOrNotes === "string" ? body.gotraOrNotes.trim() : "";
 		const locale = ALLOWED_LOCALES.has(body.locale) ? body.locale : "en";
+		const cancelReturnPath =
+			typeof body.returnPath === "string" && ALLOWED_CANCEL_PATHS.has(body.returnPath)
+				? body.returnPath
+				: "";
 
 		if (!customerName || !customerEmail || !customerPhone) {
 			return NextResponse.json(
@@ -225,7 +230,7 @@ export async function POST(request: Request) {
 				},
 			],
 			success_url: `${baseUrl}/${locale}/demo-booking/success?session_id={CHECKOUT_SESSION_ID}`,
-			cancel_url: `${baseUrl}/${locale}?demo_booking_canceled=true#demo-booking`,
+			cancel_url: `${baseUrl}/${locale}${cancelReturnPath}?demo_booking_canceled=true#demo-booking`,
 			metadata: {
 				demoBooking: "true",
 				bookingId: String(booking._id),

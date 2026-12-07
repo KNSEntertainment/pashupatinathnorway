@@ -69,7 +69,7 @@ export default async function CancellationPolicyPage() {
 								{t("go_to_cancel_btn")} <ArrowRight className="w-4 h-4" />
 							</Button>
 						</Link>
-						<Link href="/#demo-booking">
+						<Link href="/booking">
 							<Button variant="outline">{t("back_to_booking_btn")}</Button>
 						</Link>
 					</div>

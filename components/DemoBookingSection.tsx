@@ -76,9 +76,24 @@ function getTodayIsoDate(): string {
 	return new Date().toISOString().split("T")[0];
 }
 
-export default function DemoBookingSection() {
+export type BookingTabMode = ActiveTabMode;
+
+interface DemoBookingSectionProps {
+	headingAs?: "h1" | "h2";
+	returnPath?: "" | "/booking" | "/booking/pujari" | "/booking/hall" | "/booking/combined";
+	initialMode?: ActiveTabMode;
+}
+
+export default function DemoBookingSection({
+	headingAs = "h2",
+	returnPath = "",
+	initialMode = "pujari",
+}: DemoBookingSectionProps = {}) {
+	const HeadingTag = headingAs;
 	const locale = useLocale();
 	const t = useTranslations("booking");
+
+	const initialCategory: BookingCategory = initialMode === "cancel" ? "pujari" : initialMode;
 
 	const [catalogLoading, setCatalogLoading] = useState(true);
 	const [pujas, setPujas] = useState<CatalogPuja[]>([]);
@@ -91,8 +106,8 @@ export default function DemoBookingSection() {
 		memberDiscountPercent: 20,
 	});
 
-	const [category, setCategory] = useState<BookingCategory>("pujari");
-	const [activeMode, setActiveMode] = useState<ActiveTabMode>("pujari");
+	const [category, setCategory] = useState<BookingCategory>(initialCategory);
+	const [activeMode, setActiveMode] = useState<ActiveTabMode>(initialMode);
 	const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
 	const [pujaId, setPujaId] = useState<string>("");
 	const [hallId, setHallId] = useState<string>("");
@@ -119,10 +134,27 @@ export default function DemoBookingSection() {
 	const [canceledNotice, setCanceledNotice] = useState<boolean>(false);
 
 	useEffect(() => {
+		setActiveMode(initialMode);
+		setErrorMsg("");
+		if (initialMode !== "cancel") {
+			setCategory(initialMode);
+			setCurrentStep(1);
+		}
+	}, [initialMode]);
+
+	useEffect(() => {
 		if (typeof window !== "undefined") {
 			const params = new URLSearchParams(window.location.search);
 			if (params.get("demo_booking_canceled") === "true") {
 				setCanceledNotice(true);
+			}
+			const typeParam = params.get("type");
+			if (typeParam === "pujari" || typeParam === "hall" || typeParam === "combined" || typeParam === "cancel") {
+				setActiveMode(typeParam);
+				if (typeParam !== "cancel") {
+					setCategory(typeParam);
+					setCurrentStep(1);
+				}
 			}
 		}
 	}, []);
@@ -300,6 +332,7 @@ export default function DemoBookingSection() {
 					homeAddress: homeAddress.trim(),
 					gotraOrNotes: gotraOrNotes.trim(),
 					locale,
+					returnPath: returnPath ? (activeMode === "cancel" ? "/booking" : `/booking/${activeMode}`) : "",
 				}),
 			});
 
@@ -321,7 +354,7 @@ export default function DemoBookingSection() {
 				{/* Section Heading */}
 				<div className="text-center max-w-3xl mx-auto mb-10">
 					{config.isDemoMode && <p className="text-sm font-semibold uppercase tracking-widest text-brand_secondary mb-2.5">{config.badgeText || t("badge_demo")}</p>}
-					<h2 className="text-3xl sm:text-4xl font-bold text-stone-900 tracking-tight mb-3">{config.sectionTitle || t("title")}</h2>
+					<HeadingTag className="text-3xl sm:text-4xl font-bold text-stone-900 tracking-tight mb-3">{config.sectionTitle || t("title")}</HeadingTag>
 					<div className="w-12 h-0.5 bg-amber-500/80 mx-auto mb-3.5" aria-hidden="true" />
 					<p className="text-base sm:text-lg text-stone-600 leading-relaxed">{config.sectionSubtitle || t("subtitle")}</p>
 				</div>

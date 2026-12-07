@@ -99,7 +99,7 @@ function DemoBookingSuccessContent() {
 					</CardHeader>
 					<CardContent className="text-center space-y-5">
 						<p className="text-sm text-gray-600">{error || "Unable to verify booking."}</p>
-						<Link href="/#demo-booking">
+						<Link href="/booking">
 							<Button className="bg-brand_secondary hover:bg-brand_secondary/90 text-white">
 								{t("success_return_form")}
 							</Button>
@@ -236,7 +236,7 @@ function DemoBookingSuccessContent() {
 								{t("success_cancel_link")}
 							</Button>
 						</Link>
-						<Link href="/#demo-booking">
+						<Link href="/booking">
 							<Button className="bg-brand_secondary hover:bg-brand_secondary/90 text-white gap-2">
 								<KeyRound className="w-4 h-4" />
 								{t("success_book_another")}

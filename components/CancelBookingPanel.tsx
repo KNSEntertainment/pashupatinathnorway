@@ -49,7 +49,12 @@ interface CancellableBooking {
 	policy: PolicyPreview | null;
 }
 
-export default function CancelBookingPanel() {
+interface CancelBookingPanelProps {
+	headingAs?: "h1" | "h2" | "h3";
+}
+
+export default function CancelBookingPanel({ headingAs = "h3" }: CancelBookingPanelProps = {}) {
+	const HeadingTag = headingAs;
 	const t = useTranslations("bookingCancel");
 
 	const [step, setStep] = useState<"lookup" | "otp" | "list">("lookup");
@@ -183,7 +188,7 @@ export default function CancelBookingPanel() {
 	return (
 		<div className="bg-white rounded-xl shadow-sm border border-stone-200 p-6 sm:p-10 max-w-3xl mx-auto space-y-6">
 			<div className="text-center space-y-2">
-				<h3 className="text-2xl font-bold text-stone-900">{t("heading")}</h3>
+				<HeadingTag className="text-2xl font-bold text-stone-900">{t("heading")}</HeadingTag>
 				<p className="text-base text-stone-600 leading-relaxed">{t("subheading")}</p>
 			</div>
 

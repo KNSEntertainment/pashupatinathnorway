@@ -49,8 +49,10 @@ export default function DesktopNav({ navItems }: DesktopNavProps) {
 	return (
 		<nav ref={navRef} className="hidden lg:flex items-center gap-2 flex-1 justify-center">
 			{navItems.map((item: NavItem) => {
-				const isActive = pathname === item.href || pathname.endsWith(item.href);
+				const isMainActive = pathname === item.href || pathname.endsWith(item.href);
 				const hasDropdown = !!item.dropdown;
+				const isSubActive = hasDropdown && item.dropdown!.some((sub) => pathname === sub.href || pathname.endsWith(sub.href));
+				const isActive = isMainActive || isSubActive;
 				const isOpen = activeDropdown === item.href;
 
 				return (
@@ -71,17 +73,20 @@ export default function DesktopNav({ navItems }: DesktopNavProps) {
 						)}
 
 						{hasDropdown && isOpen && (
-								<div className="absolute left-0 top-full mt-1 w-48 bg-white rounded-lg shadow-lg">
-									{item.dropdown!.map((sub: NavDropdownItem) => (
-										<Link 
-											key={sub.href} 
-											href={sub.href} 
-											className="block px-4 py-2 text-sm hover:bg-brand_secondary/20"
-											onClick={() => setActiveDropdown(null)}
-										>
-											{sub.title}
-										</Link>
-									))}
+								<div className="absolute left-0 top-full mt-1 z-50 min-w-52 w-max py-1 bg-white rounded-lg shadow-lg border border-stone-200">
+									{item.dropdown!.map((sub: NavDropdownItem) => {
+										const isSubItemActive = pathname === sub.href || pathname.endsWith(sub.href);
+										return (
+											<Link 
+												key={sub.href} 
+												href={sub.href} 
+												className={`block px-4 py-2 text-sm whitespace-nowrap hover:bg-brand_secondary/15 ${isSubItemActive ? "text-brand_secondary font-semibold bg-brand_secondary/10" : "text-stone-800"}`}
+												onClick={() => setActiveDropdown(null)}
+											>
+												{sub.title}
+											</Link>
+										);
+									})}
 								</div>
 							)}
 					</div>

@@ -30,6 +30,10 @@ export default function MainHeader() {
 				{ title: t("rituals"), href: "/rituals" },
 				{ title: t("festivals"), href: "/festivals" },
 				{ title: t("events"), href: "/events" },
+				{ title: t("book_pujari"), href: "/booking/pujari" },
+				{ title: t("book_temple_hall"), href: "/booking/hall" },
+				{ title: t("book_temple_hall_pujari"), href: "/booking/combined" },
+				{ title: t("cancel_booking"), href: "/booking/cancel" },
 			],
 		},
 
