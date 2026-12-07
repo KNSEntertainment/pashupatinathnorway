@@ -13,7 +13,7 @@ const TimeSlotSchema = new mongoose.Schema(
 		startHour: { type: String, required: true },
 		endHour: { type: String, required: true },
 	},
-	{ _id: false }
+	{ _id: false },
 );
 
 const BookingConfigSchema = new mongoose.Schema(
@@ -35,9 +35,9 @@ const BookingConfigSchema = new mongoose.Schema(
 		badgeText: {
 			type: LocalizedStringSchema,
 			default: () => ({
-				en: "Demo Booking Form • UI & Stripe Preview",
-				no: "Demo Bestillingsskjema • Forhåndsvisning",
-				ne: "डेमो बुकिङ फारम • पूर्वावलोकन",
+				en: "Booking Form ",
+				no: "Bestillingsskjema",
+				ne: "बुकिङ फारम",
 			}),
 		},
 		sectionTitle: {
@@ -65,7 +65,7 @@ const BookingConfigSchema = new mongoose.Schema(
 			}),
 		},
 	},
-	{ timestamps: true }
+	{ timestamps: true },
 );
 
 export default mongoose.models.BookingConfig || mongoose.model("BookingConfig", BookingConfigSchema);

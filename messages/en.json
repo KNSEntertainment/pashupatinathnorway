@@ -869,7 +869,7 @@
 		"showing_range": "Showing {from} to {to} of {total} donors"
 	},
 	"booking": {
-		"badge_demo": "Demo Booking Form • UI & Stripe Preview",
+		"badge_demo": "Booking Form",
 		"title": "Book a Pujari or Hire Temple Hall",
 		"subtitle": "Select your ritual, date, and available time slot. Complete Stripe payment to receive your unique 6-digit gate keybox PIN by email.",
 		"canceled_notice": "Stripe checkout was canceled. Your form selections are still ready if you want to try again.",
@@ -886,7 +886,6 @@
 		"success_cancel_link": "Cancel Booking",
 		"error_name_email_phone": "Please enter your full name, email address, and Norwegian phone number.",
 		"step_puja": "Choose Puja / Ritual Service",
-		"pricing_nok": "Pricing in NOK",
 		"minutes": "min",
 		"hours": "hrs",
 		"temple_or_home": "Temple / Home",
@@ -925,8 +924,8 @@
 		"total_stripe": "Total (Stripe)",
 		"keybox_title": "One-Time 6-Digit Keybox PIN:",
 		"keybox_desc": "After Stripe payment succeeds, a random 6-digit gate keybox PIN is generated and emailed to you, and both the temple admin and Pujari are notified.",
-		"pay_button": "Pay {amount} NOK with Stripe",
-		"redirecting": "Redirecting to Stripe Checkout...",
+		"pay_button": "Pay {amount} NOK",
+		"redirecting": "Redirecting to Checkout...",
 		"stripe_footer": "Stripe Card Checkout",
 		"loading_catalog": "Loading booking options...",
 		"error_name_email": "Please enter your full name and email address so we can send your 6-digit PIN.",
@@ -959,7 +958,14 @@
 		"success_at_temple": "At Pashupatinath Temple",
 		"success_home_visit": "Home Visit ({address})",
 		"success_back_home": "Back to Home",
-		"success_book_another": "Book Another Slot"
+		"success_book_another": "Book Another Slot",
+		"nav_service": "Service",
+		"nav_schedule": "Date & Time",
+		"nav_details": "Your Details",
+		"btn_continue": "Continue",
+		"btn_back": "Back",
+		"btn_edit": "Change",
+		"summary_not_selected": "Not selected yet"
 	},
 	"bookingCancel": {
 		"back_to_booking": "Back to Booking Section",

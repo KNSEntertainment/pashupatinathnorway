@@ -239,25 +239,14 @@ type sendAge16PromotionEmail = {
 	requiresEmailSetup?: boolean;
 };
 
-export async function sendAge16PromotionEmail({
-	name,
-	email,
-	membershipId,
-	promotedTo,
-	setupToken,
-	requiresEmailSetup = false,
-}: sendAge16PromotionEmail) {
+export async function sendAge16PromotionEmail({ name, email, membershipId, promotedTo, setupToken, requiresEmailSetup = false }: sendAge16PromotionEmail) {
 	const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
 	const setupUrl = setupToken ? `${baseUrl}/en/set-password?token=${setupToken}` : "";
 	const isActive = promotedTo === "Active" && Boolean(setupUrl);
 
-	const subject = isActive
-		? "Congratulations on Turning 16! Your Membership is Now Active - Pashupatinath Norway Temple"
-		: "Congratulations on Turning 16! Membership Promoted to General Member - Pashupatinath Norway Temple";
+	const subject = isActive ? "Congratulations on Turning 16! Your Membership is Now Active - Pashupatinath Norway Temple" : "Congratulations on Turning 16! Membership Promoted to General Member - Pashupatinath Norway Temple";
 
-	const emailPromptText = requiresEmailSetup
-		? "Because your account currently shares a family email address, you will be asked to enter your own personal email address and create a password."
-		: "Please set your password (and verify your personal email if needed) to access your member portal.";
+	const emailPromptText = requiresEmailSetup ? "Because your account currently shares a family email address, you will be asked to enter your own personal email address and create a password." : "Please set your password (and verify your personal email if needed) to access your member portal.";
 
 	const text = isActive
 		? `Hello ${name},\n\nCongratulations on turning 16! Your Children Membership (ID: ${membershipId}) with Pashupatinath Norway Temple has been automatically promoted to Active Member.\n\n${emailPromptText}\n\nSet up your account here:\n${setupUrl}\n\nThis link is valid for 7 days.\n\nBest regards,\nPashupatinath Norway Temple Team`
@@ -967,46 +956,22 @@ export async function sendDonationThankYouEmail({ name, email, amount, currency 
 	}
 }
 
-export async function sendVerificationFollowupEmail({
-	name,
-	email,
-	personalNumber,
-	reason,
-	affectedMembers,
-}: sendVerificationFollowupEmail) {
+export async function sendVerificationFollowupEmail({ name, email, personalNumber, reason, affectedMembers }: sendVerificationFollowupEmail) {
 	const baseUrl = process.env.NEXTAUTH_URL || "https://nepalihindu.no";
 	const cancellationPdfUrl = `${baseUrl}/utmeldingsblankett-juli2006.pdf`;
 	const brregMinsideUrl = "https://person.brreg.no/en/minside/tros-og-livssyn";
 
-	const membersList =
-		affectedMembers && affectedMembers.length > 0
-			? affectedMembers
-			: [{ name, personalNumber, reason }];
+	const membersList = affectedMembers && affectedMembers.length > 0 ? affectedMembers : [{ name, personalNumber, reason }];
 
 	const hasChildMember = membersList.some((m) => m.membershipType === "Children");
-	const childPhoneNoticeText = hasChildMember
-		? `\n• बालबालिकाको सदस्यता जाँच गर्न BRREG मा फोन गर्नुहोस् / For children under 16, call BRREG: +47 75 00 75 00 (Mon–Fri 09:00–12:00)`
-		: "";
-	const childPhoneNoticeHtml = hasChildMember
-		? `<li style="margin: 8px 0;">बालबालिका कुन संस्थामा आबद्ध छन् भनेर बुझ्न (For children under 16, Minside only shows adults — call BRREG): <strong>+47 75 00 75 00</strong> (Mon–Fri 09:00–12:00)</li>`
-		: "";
+	const childPhoneNoticeText = hasChildMember ? `\n• बालबालिकाको सदस्यता जाँच गर्न BRREG मा फोन गर्नुहोस् / For children under 16, call BRREG: +47 75 00 75 00 (Mon–Fri 09:00–12:00)` : "";
+	const childPhoneNoticeHtml = hasChildMember ? `<li style="margin: 8px 0;">बालबालिका कुन संस्थामा आबद्ध छन् भनेर बुझ्न (For children under 16, Minside only shows adults — call BRREG): <strong>+47 75 00 75 00</strong> (Mon–Fri 09:00–12:00)</li>` : "";
 
-	const maskPn = (pn: string) =>
-		pn && pn.length === 11 ? `${pn.slice(0, 6)}*****` : pn;
+	const maskPn = (pn: string) => (pn && pn.length === 11 ? `${pn.slice(0, 6)}*****` : pn);
 
-	const membersTextBlock = membersList
-		.map(
-			(m) =>
-				`• ${m.name}${m.membershipType === "Children" ? " [Children]" : ""} (${maskPn(m.personalNumber)})${m.reason ? ` — ${m.reason}` : ""}`,
-		)
-		.join("\n");
+	const membersTextBlock = membersList.map((m) => `• ${m.name}${m.membershipType === "Children" ? " [Children]" : ""} (${maskPn(m.personalNumber)})${m.reason ? ` — ${m.reason}` : ""}`).join("\n");
 
-	const membersHtmlBlock = membersList
-		.map(
-			(m) =>
-				`<li style="margin: 8px 0;"><strong>${m.name}</strong>${m.membershipType === "Children" ? ' <span style="background:#fce7f3;color:#9d174d;padding:1px 6px;border-radius:4px;font-size:11px;">Children</span>' : ""} (<code>${maskPn(m.personalNumber)}</code>)${m.reason ? `<br><span style="color:#b45309;font-size:13px;">${m.reason}</span>` : ""}</li>`,
-		)
-		.join("");
+	const membersHtmlBlock = membersList.map((m) => `<li style="margin: 8px 0;"><strong>${m.name}</strong>${m.membershipType === "Children" ? ' <span style="background:#fce7f3;color:#9d174d;padding:1px 6px;border-radius:4px;font-size:11px;">Children</span>' : ""} (<code>${maskPn(m.personalNumber)}</code>)${m.reason ? `<br><span style="color:#b45309;font-size:13px;">${m.reason}</span>` : ""}</li>`).join("");
 
 	const mailOptions = {
 		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
@@ -1693,12 +1658,7 @@ export interface DemoBookingEmailPayload {
 }
 
 function escapeHtml(value: string): string {
-	return value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;")
-		.replace(/'/g, "&#39;");
+	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 function formatDemoCategoryLabel(category: string): string {
@@ -1768,31 +1728,13 @@ export async function sendDemoBookingUserEmail(payload: DemoBookingEmailPayload)
 				</table>
 			</div>
 			<div class="footer">
-				Demo Booking Preview — Pashupatinath Norway Temple. No database record was created for this preview.
+				Booking Preview — Pashupatinath Norway Temple.
 			</div>
 		</div>
 	</body>
 	</html>`;
 
-	const text = [
-		`DEMO BOOKING CONFIRMATION (${payload.bookingRef})`,
-		`Namaste ${payload.customerName},`,
-		``,
-		`Your Stripe demo payment of ${payload.totalNOK} NOK is confirmed.`,
-		`One-Time 6-Digit Gate Keybox PIN (Demo): ${payload.pinCode}`,
-		``,
-		`Type: ${categoryLabel}`,
-		`Service: ${payload.serviceTitle}`,
-		payload.hallTitle ? `Hall / Area: ${payload.hallTitle}` : null,
-		`Location: ${payload.locationType === "home_visit" ? "Home Visit" : "At Temple"}`,
-		payload.homeAddress ? `Address: ${payload.homeAddress}` : null,
-		`Pujari: ${payload.pujariName}`,
-		`Date & Time: ${payload.date} (${payload.timeSlot})`,
-		``,
-		`Note: This is a Demo Booking preview; no database record was saved.`,
-	]
-		.filter(Boolean)
-		.join("\n");
+	const text = [`DEMO BOOKING CONFIRMATION (${payload.bookingRef})`, `Namaste ${payload.customerName},`, ``, `Your Stripe demo payment of ${payload.totalNOK} NOK is confirmed.`, `One-Time 6-Digit Gate Keybox PIN (Demo): ${payload.pinCode}`, ``, `Type: ${categoryLabel}`, `Service: ${payload.serviceTitle}`, payload.hallTitle ? `Hall / Area: ${payload.hallTitle}` : null, `Location: ${payload.locationType === "home_visit" ? "Home Visit" : "At Temple"}`, payload.homeAddress ? `Address: ${payload.homeAddress}` : null, `Pujari: ${payload.pujariName}`, `Date & Time: ${payload.date} (${payload.timeSlot})`, ``, `Note: This is a Demo Booking preview; no database record was saved.`].filter(Boolean).join("\n");
 
 	const { error } = await resend.emails.send({
 		from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
@@ -1849,20 +1791,7 @@ export async function sendDemoBookingAdminEmail(payload: DemoBookingEmailPayload
 	</body>
 	</html>`;
 
-	const text = [
-		`[ADMIN ALERT] New Demo Booking & Stripe Payment`,
-		`Reference: ${payload.bookingRef}`,
-		`Customer: ${payload.customerName} (${payload.customerEmail}, ${payload.customerPhone || "no phone"})`,
-		`Type: ${categoryLabel}`,
-		`Service: ${payload.serviceTitle}`,
-		payload.hallTitle ? `Hall: ${payload.hallTitle}` : null,
-		`Date & Time: ${payload.date} (${payload.timeSlot})`,
-		`Generated 6-Digit Gate Keybox PIN: ${payload.pinCode}`,
-		`Payment: ${payload.paymentStatus.toUpperCase()} - ${payload.totalNOK} NOK`,
-		`Stripe Session: ${payload.stripeSessionId}`,
-	]
-		.filter(Boolean)
-		.join("\n");
+	const text = [`[ADMIN ALERT] New Demo Booking & Stripe Payment`, `Reference: ${payload.bookingRef}`, `Customer: ${payload.customerName} (${payload.customerEmail}, ${payload.customerPhone || "no phone"})`, `Type: ${categoryLabel}`, `Service: ${payload.serviceTitle}`, payload.hallTitle ? `Hall: ${payload.hallTitle}` : null, `Date & Time: ${payload.date} (${payload.timeSlot})`, `Generated 6-Digit Gate Keybox PIN: ${payload.pinCode}`, `Payment: ${payload.paymentStatus.toUpperCase()} - ${payload.totalNOK} NOK`, `Stripe Session: ${payload.stripeSessionId}`].filter(Boolean).join("\n");
 
 	const { error } = await resend.emails.send({
 		from: `"Pashupatinath Norway Booking Demo" <${senderEmail}>`,
@@ -1898,12 +1827,7 @@ export async function sendPujariDecisionEmails(payload: PujariDecisionEmailPaylo
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 	const adminEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER;
 
-	const actionBadge =
-		payload.action === "accepted"
-			? { label: "Booking Accepted by Pujari", color: "#059669", bg: "#ecfdf5" }
-			: payload.action === "declined"
-			? { label: "Booking Declined by Pujari", color: "#dc2626", bg: "#fef2f2" }
-			: { label: "Pujari Remarks Updated", color: "#d97706", bg: "#fffbeb" };
+	const actionBadge = payload.action === "accepted" ? { label: "Booking Accepted by Pujari", color: "#059669", bg: "#ecfdf5" } : payload.action === "declined" ? { label: "Booking Declined by Pujari", color: "#dc2626", bg: "#fef2f2" } : { label: "Pujari Remarks Updated", color: "#d97706", bg: "#fffbeb" };
 
 	const userHtml = `
 	<!DOCTYPE html>
@@ -1926,17 +1850,7 @@ export async function sendPujariDecisionEmails(payload: PujariDecisionEmailPaylo
 	</body>
 	</html>`;
 
-	const userText = [
-		`${actionBadge.label} (${payload.bookingRef})`,
-		`Namaste ${payload.customerName},`,
-		`Pujari: ${payload.pujariName}`,
-		`Service: ${payload.serviceTitle}`,
-		`Date & Time: ${payload.date} (${payload.timeSlot})`,
-		payload.reason ? `Reason: ${payload.reason}` : null,
-		payload.remarks ? `Pujari Remarks: ${payload.remarks}` : null,
-	]
-		.filter(Boolean)
-		.join("\n");
+	const userText = [`${actionBadge.label} (${payload.bookingRef})`, `Namaste ${payload.customerName},`, `Pujari: ${payload.pujariName}`, `Service: ${payload.serviceTitle}`, `Date & Time: ${payload.date} (${payload.timeSlot})`, payload.reason ? `Reason: ${payload.reason}` : null, payload.remarks ? `Pujari Remarks: ${payload.remarks}` : null].filter(Boolean).join("\n");
 
 	let userEmailSent = false;
 	let adminEmailSent = false;
@@ -1998,16 +1912,10 @@ export async function sendPujariDecisionEmails(payload: PujariDecisionEmailPaylo
 	return { userEmailSent, adminEmailSent };
 }
 
-export async function sendPujariRoleAssignedEmail(params: {
-	name: string;
-	email: string;
-	setupToken?: string;
-}) {
+export async function sendPujariRoleAssignedEmail(params: { name: string; email: string; setupToken?: string }) {
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 	const baseUrl = (process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
-	const actionUrl = params.setupToken
-		? `${baseUrl}/en/set-password?token=${params.setupToken}`
-		: `${baseUrl}/en/login`;
+	const actionUrl = params.setupToken ? `${baseUrl}/en/set-password?token=${params.setupToken}` : `${baseUrl}/en/login`;
 
 	const html = `
 	<!DOCTYPE html>
@@ -2138,12 +2046,7 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 		}
 	}
 
-	const pujariList: Array<{ email: string; name: string }> =
-		payload.pujariRecipients && payload.pujariRecipients.length > 0
-			? payload.pujariRecipients
-			: payload.pujariEmail
-			? [{ email: payload.pujariEmail, name: payload.pujariName || "Pujari" }]
-			: [];
+	const pujariList: Array<{ email: string; name: string }> = payload.pujariRecipients && payload.pujariRecipients.length > 0 ? payload.pujariRecipients : payload.pujariEmail ? [{ email: payload.pujariEmail, name: payload.pujariName || "Pujari" }] : [];
 
 	const seenEmails = new Set<string>();
 	for (const pj of pujariList) {

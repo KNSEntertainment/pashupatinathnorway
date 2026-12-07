@@ -877,7 +877,7 @@
 		"showing_range": "Viser {from} til {to} av {total} donorer"
 	},
 	"booking": {
-		"badge_demo": "Demo Bestillingsskjema • Forhåndsvisning",
+		"badge_demo": "Bestillingsskjema",
 		"title": "Bestill Pujari eller lei tempelsal",
 		"subtitle": "Velg ritual, dato og ledig tidspunkt. Fullfør betaling med Stripe for å motta din unike 6-sifrede nøkkelboks-PIN på e-post.",
 		"canceled_notice": "Stripe-betalingen ble avbrutt. Valgene dine i skjemaet er fortsatt klare hvis du vil prøve igjen.",
@@ -894,7 +894,6 @@
 		"success_cancel_link": "Avbestill bestilling",
 		"error_name_email_phone": "Vennligst oppgi fullt navn, e-postadresse og norsk telefonnummer.",
 		"step_puja": "Velg Puja / Ritual",
-		"pricing_nok": "Priser i NOK",
 		"minutes": "min",
 		"hours": "timer",
 		"temple_or_home": "Tempel / Hjemme",
@@ -933,8 +932,8 @@
 		"total_stripe": "Totalt (Stripe)",
 		"keybox_title": "Engangs 6-sifret nøkkelboks-PIN:",
 		"keybox_desc": "Etter vellykket Stripe-betaling genereres en tilfeldig 6-sifret nøkkelboks-PIN som sendes på e-post til deg, og både administrator og pujari varsles.",
-		"pay_button": "Betal {amount} NOK med Stripe",
-		"redirecting": "Videresender til Stripe Checkout...",
+		"pay_button": "Betal {amount} NOK",
+		"redirecting": "Videresender til Checkout...",
 		"stripe_footer": "Stripe kortbetaling",
 		"loading_catalog": "Laster bestillingsalternativer...",
 		"error_name_email": "Vennligst skriv inn fullt navn og e-postadresse slik at vi kan sende 6-sifret PIN.",
@@ -967,7 +966,14 @@
 		"success_at_temple": "Ved Pashupatinath-tempelet",
 		"success_home_visit": "Hjemmebesøk ({address})",
 		"success_back_home": "Tilbake til forsiden",
-		"success_book_another": "Bestill et nytt tidspunkt"
+		"success_book_another": "Bestill et nytt tidspunkt",
+		"nav_service": "Tjeneste",
+		"nav_schedule": "Dato og tid",
+		"nav_details": "Dine opplysninger",
+		"btn_continue": "Fortsett",
+		"btn_back": "Tilbake",
+		"btn_edit": "Endre",
+		"summary_not_selected": "Ikke valgt ennå"
 	},
 	"bookingCancel": {
 		"back_to_booking": "Tilbake til bestilling",

@@ -181,33 +181,33 @@ export default function CancelBookingPanel() {
 	};
 
 	return (
-		<div className="bg-white rounded-2xl shadow-xl border border-gray-200/80 p-6 sm:p-8 max-w-3xl mx-auto space-y-6">
+		<div className="bg-white rounded-xl shadow-sm border border-stone-200 p-6 sm:p-10 max-w-3xl mx-auto space-y-6">
 			<div className="text-center space-y-2">
-				<h3 className="text-2xl font-bold text-gray-900">{t("heading")}</h3>
-				<p className="text-sm text-gray-600">{t("subheading")}</p>
+				<h3 className="text-2xl font-bold text-stone-900">{t("heading")}</h3>
+				<p className="text-base text-stone-600 leading-relaxed">{t("subheading")}</p>
 			</div>
 
 			{errorMsg && (
-				<div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs sm:text-sm text-red-700 flex items-center gap-2">
+				<div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-center gap-2.5">
 					<AlertCircle className="w-4 h-4 shrink-0" />
 					<span>{errorMsg}</span>
 				</div>
 			)}
 
 			{infoMsg && (
-				<div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs sm:text-sm text-emerald-800 flex items-center gap-2">
-					<CheckCircle2 className="w-4 h-4 shrink-0" />
+				<div className="rounded-lg bg-emerald-50/70 border border-emerald-200 px-4 py-3 text-sm text-emerald-900 flex items-center gap-2.5">
+					<CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
 					<span>{infoMsg}</span>
 				</div>
 			)}
 
 			{/* STEP 1: ENTER EMAIL + PHONE */}
 			{step === "lookup" && (
-				<form onSubmit={handleRequestOtp} className="space-y-4">
+				<form onSubmit={handleRequestOtp} className="space-y-5">
 					<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 						<div>
-							<Label htmlFor="cancel-email" className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
-								<Mail className="w-3.5 h-3.5 text-brand_secondary" /> {t("email_label")}
+							<Label htmlFor="cancel-email" className="text-sm font-medium text-stone-800 flex items-center gap-1.5">
+								<Mail className="w-4 h-4 text-brand_secondary" /> {t("email_label")}
 							</Label>
 							<Input
 								id="cancel-email"
@@ -216,12 +216,12 @@ export default function CancelBookingPanel() {
 								onChange={(e) => setEmail(e.target.value)}
 								placeholder="you@example.com"
 								required
-								className="mt-1.5"
+								className="mt-1.5 h-11 text-base border-stone-200 focus-visible:ring-brand_secondary/40 focus-visible:border-brand_secondary"
 							/>
 						</div>
 						<div>
-							<Label htmlFor="cancel-phone" className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
-								<Phone className="w-3.5 h-3.5 text-brand_secondary" /> {t("phone_label")}
+							<Label htmlFor="cancel-phone" className="text-sm font-medium text-stone-800 flex items-center gap-1.5">
+								<Phone className="w-4 h-4 text-brand_secondary" /> {t("phone_label")}
 							</Label>
 							<Input
 								id="cancel-phone"
@@ -230,7 +230,7 @@ export default function CancelBookingPanel() {
 								onChange={(e) => setPhone(e.target.value)}
 								placeholder="+47 900 00 000"
 								required
-								className="mt-1.5"
+								className="mt-1.5 h-11 text-base border-stone-200 focus-visible:ring-brand_secondary/40 focus-visible:border-brand_secondary"
 							/>
 						</div>
 					</div>
@@ -238,15 +238,15 @@ export default function CancelBookingPanel() {
 					<div className="flex flex-wrap items-center justify-between gap-3 pt-2">
 						<Link
 							href="/cancellation-policy"
-							className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand_secondary hover:underline"
+							className="inline-flex items-center gap-1.5 text-sm font-medium text-brand_secondary hover:underline underline-offset-2"
 						>
-							{t("view_policy_link")} <ExternalLink className="w-3.5 h-3.5" />
+							{t("view_policy_link")} <ExternalLink className="w-4 h-4" />
 						</Link>
 
 						<Button
 							type="submit"
 							disabled={loading}
-							className="bg-brand_secondary hover:bg-brand_secondary/90 text-white gap-2"
+							className="h-11 px-5 text-base font-semibold bg-stone-900 hover:bg-brand_secondary text-white gap-2 transition-colors"
 						>
 							{loading ? (
 								<>
@@ -264,13 +264,13 @@ export default function CancelBookingPanel() {
 
 			{/* STEP 2: VERIFY PHONE OTP */}
 			{step === "otp" && (
-				<form onSubmit={handleVerifyOtp} className="space-y-4">
-					<div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs sm:text-sm text-amber-950">
+				<form onSubmit={handleVerifyOtp} className="space-y-5">
+					<div className="rounded-lg bg-amber-50/50 border border-amber-200 p-4 text-sm text-stone-800 leading-relaxed">
 						{t("otp_instruction", { phone })}
 					</div>
 
 					<div>
-						<Label htmlFor="cancel-otp" className="text-xs font-semibold text-gray-700">
+						<Label htmlFor="cancel-otp" className="text-sm font-medium text-stone-800">
 							{t("otp_input_label")}
 						</Label>
 						<Input
@@ -281,7 +281,7 @@ export default function CancelBookingPanel() {
 							onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
 							placeholder="1234"
 							required
-							className="mt-1.5 max-w-xs text-center tracking-[0.4em] font-mono text-lg"
+							className="mt-1.5 h-12 max-w-xs text-center tracking-[0.4em] font-mono text-xl border-stone-200 focus-visible:ring-brand_secondary/40 focus-visible:border-brand_secondary"
 						/>
 					</div>
 
@@ -289,6 +289,7 @@ export default function CancelBookingPanel() {
 						<Button
 							type="button"
 							variant="outline"
+							className="h-11 px-4 text-base border-stone-300"
 							onClick={() => {
 								setStep("lookup");
 								setOtpCode("");
@@ -300,7 +301,7 @@ export default function CancelBookingPanel() {
 						<Button
 							type="submit"
 							disabled={loading || otpCode.length !== 4}
-							className="bg-brand_secondary hover:bg-brand_secondary/90 text-white gap-2"
+							className="h-11 px-5 text-base font-semibold bg-brand_secondary hover:bg-brand_secondary/90 text-white gap-2"
 						>
 							{loading ? (
 								<>
@@ -319,9 +320,9 @@ export default function CancelBookingPanel() {
 			{/* STEP 3: DISPLAY VERIFIED BOOKINGS + CANCEL BUTTON + POLICY LINK */}
 			{step === "list" && (
 				<div className="space-y-4">
-					<div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-100">
-						<span className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1.5">
-							<ShieldCheck className="w-4 h-4" /> {t("phone_verified_badge", { phone })}
+					<div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-gray-200">
+						<span className="text-sm font-medium text-gray-700 inline-flex items-center gap-1.5">
+							<ShieldCheck className="w-4 h-4 text-gray-500" /> {t("phone_verified_badge", { phone })}
 						</span>
 						<button
 							type="button"
@@ -331,14 +332,14 @@ export default function CancelBookingPanel() {
 								setVerificationToken("");
 								setBookings([]);
 							}}
-							className="text-xs text-gray-500 hover:text-gray-800 underline"
+							className="text-sm text-gray-600 hover:text-gray-900 underline underline-offset-2"
 						>
 							{t("search_another_btn")}
 						</button>
 					</div>
 
 					{bookings.length === 0 ? (
-						<div className="p-6 text-center text-sm text-gray-500">{t("no_bookings_found")}</div>
+						<div className="p-6 text-center text-base text-gray-500">{t("no_bookings_found")}</div>
 					) : (
 						<div className="space-y-4">
 							{bookings.map((b) => {
@@ -348,37 +349,37 @@ export default function CancelBookingPanel() {
 								return (
 									<div
 										key={b._id}
-										className="rounded-xl border border-gray-200 p-4 sm:p-5 space-y-3 bg-gray-50/50"
+										className="rounded-xl border border-gray-200 p-5 space-y-3.5 bg-gray-50/50"
 									>
 										<div className="flex flex-wrap items-start justify-between gap-3">
-											<div className="space-y-1">
+											<div className="space-y-1.5">
 												<div className="flex flex-wrap items-center gap-2">
-													<span className="font-mono font-bold text-sm text-gray-900">
+													<span className="font-mono font-semibold text-base text-gray-900">
 														{b.bookingRef}
 													</span>
 													<span
-														className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
+														className={`text-xs px-2.5 py-0.5 rounded border font-medium ${
 															b.status === "cancelled"
-																? "bg-red-100 text-red-700"
-																: "bg-emerald-100 text-emerald-800"
+																? "bg-red-50 border-red-200 text-red-700"
+																: "bg-white border-gray-200 text-gray-700"
 														}`}
 													>
 														{b.status.toUpperCase()}
 													</span>
 												</div>
-												<div className="font-bold text-gray-900">
+												<div className="font-semibold text-base text-gray-900">
 													{b.serviceTitle}
 													{b.hallTitle ? ` + ${b.hallTitle}` : ""}
 												</div>
-												<div className="text-xs text-gray-600 flex flex-wrap gap-3">
-													<span className="inline-flex items-center gap-1">
-														<Calendar className="w-3.5 h-3.5 text-brand_secondary" /> {b.date}
+												<div className="text-sm text-gray-600 flex flex-wrap gap-3.5 tabular-nums">
+													<span className="inline-flex items-center gap-1.5">
+														<Calendar className="w-4 h-4 text-gray-400" /> {b.date}
 													</span>
-													<span className="inline-flex items-center gap-1">
-														<Clock className="w-3.5 h-3.5 text-brand_secondary" /> {b.timeSlotLabel}
+													<span className="inline-flex items-center gap-1.5">
+														<Clock className="w-4 h-4 text-gray-400" /> {b.timeSlotLabel}
 													</span>
 												</div>
-												<div className="text-xs text-gray-500">
+												<div className="text-sm text-gray-600">
 													{t("paid_amount", { amount: b.totalNOK })}
 												</div>
 											</div>
@@ -419,17 +420,17 @@ export default function CancelBookingPanel() {
 										)}
 
 										{isExpanded && policy && (
-											<div className="border-t border-gray-200 pt-4 space-y-3 bg-white p-4 rounded-xl">
-												<div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs space-y-1">
-													<div className="font-bold text-amber-950 flex items-center gap-1.5">
-														<AlertTriangle className="w-4 h-4 text-amber-700" />
+											<div className="border-t border-gray-200 pt-4 space-y-3 bg-white p-4 rounded-lg">
+												<div className="rounded-lg bg-gray-50 border border-gray-200 p-3 text-xs space-y-1">
+													<div className="font-semibold text-gray-900 flex items-center gap-1.5">
+														<AlertTriangle className="w-4 h-4 text-gray-500" />
 														{policy.tier === "before_48h"
 															? t("tier_48h_title")
 															: policy.tier === "emergency_24h"
 															? t("tier_emergency_title")
 															: t("tier_under24_title")}
 													</div>
-													<div className="text-amber-900">
+													<div className="text-gray-600">
 														{t("refund_preview", {
 															feePercent: policy.feePercent,
 															feeAmount: policy.feeAmountNOK,
