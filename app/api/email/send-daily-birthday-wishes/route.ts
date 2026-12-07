@@ -6,10 +6,13 @@ import { requireAdmin } from "@/lib/apiAuth";
 import {
 	buildBirthdayEligibleMemberQuery,
 	findTodaysBirthdayMembers,
+	getOsloDateParts,
 } from "@/lib/membership";
 
+export const dynamic = "force-dynamic";
+
 const MEMBER_SELECT_FIELDS =
-	"firstName middleName lastName email phone personalNumber membershipType membershipStatus";
+	"firstName middleName lastName email phone personalNumber membershipType membershipStatus lastBirthdayEmailYear lastBirthdayEmailSentAt";
 
 export async function POST(request: Request) {
 	try {
@@ -58,14 +61,34 @@ export async function POST(request: Request) {
 		}
 
 		const emailResults = [];
+		const { year: osloYear } = getOsloDateParts();
 
 		// Send birthday wishes to all members with birthdays today
 		for (const member of birthdayMembers) {
+			if (member.birthdayWishSent) {
+				emailResults.push({
+					memberId: member._id,
+					name: member.fullName,
+					email: member.email,
+					membershipType: member.membershipType,
+					membershipStatus: member.membershipStatus,
+					status: "skipped",
+					message: `Birthday wish already sent for ${osloYear}`,
+				});
+				continue;
+			}
+
 			try {
 				await sendBirthdayWishEmail({
 					name: member.fullName,
 					email: member.email,
 					age: member.age,
+				});
+
+				const sentAt = new Date();
+				await Membership.findByIdAndUpdate(member._id, {
+					lastBirthdayEmailYear: osloYear,
+					lastBirthdayEmailSentAt: sentAt,
 				});
 
 				emailResults.push({
@@ -76,6 +99,7 @@ export async function POST(request: Request) {
 					membershipStatus: member.membershipStatus,
 					status: "success",
 					message: "Birthday wish sent successfully",
+					sentAt: sentAt.toISOString(),
 				});
 
 				console.log(`✅ Birthday wish sent to ${member.fullName} (${member.email})`);
@@ -98,9 +122,12 @@ export async function POST(request: Request) {
 		}
 
 		const successfulEmails = emailResults.filter((r) => r.status === "success").length;
+		const skippedEmails = emailResults.filter((r) => r.status === "skipped").length;
 		const failedEmails = emailResults.filter((r) => r.status === "error").length;
 
-		console.log(`Daily birthday wish process completed: ${successfulEmails} successful, ${failedEmails} failed`);
+		console.log(
+			`Daily birthday wish process completed: ${successfulEmails} successful, ${skippedEmails} skipped, ${failedEmails} failed`,
+		);
 
 		return NextResponse.json({
 			success: true,
@@ -108,6 +135,7 @@ export async function POST(request: Request) {
 			date: today,
 			processed: birthdayMembers.length,
 			successful: successfulEmails,
+			skipped: skippedEmails,
 			failed: failedEmails,
 			results: emailResults,
 		});

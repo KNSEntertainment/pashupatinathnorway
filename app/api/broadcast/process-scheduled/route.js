@@ -4,11 +4,21 @@ import { sendSMS } from "@/lib/sms";
 import { sendInternalMessage } from "@/lib/internalMessages";
 import connectDB from "@/lib/mongodb";
 import { processBroadcastEmailChunk, getBroadcastEmailsSentToday, DAILY_BROADCAST_EMAIL_LIMIT, CHUNK_SIZE_PER_INVOCATION, syncBroadcastProgress } from "@/lib/broadcastQueue";
+import { requireAdmin } from "@/lib/apiAuth";
 
 export const maxDuration = 60; // Allow up to 60s for serverless execution
 
 export async function GET(request) {
 	try {
+		const cronSecret = request.headers.get("x-cron-secret");
+		const envCronSecret = process.env.CRON_SECRET;
+		const isValidCron = cronSecret && envCronSecret && cronSecret === envCronSecret;
+
+		if (!isValidCron) {
+			const auth = await requireAdmin();
+			if (auth.response) return auth.response;
+		}
+
 		await connectDB();
 
 		const url = new URL(request.url);

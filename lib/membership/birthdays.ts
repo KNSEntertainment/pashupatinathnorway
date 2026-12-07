@@ -8,8 +8,11 @@ export interface BirthdayMemberCandidate {
 	email?: string;
 	phone?: string;
 	personalNumber?: string;
+	profilePhoto?: string;
 	membershipType?: string;
 	membershipStatus?: string;
+	lastBirthdayEmailYear?: number | null;
+	lastBirthdayEmailSentAt?: Date | string | null;
 }
 
 export interface MatchedBirthdayMember {
@@ -21,6 +24,28 @@ export interface MatchedBirthdayMember {
 	membershipStatus?: string;
 	birthDate: string;
 	age: number;
+	birthdayWishSent: boolean;
+	lastBirthdayEmailYear: number | null;
+	lastBirthdayEmailSentAt: string | null;
+}
+
+export interface UpcomingBirthdayMember {
+	_id: unknown;
+	firstName: string;
+	middleName?: string;
+	lastName: string;
+	fullName: string;
+	email: string;
+	phone?: string;
+	profilePhoto?: string;
+	membershipType?: string;
+	membershipStatus?: string;
+	birthDate: string;
+	daysUntilBirthday: number;
+	age: number;
+	birthdayWishSent: boolean;
+	lastBirthdayEmailYear: number | null;
+	lastBirthdayEmailSentAt: string | null;
 }
 
 export interface OsloDateParts {
@@ -97,6 +122,19 @@ export function evaluateBirthdayForPersonalNumber(
 	};
 }
 
+function formatSentAtIso(value: Date | string | null | undefined): string | null {
+	if (!value) return null;
+	const parsed = value instanceof Date ? value : new Date(value);
+	return isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+function formatFullName(member: BirthdayMemberCandidate): string {
+	return [member.firstName, member.middleName, member.lastName]
+		.map((part) => (typeof part === "string" ? part.trim() : ""))
+		.filter(Boolean)
+		.join(" ");
+}
+
 /**
  * Filter registered members down to those whose birthday is today (Europe/Oslo).
  * Excludes blocked memberships, records without an email, and invalid personal numbers.
@@ -133,20 +171,21 @@ export function findTodaysBirthdayMembers<T extends BirthdayMemberCandidate>(
 		}
 
 		if (evaluation.isBirthday) {
-			const fullName = [member.firstName, member.middleName, member.lastName]
-				.map((part) => (typeof part === "string" ? part.trim() : ""))
-				.filter(Boolean)
-				.join(" ");
+			const sentYear =
+				typeof member.lastBirthdayEmailYear === "number" ? member.lastBirthdayEmailYear : null;
 
 			birthdayMembers.push({
 				_id: member._id,
-				fullName,
+				fullName: formatFullName(member),
 				email,
 				phone: member.phone,
 				membershipType: member.membershipType,
 				membershipStatus: member.membershipStatus,
 				birthDate: evaluation.birthDateIso,
 				age: evaluation.age,
+				birthdayWishSent: sentYear === osloToday.year,
+				lastBirthdayEmailYear: sentYear,
+				lastBirthdayEmailSentAt: formatSentAtIso(member.lastBirthdayEmailSentAt),
 			});
 		}
 	}
@@ -156,5 +195,94 @@ export function findTodaysBirthdayMembers<T extends BirthdayMemberCandidate>(
 		birthdayMembers,
 		skippedInvalidPersonalNumber,
 		skippedMissingEmail,
+	};
+}
+
+/**
+ * Find members whose birthday falls today or within the next `windowDays` days (Europe/Oslo),
+ * including whether a birthday wish email has already been sent for that birthday year.
+ */
+export function findUpcomingBirthdayMembers<T extends BirthdayMemberCandidate>(
+	members: T[],
+	options: { referenceDate?: Date; windowDays?: number } = {},
+): {
+	date: string;
+	upcomingBirthdays: UpcomingBirthdayMember[];
+	skippedInvalidPersonalNumber: number;
+	skippedOutsideWindow: number;
+} {
+	const referenceDate = options.referenceDate ?? new Date();
+	const windowDays = options.windowDays ?? 30;
+	const osloToday = getOsloDateParts(referenceDate);
+	const osloRefDate = new Date(osloToday.year, osloToday.month - 1, osloToday.day);
+	const todayUtcMs = Date.UTC(osloToday.year, osloToday.month - 1, osloToday.day);
+
+	const upcomingBirthdays: UpcomingBirthdayMember[] = [];
+	let skippedInvalidPersonalNumber = 0;
+	let skippedOutsideWindow = 0;
+
+	for (const member of members) {
+		if (member.membershipStatus === "blocked") {
+			continue;
+		}
+
+		const normalizedPN = normalizePersonalNumber(member.personalNumber || "");
+		const birthDate = parseBirthDateFromPersonalNumber(normalizedPN, osloRefDate);
+		if (!birthDate) {
+			skippedInvalidPersonalNumber++;
+			continue;
+		}
+
+		const birthMonth = birthDate.getMonth();
+		const birthDay = birthDate.getDate();
+
+		let targetYear = osloToday.year;
+		let nextBirthdayUtcMs = Date.UTC(targetYear, birthMonth, birthDay);
+		if (nextBirthdayUtcMs < todayUtcMs) {
+			targetYear += 1;
+			nextBirthdayUtcMs = Date.UTC(targetYear, birthMonth, birthDay);
+		}
+
+		const daysUntilBirthday = Math.round((nextBirthdayUtcMs - todayUtcMs) / (1000 * 60 * 60 * 24));
+		if (daysUntilBirthday < 0 || daysUntilBirthday > windowDays) {
+			skippedOutsideWindow++;
+			continue;
+		}
+
+		const sentYear =
+			typeof member.lastBirthdayEmailYear === "number" ? member.lastBirthdayEmailYear : null;
+
+		upcomingBirthdays.push({
+			_id: member._id,
+			firstName: (member.firstName || "").trim(),
+			middleName: typeof member.middleName === "string" ? member.middleName.trim() : undefined,
+			lastName: (member.lastName || "").trim(),
+			fullName: formatFullName(member),
+			email: typeof member.email === "string" ? member.email.trim() : "",
+			phone: member.phone,
+			profilePhoto: member.profilePhoto,
+			membershipType: member.membershipType,
+			membershipStatus: member.membershipStatus,
+			birthDate: formatCalendarDateIso(birthDate),
+			daysUntilBirthday,
+			age: targetYear - birthDate.getFullYear(),
+			birthdayWishSent: sentYear === targetYear,
+			lastBirthdayEmailYear: sentYear,
+			lastBirthdayEmailSentAt: formatSentAtIso(member.lastBirthdayEmailSentAt),
+		});
+	}
+
+	upcomingBirthdays.sort((a, b) => {
+		if (a.daysUntilBirthday !== b.daysUntilBirthday) {
+			return a.daysUntilBirthday - b.daysUntilBirthday;
+		}
+		return a.fullName.localeCompare(b.fullName);
+	});
+
+	return {
+		date: osloToday.isoDate,
+		upcomingBirthdays,
+		skippedInvalidPersonalNumber,
+		skippedOutsideWindow,
 	};
 }

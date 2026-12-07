@@ -9,9 +9,13 @@ import Income from "@/models/Income.Model";
 import Subscriber from "@/models/Subscriber.Model";
 import Message from "@/models/Message.Model";
 import Attendance from "@/models/Attendance.Model";
+import { requireAdmin } from "@/lib/apiAuth";
 
 export async function GET() {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     await connectDB();
 
     const now = new Date();

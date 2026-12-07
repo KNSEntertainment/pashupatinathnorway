@@ -7,11 +7,15 @@ import Expense from "@/models/Expense.Model";
 import Donation from "@/models/Donation.Model";
 import EventRegistration from "@/models/EventRegistration.Model";
 import mongoose from "mongoose";
+import { requireAdmin } from "@/lib/apiAuth";
 
 export async function GET(
 	request: Request,
 	{ params }: { params: Promise<{ eventId: string }> }
 ) {
+	const auth = await requireAdmin();
+	if (auth.response) return auth.response;
+
 	const { eventId } = await params;
 	try {
 		await connectDB();

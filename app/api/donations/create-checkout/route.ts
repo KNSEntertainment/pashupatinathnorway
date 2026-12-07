@@ -5,6 +5,7 @@ import Donation from "@/models/Donation.Model";
 import { encryptPersonalNumber } from "@/lib/encryption";
 import generateTaxId from "@/lib/taxIdGenerator";
 import { sendDonationThankYouEmail } from "@/lib/email";
+import { verifyCaptchaJwt } from "@/lib/captcha";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
 	apiVersion: "2026-02-25.clover",
@@ -14,10 +15,13 @@ export async function POST(request: Request) {
 	try {
 		await connectDB();
 
-		const { amount, donorName, donorEmail, donorPhone, personalNumber, membershipId, address, message, isAnonymous, causeId, donationType } = await request.json();
+		const { amount, donorName, donorEmail, donorPhone, personalNumber, membershipId, address, message, isAnonymous, causeId, donationType, captcha } = await request.json();
 
-		// Note: Captcha is already verified on frontend via CustomCaptcha component
-		// which calls /api/captcha/verify. No need to verify again here.
+		// Verify signed CAPTCHA JWT server-side
+		const isCaptchaValid = await verifyCaptchaJwt(captcha?.hash, captcha?.text);
+		if (!isCaptchaValid) {
+			return NextResponse.json({ error: "Invalid or expired captcha verification." }, { status: 400 });
+		}
 
 		// Validate amount
 		if (!amount || amount < 50) {

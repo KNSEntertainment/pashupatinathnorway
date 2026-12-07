@@ -6,9 +6,13 @@ import Membership from "@/models/Membership.Model";
 import Donation from "@/models/Donation.Model";
 import Income from "@/models/Income.Model";
 import mongoose from "mongoose";
+import { requireAdmin } from "@/lib/apiAuth";
 
 export async function GET(request: Request) {
 	try {
+		const auth = await requireAdmin();
+		if (auth.response) return auth.response;
+
 		await connectDB();
 		const { searchParams } = new URL(request.url);
 		const eventId = searchParams.get('eventId');

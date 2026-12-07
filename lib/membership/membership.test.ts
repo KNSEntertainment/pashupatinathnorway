@@ -7,6 +7,7 @@ import {
 	calculateAgeFromPersonalNumber,
 	evaluateBirthdayForPersonalNumber,
 	findTodaysBirthdayMembers,
+	findUpcomingBirthdayMembers,
 	MISSING_FODSELSNUMMER_COLUMN_ERROR,
 	getAvailableReportingYears,
 	getMembershipTypeBadgeClass,
@@ -476,4 +477,81 @@ export function runMembershipUnitTests(): void {
 	assert.equal(osloDec7FromUtcLateNight.date, "2026-12-07");
 	assert.equal(osloDec7FromUtcLateNight.birthdayMembers.length, 1);
 	assert.equal(osloDec7FromUtcLateNight.birthdayMembers[0].age, 16);
+
+	// 12. Upcoming birthdays include today (daysUntilBirthday === 0) at any time of day,
+	// calculate turning age accurately, and track birthdayWishSent per target birthday year
+	const middayDec7Oslo = new Date("2026-12-07T12:02:03Z"); // 13:02 CET on 2026-12-07
+	const upcomingResult = findUpcomingBirthdayMembers(
+		[
+			{
+				_id: "u-today-sent",
+				firstName: "Sita",
+				middleName: "Shiwani",
+				lastName: "Shrestha",
+				email: "sitastha280@gmail.com",
+				personalNumber: "07128122227",
+				membershipType: "Executive",
+				membershipStatus: "approved",
+				lastBirthdayEmailYear: 2026,
+				lastBirthdayEmailSentAt: "2026-12-07T11:45:00.000Z",
+			},
+			{
+				_id: "u-today-unsent",
+				firstName: "Hari",
+				lastName: "Today",
+				email: "hari@example.com",
+				personalNumber: "07129012345",
+				membershipType: "Active",
+				membershipStatus: "approved",
+				lastBirthdayEmailYear: 2025,
+			},
+			{
+				_id: "u-next-year-jan",
+				firstName: "Jan",
+				lastName: "Member",
+				email: "jan@example.com",
+				personalNumber: "02019512345", // Jan 2, 1995 (26 days away on Dec 7)
+				membershipType: "General",
+				membershipStatus: "pending",
+				lastBirthdayEmailYear: 2026, // Sent in Jan 2026; not yet sent for Jan 2027
+			},
+			{
+				_id: "u-yesterday",
+				firstName: "Past",
+				lastName: "Birthday",
+				email: "past@example.com",
+				personalNumber: "06129012345",
+				membershipType: "General",
+				membershipStatus: "approved",
+			},
+			{
+				_id: "u-blocked",
+				firstName: "Blocked",
+				lastName: "Member",
+				email: "blocked@example.com",
+				personalNumber: "07129099999",
+				membershipType: "General",
+				membershipStatus: "blocked",
+			},
+		],
+		{ referenceDate: middayDec7Oslo, windowDays: 30 },
+	);
+
+	assert.equal(upcomingResult.date, "2026-12-07");
+	assert.equal(upcomingResult.upcomingBirthdays.length, 3);
+	assert.equal(upcomingResult.upcomingBirthdays[0].fullName, "Hari Today");
+	assert.equal(upcomingResult.upcomingBirthdays[0].daysUntilBirthday, 0);
+	assert.equal(upcomingResult.upcomingBirthdays[0].age, 36);
+	assert.equal(upcomingResult.upcomingBirthdays[0].birthdayWishSent, false);
+
+	assert.equal(upcomingResult.upcomingBirthdays[1].fullName, "Sita Shiwani Shrestha");
+	assert.equal(upcomingResult.upcomingBirthdays[1].daysUntilBirthday, 0);
+	assert.equal(upcomingResult.upcomingBirthdays[1].age, 45);
+	assert.equal(upcomingResult.upcomingBirthdays[1].birthdayWishSent, true);
+	assert.equal(upcomingResult.upcomingBirthdays[1].lastBirthdayEmailSentAt, "2026-12-07T11:45:00.000Z");
+
+	assert.equal(upcomingResult.upcomingBirthdays[2].fullName, "Jan Member");
+	assert.equal(upcomingResult.upcomingBirthdays[2].daysUntilBirthday, 26);
+	assert.equal(upcomingResult.upcomingBirthdays[2].age, 32);
+	assert.equal(upcomingResult.upcomingBirthdays[2].birthdayWishSent, false);
 }

@@ -1,33 +1,61 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Donation from "@/models/Donation.Model";
 import { sendDonationThankYouEmail } from "@/lib/email";
+import { getAccessToken, getVippsPaymentStatus } from "@/lib/vipps";
+
+function verifyVippsWebhookSignature(rawBody: string, signatureHeader: string | null, secret: string): boolean {
+  if (!signatureHeader) return false;
+  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("base64");
+  const expectedHex = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+  const candidate = signatureHeader.trim();
+  for (const target of [expected, expectedHex]) {
+    if (candidate.length === target.length && crypto.timingSafeEqual(Buffer.from(candidate), Buffer.from(target))) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // Vipps webhook for payment status updates
-// This endpoint receives notifications from Vipps about payment status changes
-
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const rawBody = await request.text();
+    const webhookSecret = process.env.VIPPS_WEBHOOK_SECRET;
 
-    // TODO: Verify webhook signature for security
-    // In production, you should verify the signature using Vipps public key
-    // if (!isValidSignature) {
-    //   return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
-    // }
+    if (webhookSecret) {
+      const signature = request.headers.get("x-vipps-signature") || request.headers.get("authorization");
+      if (!verifyVippsWebhookSignature(rawBody, signature, webhookSecret)) {
+        return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
+      }
+    }
 
-    console.log('[VIPPS Webhook] Webhook received:', body);
-
-    // Handle different webhook events
+    const body = JSON.parse(rawBody);
     const { eventName, orderId } = body;
 
-    console.log('[VIPPS Webhook] Processing event:', { eventName, orderId });
+    if (!orderId || typeof orderId !== "string") {
+      return NextResponse.json({ error: "Invalid webhook payload" }, { status: 400 });
+    }
+
+    // Authoritatively verify payment state directly with Vipps API
+    const accessToken = await getAccessToken();
+    const vippsStatus = await getVippsPaymentStatus(accessToken, orderId);
 
     if (eventName === 'payment.completed' || eventName === 'payment.captured') {
+      if (vippsStatus.state !== "AUTHORIZED") {
+        return NextResponse.json({ error: "Payment is not authorized in Vipps" }, { status: 400 });
+      }
       await handlePaymentCompleted(orderId);
     } else if (eventName === 'payment.failed' || eventName === 'payment.cancelled') {
+      if (!["ABORTED", "EXPIRED", "TERMINATED"].includes(vippsStatus.state)) {
+        return NextResponse.json({ error: "Payment failure not confirmed in Vipps" }, { status: 400 });
+      }
       await handlePaymentFailed(orderId);
     } else if (eventName === 'payment.authorized') {
+      if (vippsStatus.state !== "AUTHORIZED") {
+        return NextResponse.json({ error: "Payment authorization not confirmed in Vipps" }, { status: 400 });
+      }
       await handlePaymentAuthorized(orderId);
     } else {
       console.log('[VIPPS Webhook] Unhandled event:', eventName);
@@ -38,7 +66,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[VIPPS Webhook] Webhook error:", error);
     return NextResponse.json({
-      error: error instanceof Error ? error.message : "Webhook processing failed"
+      error: "Webhook processing failed"
     }, { status: 500 });
   }
 }

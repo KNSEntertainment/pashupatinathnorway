@@ -4,9 +4,13 @@ import Income from "@/models/Income.Model";
 import Expense from "@/models/Expense.Model";
 import Budget from "@/models/Budget.Model";
 import Donation from "@/models/Donation.Model";
+import { requireAdmin } from "@/lib/apiAuth";
 
 export async function GET(request: Request) {
 	try {
+		const auth = await requireAdmin();
+		if (auth.response) return auth.response;
+
 		await connectDB();
 		const { searchParams } = new URL(request.url);
 		const filter = searchParams.get('filter') || '1month';

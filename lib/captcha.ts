@@ -1,4 +1,22 @@
 import crypto from "crypto";
+import { jwtVerify } from "jose";
+
+const CAPTCHA_JWT_SECRET = new TextEncoder().encode(
+	process.env.NEXTAUTH_SECRET || process.env.ENCRYPTION_KEY || "fallback-captcha-secret"
+);
+
+export async function verifyCaptchaJwt(token?: string, answer?: string): Promise<boolean> {
+	if (!token || !answer || typeof token !== "string" || typeof answer !== "string") {
+		return false;
+	}
+	try {
+		const { payload } = await jwtVerify(token, CAPTCHA_JWT_SECRET);
+		const expected = typeof payload.answer === "string" ? payload.answer : "";
+		return Boolean(expected) && answer.trim() === expected;
+	} catch {
+		return false;
+	}
+}
 
 type CaptchaPayload = {
 	answer: string;

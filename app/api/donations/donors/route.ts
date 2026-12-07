@@ -8,12 +8,21 @@ export async function GET(request: Request) {
 		
 		// Parse query parameters for pagination
 		const { searchParams } = new URL(request.url);
-		const page = parseInt(searchParams.get('page') || '1');
-		const limit = parseInt(searchParams.get('limit') || '20');
-		const sortBy = searchParams.get('sortBy') || 'amount';
-		const sortOrder = searchParams.get('sortOrder') || 'desc';
+		const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
+		const limit = Math.min(1000, Math.max(1, parseInt(searchParams.get('limit') || '20') || 20));
+		const rawSortBy = searchParams.get('sortBy') || 'amount';
+		const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
 		const filter = searchParams.get('filter'); // all, named, anonymous
 		const search = searchParams.get('search');
+
+		const sortFieldMap: Record<string, string> = {
+			amount: 'amount',
+			date: 'createdAt',
+			createdAt: 'createdAt',
+			name: 'donorName',
+			donorName: 'donorName',
+		};
+		const sortBy = sortFieldMap[rawSortBy] || 'amount';
 		
 		// Calculate skip for pagination
 		const skip = (page - 1) * limit;
@@ -28,9 +37,10 @@ export async function GET(request: Request) {
 			query.isAnonymous = false;
 		}
 		
-		// Add search filter
-		if (search) {
-			query.donorName = { $regex: search, $options: 'i' };
+		// Add search filter (escaped regex, never match anonymous donor names)
+		if (search && search.trim()) {
+			const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			query.donorName = { $regex: escapedSearch, $options: 'i' };
 		}
 		
 		// Build sort object
@@ -40,23 +50,20 @@ export async function GET(request: Request) {
 		// Get total count for pagination
 		const totalCount = await Donation.countDocuments(query);
 		
-		// Fetch paginated donations
+		// Fetch paginated donations (only public fields - never expose email, phone, or address)
 		const donations = await Donation.find(query)
-			.select("donorName donorEmail donorPhone address amount message isAnonymous paymentStatus createdAt")
+			.select("donorName amount message isAnonymous paymentStatus createdAt")
 			.sort(sort)
 			.skip(skip)
 			.limit(limit)
 			.lean();
 		
-		// Format the donor data
+		// Format the donor data without any private PII
 		const donorList = donations.map(donation => ({
 			name: donation.isAnonymous ? "Anonymous Donor" : donation.donorName,
 			amount: donation.amount,
 			isAnonymous: donation.isAnonymous,
 			date: donation.createdAt,
-			email: donation.donorEmail,
-			phone: donation.donorPhone,
-			address: donation.address,
 			message: donation.message,
 			paymentStatus: donation.paymentStatus
 		}));

@@ -25,7 +25,9 @@ export async function PUT(request, { params }) {
 				}
 			}
 		}
-		const updatedUser = await User.findByIdAndUpdate(id, updateData, { new: true });
+		const updatedUser = await User.findByIdAndUpdate(id, updateData, { new: true }).select(
+			"-password -resetToken -resetTokenExpiry -setupToken -setupTokenExpiry -emailVerificationToken -emailVerificationTokenExpiry",
+		);
 		if (!updatedUser) {
 			return NextResponse.json({ success: false, error: "User not found" }, { status: 404 });
 		}

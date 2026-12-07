@@ -1,17 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { jwtVerify } from "jose";
-
-const JWT_SECRET = new TextEncoder().encode(
-	process.env.NEXTAUTH_SECRET || process.env.ENCRYPTION_KEY || "fallback-captcha-secret"
-);
-
-interface CaptchaPayload {
-	answer: string;
-	question: string;
-	exp: number;
-	iat: number;
-	[key: string]: unknown;
-}
+import { verifyCaptchaJwt } from "@/lib/captcha";
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,12 +12,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verify JWT token and extract captcha data
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    const captchaData = payload as CaptchaPayload;
-    
-    // Check if the answer matches
-    const isValid = answer.trim() === captchaData.answer;
+    const isValid = await verifyCaptchaJwt(token, answer);
 
     return NextResponse.json({ valid: isValid });
   } catch (error) {

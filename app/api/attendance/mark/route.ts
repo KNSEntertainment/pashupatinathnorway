@@ -3,9 +3,13 @@ import mongoose from 'mongoose';
 import Membership from '@/models/Membership.Model';
 import Event from '@/models/Event.Model';
 import Attendance from '@/models/Attendance.Model';
+import { requireAdmin } from '@/lib/apiAuth';
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const { personalNumber, eventId, markedBy, notes, scannerName, scannerRole } = await request.json();
 
     if (!personalNumber || !eventId || !markedBy) {
@@ -143,6 +147,9 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const eventId = searchParams.get('eventId');
 

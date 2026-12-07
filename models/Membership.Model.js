@@ -67,7 +67,13 @@ const MembershipSchema = new mongoose.Schema({
 	generalMemberSince: { type: Date },
 	activeMemberSince: { type: Date },
 	age16PromotionEmailSentAt: { type: Date },
+	lastBirthdayEmailYear: { type: Number },
+	lastBirthdayEmailSentAt: { type: Date },
 	createdAt: { type: Date, default: Date.now },
 });
+
+if (mongoose.models.Membership && !mongoose.models.Membership.schema.path("lastBirthdayEmailYear")) {
+	mongoose.deleteModel("Membership");
+}
 
 export default mongoose.models.Membership || mongoose.model("Membership", MembershipSchema);

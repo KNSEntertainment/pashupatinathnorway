@@ -7,15 +7,25 @@ import { uploadToCloudinary, deleteFromCloudinary } from "@/utils/saveFileToClou
 
 export async function GET(req: NextRequest) {
 	try {
+		const session = await getServerSession(authOptions);
+		if (!session?.user?.email) {
+			return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+		}
+
 		await connectDB();
 
 		const email = req.nextUrl.searchParams.get("email");
-		if (!email) {
-			return NextResponse.json({ error: "Email parameter is required" }, { status: 400 });
+		const targetEmail = (email || session.user.email).trim().toLowerCase();
+
+		if (
+			session.user.role !== "admin" &&
+			targetEmail !== session.user.email.trim().toLowerCase()
+		) {
+			return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 		}
 
 		// Fetch membership with the given email
-		const membership = await Membership.findOne({ email });
+		const membership = await Membership.findOne({ email: targetEmail }).select("profilePhoto");
 		if (!membership) {
 			return NextResponse.json({ error: "Membership not found" }, { status: 404 });
 		}
@@ -26,7 +36,7 @@ export async function GET(req: NextRequest) {
 		});
 	} catch (error: unknown) {
 		console.error("Error fetching profile photo:", error);
-		return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to fetch profile photo" }, { status: 500 });
+		return NextResponse.json({ error: "Failed to fetch profile photo" }, { status: 500 });
 	}
 }
 

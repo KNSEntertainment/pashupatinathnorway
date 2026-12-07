@@ -4,6 +4,7 @@ import Event from "@/models/Event.Model";
 import EventRegistration from "@/models/EventRegistration.Model";
 import Membership from "@/models/Membership.Model";
 import mongoose from "mongoose";
+import { requireAuthenticatedMember } from "@/lib/apiAuth";
 
 // Define interfaces for better type safety
 interface PopulatedEventRegistration {
@@ -51,12 +52,21 @@ interface PopulatedEvent {
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAuthenticatedMember();
+    if (auth.response) return auth.response;
+
     await connectDB();
     const { searchParams } = new URL(request.url);
-    const email = searchParams.get('email');
+    const requestedEmail = searchParams.get('email')?.trim().toLowerCase();
+    const sessionEmail = auth.session?.user?.email?.trim().toLowerCase() || "";
+    const email = requestedEmail || sessionEmail;
     
     if (!email) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
+    }
+
+    if (auth.session?.user?.role !== "admin" && email !== sessionEmail) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     // Check if user has an active membership

@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectMongoDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
+import { requireAdmin } from "@/lib/apiAuth";
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("query");
 
@@ -13,8 +17,9 @@ export async function GET(request: NextRequest) {
 
     await connectMongoDB();
 
-    // Search for members by name, email, phone, or personal number
-    const searchRegex = new RegExp(query.trim(), "i");
+    // Escape regex special characters to prevent ReDoS and wildcard dumps
+    const escapedQuery = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const searchRegex = new RegExp(escapedQuery, "i");
     
     const members = await Membership.find({
       $or: [

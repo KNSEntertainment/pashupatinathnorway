@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import Event from '@/models/Event.Model';
+import { requireAdmin } from '@/lib/apiAuth';
 
 export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
     const { enableAttendance, attendanceStatus, maxAttendees } = await request.json();
 

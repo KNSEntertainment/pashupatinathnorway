@@ -1,12 +1,13 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import VerificationCode from "@/models/VerificationCode.Model";
 import { sendMembershipLookupVerificationEmail } from "@/lib/email";
 
-// Generate 6-digit verification code
+// Generate cryptographically secure 6-digit verification code
 function generateVerificationCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 }
 
 export async function POST(request: Request) {

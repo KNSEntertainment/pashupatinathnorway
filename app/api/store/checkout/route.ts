@@ -25,91 +25,122 @@ export async function POST(request: Request) {
 	try {
 		await connectDB();
 
-		const { customerInfo, items, total, subtotal, tax, shipping, currency, notes, locale = 'en' } = await request.json();
+		const { customerInfo, items, notes, locale = 'en' } = await request.json();
 
 		// Validate required fields
 		if (!customerInfo || !customerInfo.name || !customerInfo.email || !customerInfo.phone) {
 			return NextResponse.json({ error: "Customer information is required" }, { status: 400 });
 		}
 
-		if (!items || items.length === 0) {
+		if (!Array.isArray(items) || items.length === 0) {
 			return NextResponse.json({ error: "No items in cart" }, { status: 400 });
 		}
 
-		// Validate products and get product snapshots
-		const productIds = items.map((item: CheckoutItem) => item.product._id);
-		const products = await Product.find({ _id: { $in: productIds }, isActive: true });
+		// Validate quantities
+		for (const item of items as CheckoutItem[]) {
+			if (!item?.product?._id || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) {
+				return NextResponse.json({ error: "Invalid cart item or quantity" }, { status: 400 });
+			}
+		}
 
-		if (products.length !== items.length) {
+		// Fetch authoritative product records from database (never trust client prices)
+		const uniqueProductIds = Array.from(new Set(items.map((item: CheckoutItem) => String(item.product._id))));
+		const products = await Product.find({ _id: { $in: uniqueProductIds }, isActive: true });
+
+		if (products.length !== uniqueProductIds.length) {
 			return NextResponse.json({ error: "Some products are not available" }, { status: 400 });
 		}
 
-		// Check stock availability
-		for (const item of items) {
-			const product = products.find(p => p._id.toString() === item.product._id);
+		const productMap = new Map(products.map((p) => [p._id.toString(), p]));
+
+		// Check stock availability against aggregated quantities per product
+		const requestedQtyByProduct = new Map<string, number>();
+		for (const item of items as CheckoutItem[]) {
+			const pid = String(item.product._id);
+			requestedQtyByProduct.set(pid, (requestedQtyByProduct.get(pid) || 0) + item.quantity);
+		}
+		for (const [pid, totalQty] of requestedQtyByProduct.entries()) {
+			const product = productMap.get(pid);
 			if (!product) {
-				return NextResponse.json({ error: `Product not found: ${item.product._id}` }, { status: 400 });
+				return NextResponse.json({ error: `Product not found: ${pid}` }, { status: 400 });
 			}
-			
-			if (!product.isDigital && product.stockQuantity !== undefined && item.quantity > product.stockQuantity) {
+			if (!product.isDigital && product.stockQuantity !== undefined && totalQty > product.stockQuantity) {
 				return NextResponse.json({ error: `Not enough stock for ${product.name.en}` }, { status: 400 });
 			}
 		}
 
-		// Create order record
-		const orderItems = items.map((item: CheckoutItem) => {
-			const product = products.find(p => p._id.toString() === item.product._id);
+		// Compute authoritative totals server-side from database Product prices
+		const currency = "NOK";
+		let hasPhysicalProduct = false;
+		let computedSubtotal = 0;
+
+		const orderItems = (items as CheckoutItem[]).map((item) => {
+			const product = productMap.get(String(item.product._id))!;
+			const unitPrice = Number(product.price);
+			if (!product.isDigital) {
+				hasPhysicalProduct = true;
+			}
+			computedSubtotal += unitPrice * item.quantity;
 			return {
-				product: item.product._id,
+				product: product._id,
 				quantity: item.quantity,
-				price: item.product.price,
+				price: unitPrice,
 				variant: item.variant,
 				productSnapshot: {
 					name: product.name,
 					imageUrl: product.imageUrl,
-					type: product.type
-				}
+					type: product.type,
+					isDigital: product.isDigital,
+				},
 			};
 		});
+
+		const computedTax = Math.round(computedSubtotal * 0.25 * 100) / 100;
+		const computedShipping = hasPhysicalProduct ? 50 : 0;
+		const computedTotal = Math.round((computedSubtotal + computedTax + computedShipping) * 100) / 100;
 
 		const order = await Order.create({
 			customerInfo,
 			items: orderItems,
-			subtotal,
-			tax,
-			shipping,
-			total,
+			subtotal: computedSubtotal,
+			tax: computedTax,
+			shipping: computedShipping,
+			total: computedTotal,
 			currency,
 			paymentMethod: "stripe",
 			paymentStatus: "pending",
 			status: "pending",
-			notes
+			notes,
 		});
 
-		// Create Stripe line items
-		const lineItems = items.map((item: CheckoutItem) => ({
-			price_data: {
-				currency: currency.toLowerCase(),
-				product_data: {
-					name: item.product.name.en || item.product.name['en'],
-					description: item.product.description?.en || item.product.description?.['en'] || '',
-					images: [item.product.imageUrl],
+		// Create Stripe line items using authoritative database prices
+		const lineItems = (items as CheckoutItem[]).map((item) => {
+			const product = productMap.get(String(item.product._id))!;
+			return {
+				price_data: {
+					currency: currency.toLowerCase(),
+					product_data: {
+						name: product.name.en || "Product",
+						description: product.description?.en || "",
+						images: product.imageUrl ? [product.imageUrl] : [],
+					},
+					unit_amount: Math.round(Number(product.price) * 100), // Convert to øre
 				},
-				unit_amount: item.product.price * 100, // Convert to øre
-			},
-			quantity: item.quantity,
-		}));
+				quantity: item.quantity,
+			};
+		});
 
 		// Add shipping as a separate line item if applicable
-		if (shipping > 0) {
+		if (computedShipping > 0) {
 			lineItems.push({
 				price_data: {
 					currency: currency.toLowerCase(),
 					product_data: {
 						name: "Shipping",
 						description: "Standard shipping for physical products",
+						images: [],
 					},
-					unit_amount: shipping * 100,
+					unit_amount: computedShipping * 100,
 				},
 				quantity: 1,
 			});

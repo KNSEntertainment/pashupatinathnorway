@@ -105,8 +105,63 @@ async function sendMemberWelcomeEmail(member: MemberDocument, familyMembers: str
 	}
 }
 
+const SAFE_MEMBER_EXCLUDE =
+	"-password -passwordSetupToken -passwordSetupTokenExpiry -passwordResetToken -emailVerificationToken -emailVerificationTokenExpiry";
+
+const PUBLIC_BOARD_FIELDS =
+	"_id firstName middleName lastName membershipType position displayOrder";
+
+const PUBLIC_BOARD_TYPES = new Set(["Executive", "Advisor"]);
+
+const RESTRICTED_SIGNUP_FIELDS = [
+	"_id",
+	"membershipId",
+	"membershipType",
+	"membershipStatus",
+	"password",
+	"passwordSetupToken",
+	"passwordSetupTokenExpiry",
+	"passwordResetToken",
+	"passwordResetTokenExpiry",
+	"pendingEmail",
+	"emailVerificationToken",
+	"emailVerificationTokenExpiry",
+	"osloVerificationStatus",
+	"osloVerificationReason",
+	"osloVerificationNote",
+	"osloVerificationUpdatedAt",
+	"lastBrregCheckedYear",
+	"lastBrregVerifiedYear",
+	"pendingApprovalEmail",
+	"approvalEmailSentAt",
+	"brregHistory",
+	"displayOrder",
+	"boardTermStart",
+	"generalMemberSince",
+	"activeMemberSince",
+	"age16PromotionEmailSentAt",
+	"lastBirthdayEmailYear",
+	"lastBirthdayEmailSentAt",
+];
+
+function stripSensitiveMemberFields(doc: { toObject?: () => Record<string, unknown> } & Record<string, unknown>) {
+	const obj = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
+	delete obj.password;
+	delete obj.passwordSetupToken;
+	delete obj.passwordSetupTokenExpiry;
+	delete obj.passwordResetToken;
+	delete obj.passwordResetTokenExpiry;
+	delete obj.emailVerificationToken;
+	delete obj.emailVerificationTokenExpiry;
+	return obj;
+}
+
 export async function GET(req: NextRequest) {
 	await connectDB();
+	const session = await getServerSession(authOptions);
+	const isAdmin = session?.user?.role === "admin";
+	const sessionEmail = session?.user?.email?.trim().toLowerCase() || "";
+
 	const { searchParams } = new URL(req.url);
 	const email = searchParams.get("email");
 	const personalNumber = searchParams.get("personalNumber");
@@ -114,31 +169,46 @@ export async function GET(req: NextRequest) {
 	const portal = searchParams.get("portal") === "1";
 
 	if (email) {
+		const normalizedEmail = email.trim().toLowerCase();
+		const isOwner = Boolean(sessionEmail && sessionEmail === normalizedEmail);
+
+		if (!isAdmin && !isOwner) {
+			// Public signup form only needs to know whether the email is already registered
+			const existing = await Membership.findOne({ email: normalizedEmail }).select("_id").lean();
+			return NextResponse.json(existing ? [{ exists: true }] : []);
+		}
+
 		// For logged-in portal requests, exclude Children records so shared parent emails never collide
 		if (portal) {
 			const approvedAdult = await Membership.findOne({
-				email,
+				email: normalizedEmail,
 				membershipType: { $ne: "Children" },
 				membershipStatus: "approved",
-			});
+			}).select(SAFE_MEMBER_EXCLUDE);
 			if (approvedAdult) {
 				return NextResponse.json([approvedAdult]);
 			}
 			const anyAdult = await Membership.findOne({
-				email,
+				email: normalizedEmail,
 				membershipType: { $ne: "Children" },
-			});
+			}).select(SAFE_MEMBER_EXCLUDE);
 			return NextResponse.json(anyAdult ? [anyAdult] : []);
 		}
 
-		// Check if email exists
-		const membership = await Membership.findOne({ email });
+		// Return own/admin-requested membership without password or secret tokens
+		const membership = await Membership.findOne({ email: normalizedEmail }).select(SAFE_MEMBER_EXCLUDE);
 		return NextResponse.json(membership ? [membership] : []);
 	}
 
 	if (personalNumber) {
-		// Check if personal number exists and return full membership data
-		const membership = await Membership.findOne({ personalNumber });
+		const normalizedPN = normalizePersonalNumber(personalNumber);
+		if (!isAdmin) {
+			// Public signup form only needs existence check, never PII
+			const existing = await Membership.findOne({ personalNumber: normalizedPN }).select("_id").lean();
+			return NextResponse.json({ membership: existing ? { exists: true } : null });
+		}
+
+		const membership = await Membership.findOne({ personalNumber: normalizedPN }).select(SAFE_MEMBER_EXCLUDE);
 		if (membership) {
 			return NextResponse.json({ membership });
 		} else {
@@ -146,11 +216,19 @@ export async function GET(req: NextRequest) {
 		}
 	}
 
-	const query: { membershipType?: { $in: string[] } } = {};
+	const query: { membershipType?: { $in: string[] }; membershipStatus?: string } = {};
+	let requestedTypes: string[] = [];
 	if (type) {
 		// Support comma-separated types (e.g., "Executive,Advisor")
-		const types = type.split(",").map((t) => t.trim());
-		query.membershipType = { $in: types };
+		requestedTypes = type.split(",").map((t) => t.trim()).filter(Boolean);
+		query.membershipType = { $in: requestedTypes };
+	}
+
+	const isPublicBoardQuery =
+		requestedTypes.length > 0 && requestedTypes.every((t) => PUBLIC_BOARD_TYPES.has(t));
+
+	if (!isAdmin && !isPublicBoardQuery) {
+		return NextResponse.json({ error: "Unauthorized. Admin access required." }, { status: 401 });
 	}
 
 	// Return filtered memberships if type filter provided, otherwise all memberships
@@ -165,7 +243,13 @@ export async function GET(req: NextRequest) {
 		};
 	}
 
-	const memberships = await Membership.find(query).sort(sortOptions);
+	if (!isAdmin && isPublicBoardQuery) {
+		query.membershipStatus = "approved";
+		const boardMembers = await Membership.find(query).select(PUBLIC_BOARD_FIELDS).sort(sortOptions);
+		return NextResponse.json(boardMembers);
+	}
+
+	const memberships = await Membership.find(query).select(SAFE_MEMBER_EXCLUDE).sort(sortOptions);
 	return NextResponse.json(memberships);
 }
 
@@ -178,7 +262,14 @@ export async function POST(req: NextRequest) {
 		const isAdmin = session?.user?.role === "admin";
 
 		// Extract family members from the main application data
-		const { familyMembers = [], ...mainApplicantData } = data;
+		const { familyMembers = [], ...rawApplicantData } = data;
+		const mainApplicantData = { ...rawApplicantData };
+
+		if (!isAdmin) {
+			for (const field of RESTRICTED_SIGNUP_FIELDS) {
+				delete mainApplicantData[field];
+			}
+		}
 
 		// Validate main applicant phone number (8 digits)
 		if (!mainApplicantData.phone) {
@@ -332,8 +423,8 @@ export async function POST(req: NextRequest) {
 
 		return NextResponse.json(
 			{
-				mainMembership,
-				familyMemberships,
+				mainMembership: stripSensitiveMemberFields(mainMembership),
+				familyMemberships: familyMemberships.map(stripSensitiveMemberFields),
 				totalMembers: 1 + familyMemberships.length,
 			},
 			{ status: 201 },

@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import User from "@/models/User.Model";
 import Publication from "@/models/Publication.Model";
+import { getMembershipTypeConfig } from "@/lib/membership";
 
 // Connect to MongoDB
 connectDB();
@@ -19,6 +20,21 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         { error: "Publication not found" },
         { status: 404 }
       );
+    }
+
+    const levels: string[] = Array.isArray(publication.accessLevels) ? publication.accessLevels : [];
+    if (!levels.includes("all")) {
+      const session = await getServerSession(authOptions);
+      if (!session?.user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      if (session.user.role !== "admin") {
+        const config = getMembershipTypeConfig(session.user.membershipType);
+        const memberLevel = config?.publicationAccessLevel || "general_members";
+        if (!levels.includes(memberLevel)) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+      }
     }
     
     return NextResponse.json({ publication });

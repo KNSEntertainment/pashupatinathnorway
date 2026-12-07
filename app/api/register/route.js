@@ -2,25 +2,33 @@ import connectDB from "@/lib/mongodb";
 import User from "@/models/User.Model";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/apiAuth";
 
 export async function POST(req) {
+	const auth = await requireAdmin();
+	if (auth.response) return auth.response;
+
 	// Connect to the database
 	await connectDB();
 
 	try {
 		const data = await req.json();
-		console.log(data);
 
 		const { fullName, email, userName, password, role } = data;
 		if (!fullName || !email || !userName || !password) {
 			return NextResponse.json({ error: "All fields are required." }, { status: 400 });
 		}
 
-		const allowedRoles = ["admin"];
-		const userRole = allowedRoles.includes(role) ? role : "admin";
+		if (typeof password !== "string" || password.length < 8) {
+			return NextResponse.json({ error: "Password must be at least 8 characters long." }, { status: 400 });
+		}
+
+		const normalizedEmail = String(email).trim().toLowerCase();
+		const allowedRoles = ["user", "admin"];
+		const userRole = allowedRoles.includes(role) ? role : "user";
 
 		// Check if the email already exists
-		const existingUser = await User.findOne({ email });
+		const existingUser = await User.findOne({ email: normalizedEmail });
 		if (existingUser) {
 			return NextResponse.json({ error: "Email already in use." }, { status: 400 });
 		}
@@ -30,9 +38,9 @@ export async function POST(req) {
 
 		// Create a new user
 		const newUser = new User({
-			fullName,
-			email,
-			userName,
+			fullName: String(fullName).trim(),
+			email: normalizedEmail,
+			userName: String(userName).trim(),
 			password: hashedPassword,
 			role: userRole,
 		});

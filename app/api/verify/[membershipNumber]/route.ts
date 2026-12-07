@@ -3,12 +3,16 @@ import mongoose from 'mongoose';
 import Membership from '@/models/Membership.Model';
 import Event from '@/models/Event.Model';
 import Attendance from '@/models/Attendance.Model';
+import { requireAdmin } from '@/lib/apiAuth';
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ membershipNumber: string }> }
 ) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const { membershipNumber } = await context.params;
 
     if (!membershipNumber) {
@@ -114,6 +118,9 @@ export async function POST(
   context: { params: Promise<{ membershipNumber: string }> }
 ) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const { membershipNumber } = await context.params;
     const { eventId, markedBy, notes, scannerName, scannerRole } = await request.json();
 

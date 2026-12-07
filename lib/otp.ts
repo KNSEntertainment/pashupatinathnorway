@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Twilio } from 'twilio';
 import connectDB from '@/lib/mongodb';
 import PhoneOTP from '@/models/PhoneOTP.Model';
@@ -30,7 +31,7 @@ function buildOtpScopeQuery(formattedPhone: string, purpose: string) {
 }
 
 export function generateOTP(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  return crypto.randomInt(1000, 10000).toString();
 }
 
 export async function sendOTP(phoneNumber: string, options: OTPOptions = {}): Promise<{ success: boolean; error?: string }> {
@@ -65,8 +66,12 @@ export async function sendOTP(phoneNumber: string, options: OTPOptions = {}): Pr
       return { success: false, error: 'Twilio client not initialized' };
     }
 
-    // Connect to database and store OTP in MongoDB
+    // Connect to database, enforce 60-second cooldown per phone/purpose, and store OTP in MongoDB
     await connectDB();
+    const recentOtp = await PhoneOTP.findOne(scopeQuery).sort({ createdAt: -1 }).lean<{ createdAt?: Date } | null>();
+    if (recentOtp?.createdAt && Date.now() - new Date(recentOtp.createdAt).getTime() < 60 * 1000) {
+      return { success: false, error: 'Please wait 60 seconds before requesting another verification code.' };
+    }
     await PhoneOTP.deleteMany(scopeQuery);
     await PhoneOTP.create({
       phoneNumber: formattedPhone,

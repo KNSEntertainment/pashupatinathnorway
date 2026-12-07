@@ -5,11 +5,14 @@ import User from "@/models/User.Model";
 import Publication from "@/models/Publication.Model";
 import connectDB from "@/lib/mongodb";
 import mongoose from "mongoose";
+import { getMembershipTypeConfig } from "@/lib/membership";
 
 // GET all publications
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
+    const session = await getServerSession(authOptions);
+    const isAdmin = session?.user?.role === "admin";
     
     const { searchParams } = new URL(request.url);
     const type = searchParams.get('type');
@@ -30,22 +33,35 @@ export async function GET(request: NextRequest) {
       query.language = language;
     }
     
-    // If this is a public request, only show publications with "all" access level
-    if (isPublic) {
+    // Enforce server-side publication access levels based on session role / membershipType
+    if (!session?.user) {
       query.accessLevels = 'all';
+    } else if (!isAdmin) {
+      const config = getMembershipTypeConfig(session.user.membershipType);
+      const allowedLevels = new Set<string>(['all', config?.publicationAccessLevel || 'general_members']);
+      if (isPublic) {
+        query.accessLevels = 'all';
+      } else if (memberAccess) {
+        const requested = memberAccess.split(',').filter((level) => allowedLevels.has(level));
+        query.accessLevels = { $in: requested.length > 0 ? requested : ['all'] };
+      } else {
+        query.accessLevels = { $in: Array.from(allowedLevels) };
+      }
+    } else {
+      if (isPublic) {
+        query.accessLevels = 'all';
+      } else if (memberAccess) {
+        const accessLevels = memberAccess.split(',');
+        query.accessLevels = { $in: accessLevels };
+      }
     }
     
-    // If this is a member request, filter by member access levels
-    if (memberAccess) {
-      const accessLevels = memberAccess.split(',');
-      query.accessLevels = { $in: accessLevels };
-    }
     
-    
-    if (search) {
+    if (search && search.trim()) {
+      const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { title: { $regex: escapedSearch, $options: 'i' } },
+        { description: { $regex: escapedSearch, $options: 'i' } }
       ];
     }
     

@@ -25,7 +25,8 @@ jobs:
           # Call the API endpoint to process scheduled broadcasts
           response=$(curl -s -w "\n%{http_code}" -X GET --max-time 180 \
             "https://nepalihindu.no/api/broadcast/process-scheduled" \
-            -H "Content-Type: application/json")
+            -H "Content-Type: application/json" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}")
           curl_exit=$?
 
           if [ $curl_exit -ne 0 ]; then
