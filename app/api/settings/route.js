@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Setting from "@/models/Setting.Model";
 import { uploadToCloudinary } from "@/utils/saveFileToCloudinaryUtils";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireWebContentAccess } from "@/lib/apiAuth";
 
 export async function POST(request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Values from "@/models/Values.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireWebContentAccess } from "@/lib/apiAuth";
 
 interface MultilingualField {
 	en: string;
@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
 // POST - Create or update values content
 export async function POST(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

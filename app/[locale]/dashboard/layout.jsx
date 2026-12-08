@@ -9,7 +9,7 @@ import { menuCategories } from "@/components/DashboardMenuItems";
 import { useMembershipData } from "@/hooks/useMembershipData";
 import { Menu, X } from "lucide-react";
 import UniversalLoader from "@/components/ui/UniversalLoader";
-import { canAccessDashboard, canAccessDashboardMenuRole, isRestrictedDashboardPath } from "@/lib/roles";
+import { canAccessDashboard, canAccessDashboardMenuItem, getDashboardLandingPath, isRestrictedDashboardPath } from "@/lib/roles";
 
 function DashboardLayoutContent({ children }) {
 	const { activeMenu } = useActiveMenu();
@@ -49,9 +49,9 @@ function DashboardLayoutContent({ children }) {
 			router.replace(`/${locale}/profile`);
 			return;
 		}
-		// Redirect users who cannot access membership pages (e.g. Post role) back to dashboard
+		// Redirect users who cannot access restricted paths (e.g. Post, Treasurer, Web Update) back to their landing page
 		if (isRestrictedDashboardPath(pathname, session.user.role)) {
-			router.replace(`/${locale}/dashboard`);
+			router.replace(getDashboardLandingPath(session.user.role, locale));
 			return;
 		}
 	}, [status, session, isExecutive, membershipLoading, router, pathname, locale]);
@@ -118,7 +118,7 @@ function DashboardLayoutContent({ children }) {
 							</div>
 							
 							{menuCategories
-								.filter((category) => canAccessDashboardMenuRole(session.user.role, category.role, isExecutive))
+								.filter((category) => canAccessDashboardMenuItem(session.user.role, { categoryId: category.id, menuRole: category.role, isExecutive }))
 								.map((category) => {
 									const CategoryIcon = category.icon;
 									const isExpanded = expandedCategories.has(category.id);
@@ -149,7 +149,7 @@ function DashboardLayoutContent({ children }) {
 											{isExpanded && (
 												<div className="ml-2 border-l border-gray-200">
 													{category.items
-														.filter((item) => canAccessDashboardMenuRole(session.user.role, item.role, isExecutive))
+														.filter((item) => canAccessDashboardMenuItem(session.user.role, { categoryId: category.id, itemId: item.id, menuRole: item.role, isExecutive }))
 														.map((item) => {
 															const ItemIcon = item.icon;
 															const isActive = activeMenu === item.id;
@@ -183,13 +183,13 @@ function DashboardLayoutContent({ children }) {
 				<nav className="py-6 overflow-y-auto max-h-screen">
 					{/* Admin Menu Header */}
 					<div className="px-4 py-3 mb-4 border-b border-gray-200">
-						<Link href="/dashboard" className="block hover:bg-gray-50 rounded-lg px-2 py-1 transition-colors">
+						<Link href={getDashboardLandingPath(session.user.role, locale)} className="block hover:bg-gray-50 rounded-lg px-2 py-1 transition-colors">
 							<h2 className="text-lg font-semibold text-gray-800">Admin Dashboard</h2>
 						</Link>
 					</div>
 					
 					{menuCategories
-						.filter((category) => canAccessDashboardMenuRole(session.user.role, category.role, isExecutive))
+						.filter((category) => canAccessDashboardMenuItem(session.user.role, { categoryId: category.id, menuRole: category.role, isExecutive }))
 						.map((category) => {
 							const CategoryIcon = category.icon;
 							const isExpanded = expandedCategories.has(category.id);
@@ -220,7 +220,7 @@ function DashboardLayoutContent({ children }) {
 									{isExpanded && (
 										<div className="ml-2 border-l border-gray-200">
 											{category.items
-												.filter((item) => canAccessDashboardMenuRole(session.user.role, item.role, isExecutive))
+												.filter((item) => canAccessDashboardMenuItem(session.user.role, { categoryId: category.id, itemId: item.id, menuRole: item.role, isExecutive }))
 												.map((item) => {
 													const ItemIcon = item.icon;
 													const isActive = activeMenu === item.id;

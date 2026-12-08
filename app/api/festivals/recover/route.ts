@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Festivals from "@/models/Festivals.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireWebContentAccess } from "@/lib/apiAuth";
 
 // GET - List deleted festivals
 export async function GET() {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -26,7 +26,7 @@ export async function GET() {
 // POST - Restore deleted festival
 export async function POST(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
-import { hasAdminAccess } from "@/lib/roles";
+import { canAccessWebContent } from "@/lib/roles";
 
 interface AddSectionProps {
   onAdd: (title: string, content: string) => void;
@@ -15,8 +15,8 @@ export function AddSection({ onAdd }: AddSectionProps) {
   const [content, setContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  // Only show add functionality to admin-level users
-  const isAdmin = hasAdminAccess(session?.user?.role);
+  // Only show add functionality to admin-level and web-update users
+  const isAdmin = canAccessWebContent(session?.user?.role);
 
   if (!isAdmin) return null;
 

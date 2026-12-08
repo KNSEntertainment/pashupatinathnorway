@@ -4,7 +4,7 @@ import { sendSMS } from "@/lib/sms";
 import { sendInternalMessage } from "@/lib/internalMessages";
 import connectDB from "@/lib/mongodb";
 import { processBroadcastEmailChunk, getBroadcastEmailsSentToday, DAILY_BROADCAST_EMAIL_LIMIT, CHUNK_SIZE_PER_INVOCATION, syncBroadcastProgress } from "@/lib/broadcastQueue";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireCommunicationAccess } from "@/lib/apiAuth";
 
 export const maxDuration = 60; // Allow up to 60s for serverless execution
 
@@ -15,7 +15,7 @@ export async function GET(request) {
 		const isValidCron = cronSecret && envCronSecret && cronSecret === envCronSecret;
 
 		if (!isValidCron) {
-			const auth = await requireAdmin();
+			const auth = await requireCommunicationAccess();
 			if (auth.response) return auth.response;
 		}
 

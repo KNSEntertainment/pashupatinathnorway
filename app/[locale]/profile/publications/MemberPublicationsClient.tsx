@@ -4,7 +4,7 @@ import { Search, Download, Calendar, FileText, Filter, ChevronDown } from "lucid
 import { useSession } from "next-auth/react";
 import { getMembershipTypeConfig } from "@/lib/membership";
 import UniversalLoader from "@/components/ui/UniversalLoader";
-import { hasAdminAccess } from "@/lib/roles";
+import { canAccessWebContent, hasAdminAccess } from "@/lib/roles";
 interface Publication {
 	id: string;
 	title: string;
@@ -47,7 +47,7 @@ export default function MemberPublicationsClient() {
 		const accessLevels = ["all"]; // Everyone can see "all" access level publications
 
 		// Add role-specific access levels
-		if (hasAdminAccess(userRole)) {
+		if (hasAdminAccess(userRole) || canAccessWebContent(userRole)) {
 			accessLevels.push("executives", "advisors", "active_members", "general_members");
 		} else if (userRole === "member") {
 			const config = getMembershipTypeConfig(session.user.membershipType);

@@ -3,11 +3,11 @@ import connectDB from "@/lib/mongodb";
 import Expense from "@/models/Expense.Model";
 import Budget from "@/models/Budget.Model";
 import mongoose from "mongoose";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireFinancialsAccess } from "@/lib/apiAuth";
 
 export async function GET(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireFinancialsAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireFinancialsAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireFinancialsAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -277,7 +277,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireFinancialsAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

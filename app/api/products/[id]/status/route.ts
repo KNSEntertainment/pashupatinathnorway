@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Product from "@/models/Product.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireWebContentAccess } from "@/lib/apiAuth";
 
 interface RouteParams {
 	params: Promise<{ id: string }>;
@@ -9,7 +9,7 @@ interface RouteParams {
 
 export async function PUT(request: Request, { params }: RouteParams) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

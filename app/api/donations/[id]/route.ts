@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Donation from "@/models/Donation.Model";
 import mongoose from "mongoose";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireFinancialsAccess } from "@/lib/apiAuth";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireAdmin();
+    const auth = await requireFinancialsAccess();
     if (auth.response) return auth.response;
 
     await connectDB();
@@ -36,7 +36,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireAdmin();
+    const auth = await requireFinancialsAccess();
     if (auth.response) return auth.response;
 
     await connectDB();
@@ -216,7 +216,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireAdmin();
+    const auth = await requireFinancialsAccess();
     if (auth.response) return auth.response;
 
     await connectDB();

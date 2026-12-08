@@ -27,6 +27,8 @@ export async function PUT(request, { params }) {
 						return NextResponse.json({ success: false, error: "Invalid user role" }, { status: 400 });
 					}
 					updateData[key] = normalizedRole;
+				} else if (key === "email") {
+					updateData[key] = String(body[key]).trim().toLowerCase();
 				} else if (key !== "password") {
 					updateData[key] = body[key];
 				}

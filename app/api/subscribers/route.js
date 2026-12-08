@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Subscriber from "@/models/Subscriber.Model";
 import { sendSubscriptionThankYouEmail } from "@/lib/email";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireCommunicationAccess } from "@/lib/apiAuth";
 
 export async function GET() {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireCommunicationAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

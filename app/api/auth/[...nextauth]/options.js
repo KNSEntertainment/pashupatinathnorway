@@ -7,6 +7,37 @@ import connectDB from "@/lib/mongodb";
 import NextAuth from "next-auth";
 import { normalizeUserRole } from "@/lib/roles";
 
+function escapeRegex(value) {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildEmailQuery(rawEmail) {
+	const trimmed = String(rawEmail || "").trim();
+	const normalized = trimmed.toLowerCase();
+	if (!trimmed) return null;
+	if (trimmed === normalized) {
+		return {
+			normalized,
+			filter: {
+				$or: [
+					{ email: normalized },
+					{ email: { $regex: new RegExp(`^${escapeRegex(trimmed)}$`, "i") } },
+				],
+			},
+		};
+	}
+	return {
+		normalized,
+		filter: {
+			$or: [
+				{ email: normalized },
+				{ email: trimmed },
+				{ email: { $regex: new RegExp(`^${escapeRegex(trimmed)}$`, "i") } },
+			],
+		},
+	};
+}
+
 /** @type {import('next-auth').AuthOptions} */
 export const authOptions = {
 	session: {
@@ -28,15 +59,20 @@ export const authOptions = {
 				await connectDB();
 
 				try {
-					if (!credentials?.email) {
+					const emailQuery = buildEmailQuery(credentials?.email);
+					if (!emailQuery) {
 						throw new Error("Email is required");
 					}
 
-					// First check if it's a user account (admin, post, or user) in User model
-					const user = await User.findOne({ email: credentials.email });
+					// First check if it's a user account (admin, post, treasurer, web_update, or user) in User model
+					const user = await User.findOne(emailQuery.filter);
 					
 					if (user) {
 						console.log("Found user in User model");
+
+						if (!user.password) {
+							throw new Error("Please set your password first.");
+						}
 						
 						// Validate user password
 						const isValid = await bcrypt.compare(credentials.password, user.password);
@@ -57,7 +93,7 @@ export const authOptions = {
 
 					// If not admin, check if it's a login-eligible member in Membership model (exclude Children)
 					const member = await Membership.findOne({ 
-						email: credentials.email,
+						...emailQuery.filter,
 						membershipStatus: "approved", // Only allow approved members to login
 						membershipType: { $ne: "Children" },
 					});
@@ -65,7 +101,7 @@ export const authOptions = {
 					if (!member) {
 						// Also check if there's a member with the pending email (after email change)
 						const pendingMember = await Membership.findOne({ 
-							email: credentials.email,
+							...emailQuery.filter,
 							membershipType: { $ne: "Children" },
 							pendingEmail: { $exists: true } // Check if this email was set as pending
 						});

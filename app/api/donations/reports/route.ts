@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Donation from "@/models/Donation.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireFinancialsAccess } from "@/lib/apiAuth";
 
 // GET donation reports
 export async function GET(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireFinancialsAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

@@ -11,7 +11,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useTranslations, useLocale } from "next-intl";
 import Link from "next/link";
-import { hasAdminAccess } from "@/lib/roles";
+import { getDashboardLandingPath, isDashboardStaff } from "@/lib/roles";
 
 const InputField = memo(({ id, icon: Icon, name, value, onChange, ...props }) => (
 	<div className="relative">
@@ -84,9 +84,8 @@ export default function AuthFormContent() {
 			const session = await response.json();
 
 			// Redirect based on role using current locale
-			if (hasAdminAccess(session?.user?.role)) {
-				console.log("Redirecting admin/post user to dashboard");
-				window.location.href = `/${locale}/dashboard`;
+			if (isDashboardStaff(session?.user?.role)) {
+				window.location.href = getDashboardLandingPath(session?.user?.role, locale);
 			} else {
 				window.location.href = `/${locale}/profile`;
 			}

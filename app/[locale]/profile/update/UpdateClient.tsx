@@ -13,7 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Membership } from "@/types";
 import { getPostalCodeInfo } from "@/lib/postalCodeLookup";
 import UniversalLoader from "@/components/ui/UniversalLoader";
-import { hasAdminAccess } from "@/lib/roles";
+import { getDashboardLandingPath, isDashboardStaff } from "@/lib/roles";
 
 interface Translations {
 	title: string;
@@ -120,10 +120,9 @@ export default function UpdateClient({ translations: t }: Props) {
 			return;
 		}
 
-		// Redirect admin/post users to dashboard
-		if (hasAdminAccess(session?.user?.role)) {
-			console.log("Admin/post user, redirecting to dashboard");
-			router.push(`/${locale}/dashboard`);
+		// Redirect dashboard staff users to their dashboard landing page
+		if (isDashboardStaff(session?.user?.role)) {
+			router.push(getDashboardLandingPath(session?.user?.role, locale));
 			return;
 		}
 

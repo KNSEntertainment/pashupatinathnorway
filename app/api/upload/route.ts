@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { uploadToCloudinary } from "@/utils/saveFileToCloudinaryUtils";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireDashboardStaff } from "@/lib/apiAuth";
 
 export const config = {
 	api: {
@@ -10,7 +10,7 @@ export const config = {
 
 export async function POST(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireDashboardStaff();
 		if (auth.response) return auth.response;
 
 		const formData = await request.formData();

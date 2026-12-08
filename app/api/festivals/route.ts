@@ -585,7 +585,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import connectDB from "@/lib/mongodb";
 import Festivals from "@/models/Festivals.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireWebContentAccess } from "@/lib/apiAuth";
 import { uploadToCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 
 interface MultilingualField {
@@ -843,7 +843,7 @@ export async function GET(request: NextRequest) {
 // POST - Create new festival
 export async function POST(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -881,7 +881,7 @@ export async function POST(request: Request) {
 // PUT - Update festival
 export async function PUT(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -1133,7 +1133,7 @@ export async function PUT(request: Request) {
 
 export async function PATCH(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -1183,7 +1183,7 @@ export async function PATCH(request: NextRequest) {
 // DELETE - Soft delete festival
 export async function DELETE(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

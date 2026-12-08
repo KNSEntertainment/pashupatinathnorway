@@ -19,7 +19,7 @@ import { useTranslations } from "next-intl";
 import { completeSignOut } from "@/utils/authUtils";
 import Image from "next/image";
 import clsx from "clsx";
-import { getRoleLabel, hasAdminAccess } from "@/lib/roles";
+import { getRoleLabel, isDashboardStaff } from "@/lib/roles";
 
 type NavDropdownItem = {
     href: string;
@@ -570,7 +570,7 @@ export default function MobileMenu({
                                 <p className="text-xs text-gray-500">
                                     {user.role === "admin"
                                         ? t("admin_account")
-                                        : hasAdminAccess(user.role)
+                                        : isDashboardStaff(user.role)
                                         ? getRoleLabel(user.role)
                                         : user.isMember
                                         ? user.membershipType

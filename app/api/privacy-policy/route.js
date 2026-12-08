@@ -3,7 +3,7 @@ import connectDB from '@/lib/mongodb';
 import PrivacyPolicy from '@/models/PrivacyPolicy.Model';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/options';
-import { hasAdminAccess } from '@/lib/roles';
+import { canAccessWebContent } from '@/lib/roles';
 
 // GET - Fetch current privacy policy content
 export async function GET() {
@@ -39,7 +39,7 @@ export async function PUT(request) {
     const session = await getServerSession(authOptions);
     
     // Check if user is admin
-    if (!session?.user || !hasAdminAccess(session.user.role)) {
+    if (!session?.user || !canAccessWebContent(session.user.role)) {
       return NextResponse.json({
         success: false,
         error: 'Unauthorized - Admin access required'

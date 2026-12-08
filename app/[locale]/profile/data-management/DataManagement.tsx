@@ -12,7 +12,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { OTPModal } from "@/components/membership/OTPModal";
 import { maskPhoneNumber } from "@/lib/phone";
 import Link from "next/link";
-import { hasAdminAccess } from "@/lib/roles";
+import { getDashboardLandingPath, isDashboardStaff } from "@/lib/roles";
 
 export default function DataManagement() {
 	const router = useRouter();
@@ -70,9 +70,9 @@ export default function DataManagement() {
 			return;
 		}
 
-		// Redirect admin/post users to dashboard
-		if (hasAdminAccess(session?.user?.role)) {
-			router.push("/en/dashboard");
+		// Redirect dashboard staff users to their dashboard landing page
+		if (isDashboardStaff(session?.user?.role)) {
+			router.push(getDashboardLandingPath(session?.user?.role, "en"));
 			return;
 		}
 

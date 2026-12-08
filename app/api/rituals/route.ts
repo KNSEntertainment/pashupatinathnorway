@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Rituals from "@/models/Rituals.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireWebContentAccess } from "@/lib/apiAuth";
 import { uploadToCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 
 interface MultilingualField {
@@ -207,7 +207,7 @@ export async function GET(request: NextRequest) {
 // POST - Create new ritual
 export async function POST(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -321,7 +321,7 @@ export async function POST(request: Request) {
 // PUT - Update ritual
 export async function PUT(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -454,7 +454,7 @@ export async function PUT(request: Request) {
 // DELETE - Delete ritual
 export async function DELETE(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();

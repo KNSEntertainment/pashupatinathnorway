@@ -2,10 +2,10 @@
  * Single Source of Truth for user roles, permissions, display metadata, and route access.
  */
 
-export const USER_ROLES = ["admin", "post", "user"] as const;
+export const USER_ROLES = ["admin", "post", "treasurer", "web_update", "user"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
-export const SESSION_ROLES = ["admin", "post", "user", "member"] as const;
+export const SESSION_ROLES = ["admin", "post", "treasurer", "web_update", "user", "member"] as const;
 export type SessionRole = (typeof SESSION_ROLES)[number];
 
 export type DashboardMenuRole = "admin" | "admin_only" | "member" | "both" | "executive";
@@ -33,6 +33,20 @@ export const ROLE_CONFIG: Record<SessionRole, RoleMetadata> = {
 		label: "Post",
 		badgeClass: "bg-amber-100 text-amber-800",
 		hasAdminAccess: true,
+		canAccessMemberships: false,
+	},
+	treasurer: {
+		value: "treasurer",
+		label: "Treasurer",
+		badgeClass: "bg-emerald-100 text-emerald-800",
+		hasAdminAccess: false,
+		canAccessMemberships: false,
+	},
+	web_update: {
+		value: "web_update",
+		label: "Web Update",
+		badgeClass: "bg-indigo-100 text-indigo-800",
+		hasAdminAccess: false,
 		canAccessMemberships: false,
 	},
 	user: {
@@ -93,10 +107,44 @@ export function getRoleBadgeClass(role?: string | null): string {
 }
 
 /**
- * Full admins and Post users have dashboard/admin access.
+ * Full admins and Post users have general dashboard/admin access.
  */
 export function hasAdminAccess(role?: string | null): boolean {
 	return getRoleConfig(role)?.hasAdminAccess ?? false;
+}
+
+/**
+ * Staff roles that log into the dashboard (admin, post, treasurer, web_update).
+ */
+export function isDashboardStaff(role?: string | null): boolean {
+	const normalized = normalizeSessionRole(role);
+	return normalized === "admin" || normalized === "post" || normalized === "treasurer" || normalized === "web_update";
+}
+
+/**
+ * Default landing path inside /dashboard for a given role.
+ */
+export function getDashboardLandingPath(role?: string | null, locale: string = "en"): string {
+	const normalized = normalizeSessionRole(role);
+	if (normalized === "treasurer") return `/${locale}/dashboard/financial-dashboard`;
+	if (normalized === "web_update") return `/${locale}/dashboard/hero`;
+	return `/${locale}/dashboard`;
+}
+
+export function canAccessFinancials(role?: string | null): boolean {
+	return hasAdminAccess(role) || normalizeSessionRole(role) === "treasurer";
+}
+
+export function canAccessBookingsAndPujaris(role?: string | null): boolean {
+	return hasAdminAccess(role) || normalizeSessionRole(role) === "treasurer";
+}
+
+export function canAccessCommunication(role?: string | null): boolean {
+	return hasAdminAccess(role) || normalizeSessionRole(role) === "treasurer";
+}
+
+export function canAccessWebContent(role?: string | null): boolean {
+	return hasAdminAccess(role) || normalizeSessionRole(role) === "web_update";
 }
 
 /**
@@ -107,11 +155,44 @@ export function canAccessMemberships(role?: string | null): boolean {
 }
 
 /**
- * Whether the user can enter the /dashboard layout (admin, post, or executive member).
+ * Whether the user can enter the /dashboard layout (admin, post, treasurer, web_update, or executive member).
  */
 export function canAccessDashboard(role?: string | null, isExecutive: boolean = false): boolean {
-	return hasAdminAccess(role) || isExecutive;
+	return isDashboardStaff(role) || isExecutive;
 }
+
+const TREASURER_ALLOWED_CATEGORY_IDS = new Set(["financials", "booking", "communication"]);
+const TREASURER_ALLOWED_ITEM_IDS = new Set([
+	"financial-dashboard",
+	"budget",
+	"income",
+	"expenses",
+	"donations",
+	"event-financial-dashboard",
+	"tax-document",
+	"booking-management",
+	"pujaris",
+	"bookings",
+	"broadcast",
+	"contactmessages",
+	"notices",
+	"subscribers",
+]);
+
+const WEB_UPDATE_ALLOWED_CATEGORY_IDS = new Set(["content", "events", "system"]);
+const WEB_UPDATE_ALLOWED_ITEM_IDS = new Set([
+	"hero",
+	"about-us",
+	"mission-vision",
+	"values",
+	"publications",
+	"products",
+	"events",
+	"festivals",
+	"rituals",
+	"causes",
+	"settings",
+]);
 
 /**
  * Evaluates whether a DashboardMenuItems category or item should be visible.
@@ -124,9 +205,40 @@ export function canAccessDashboardMenuRole(
 	if (!menuRole || menuRole === "both") return true;
 	if (menuRole === "admin_only") return canAccessMemberships(sessionRole);
 	if (menuRole === "admin") return hasAdminAccess(sessionRole);
-	if (menuRole === "member") return !hasAdminAccess(sessionRole);
+	if (menuRole === "member") return !isDashboardStaff(sessionRole);
 	if (menuRole === "executive") return isExecutive;
 	return false;
+}
+
+/**
+ * Evaluates category/item visibility in DashboardMenuItems considering scoped staff roles.
+ */
+export function canAccessDashboardMenuItem(
+	sessionRole: string | null | undefined,
+	{
+		categoryId,
+		itemId,
+		menuRole,
+		isExecutive = false,
+	}: {
+		categoryId: string;
+		itemId?: string;
+		menuRole?: DashboardMenuRole;
+		isExecutive?: boolean;
+	},
+): boolean {
+	const normalized = normalizeSessionRole(sessionRole);
+	if (normalized === "treasurer") {
+		if (!TREASURER_ALLOWED_CATEGORY_IDS.has(categoryId)) return false;
+		if (itemId !== undefined) return TREASURER_ALLOWED_ITEM_IDS.has(itemId);
+		return true;
+	}
+	if (normalized === "web_update") {
+		if (!WEB_UPDATE_ALLOWED_CATEGORY_IDS.has(categoryId)) return false;
+		if (itemId !== undefined) return WEB_UPDATE_ALLOWED_ITEM_IDS.has(itemId);
+		return true;
+	}
+	return canAccessDashboardMenuRole(sessionRole, menuRole, isExecutive);
 }
 
 const RESTRICTED_MEMBERSHIP_DASHBOARD_PREFIXES = [
@@ -134,6 +246,41 @@ const RESTRICTED_MEMBERSHIP_DASHBOARD_PREFIXES = [
 	"/dashboard/brreg-verification",
 	"/dashboard/bulk-upload",
 ];
+
+const TREASURER_ALLOWED_DASHBOARD_PREFIXES = [
+	"/dashboard/financial-dashboard",
+	"/dashboard/budget",
+	"/dashboard/income",
+	"/dashboard/expenses",
+	"/dashboard/donations",
+	"/dashboard/event-financial-dashboard",
+	"/dashboard/tax-document",
+	"/dashboard/booking-management",
+	"/dashboard/pujaris",
+	"/dashboard/bookings",
+	"/dashboard/broadcast",
+	"/dashboard/contactmessages",
+	"/dashboard/notices",
+	"/dashboard/subscribers",
+];
+
+const WEB_UPDATE_ALLOWED_DASHBOARD_PREFIXES = [
+	"/dashboard/hero",
+	"/dashboard/about-us",
+	"/dashboard/mission-vision",
+	"/dashboard/values",
+	"/dashboard/publications",
+	"/dashboard/products",
+	"/dashboard/events",
+	"/dashboard/festivals",
+	"/dashboard/rituals",
+	"/dashboard/causes",
+	"/dashboard/settings",
+];
+
+function matchesPrefixList(normalizedPath: string, prefixes: string[]): boolean {
+	return prefixes.some((prefix) => normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`));
+}
 
 /**
  * Strips leading locale segment (e.g. /en, /no, /ne) so path checks work consistently across locales.
@@ -148,9 +295,19 @@ export function stripLocalePrefix(pathname?: string | null): string {
  */
 export function isRestrictedDashboardPath(pathname?: string | null, role?: string | null): boolean {
 	const normalized = stripLocalePrefix(pathname);
-	const isMembershipPath = RESTRICTED_MEMBERSHIP_DASHBOARD_PREFIXES.some(
-		(prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
-	);
+	const normalizedRole = normalizeSessionRole(role);
+
+	if (normalizedRole === "treasurer") {
+		if (normalized === "/dashboard") return false;
+		return !matchesPrefixList(normalized, TREASURER_ALLOWED_DASHBOARD_PREFIXES);
+	}
+
+	if (normalizedRole === "web_update") {
+		if (normalized === "/dashboard") return false;
+		return !matchesPrefixList(normalized, WEB_UPDATE_ALLOWED_DASHBOARD_PREFIXES);
+	}
+
+	const isMembershipPath = matchesPrefixList(normalized, RESTRICTED_MEMBERSHIP_DASHBOARD_PREFIXES);
 	if (isMembershipPath) {
 		return !canAccessMemberships(role);
 	}
