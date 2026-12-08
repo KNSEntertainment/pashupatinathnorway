@@ -16,9 +16,7 @@ const BOOKING_ROUTE_CONFIG: Record<
 	combined: { mode: "combined", titleKey: "tab_combined", returnPath: "/booking/combined" },
 };
 
-export function generateStaticParams() {
-	return [{ type: "pujari" }, { type: "hall" }, { type: "combined" }];
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ type: string }> }): Promise<Metadata> {
 	const { type } = await params;
