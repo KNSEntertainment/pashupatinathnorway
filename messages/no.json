@@ -218,7 +218,7 @@
 		"title": "Medlemskapsskjema",
 		"subtitle": "Din stemme er viktig. Fyll ut informasjonen nedenfor for å bli medlem av Pashupatinath Norway Temple.",
 		"membership_info_title": "Viktig Informasjon",
-		"membership_info_1": "Medlemskapet er gratis, og skjemaer for barn under 16 år må fylles ut av foreldre/verger.",
+		"membership_info_1": "Medlemskapet er gratis, og skjemaer for barn under 15 år må fylles ut av foreldre/verger.",
 		"membership_info_2": "Klikk for å se dine eksisterende medlemskap med andre organisasjoner. For å kansellere, fyll ut skjemaet og send det til det aktuelle tempelet/organisasjonen.",
 		"membership_info_3": "Alle personlige opplysninger i dette skjemaet vil kun bli brukt av denne organisasjonen. Du kan når som helst oppdatere dine opplysninger via medlemsportalen.",
 		"personal_info": "Personlig Informasjon",
@@ -283,8 +283,8 @@
 		"locating": "Finner posisjon...",
 		"use_current_location": "Bruk min nåværende posisjon",
 		"family_members": "Familiemedlemmer",
-		"add_children_u15": "Legg til Barn (under 16)",
-		"no_family_members": "Ingen familiemedlemmer lagt til. Klikk på \"Legg til Barn (under 16)\" for å legge til barn under 16 år.",
+		"add_children_u15": "Legg til Barn (under 15)",
+		"no_family_members": "Ingen familiemedlemmer lagt til. Klikk på \"Legg til Barn (under 15)\" for å legge til barn under 15 år.",
 		"family_member_title": "Barn",
 		"remove": "Fjern",
 		"family_member_first_name": "Fornavn",
@@ -298,7 +298,9 @@
 		"family_member_last_name_placeholder": "Etternavn",
 		"family_member_personal_number_placeholder": "11-siffer personnummer",
 		"family_member_email_address_placeholder": "E-postadresse",
-		"family_member_phone_number_placeholder": "8-siffer telefonnummer"
+		"family_member_phone_number_placeholder": "8-siffer telefonnummer",
+		"already_member_prompt": "Er du allerede medlem hos oss?",
+		"check_here": "Sjekk her"
 	},
 	"login": {
 		"title": "Logg Inn",

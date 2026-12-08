@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname, useParams } from "next/navigation";
 import { Toaster } from "@/components/ui/toaster";
 import { useSession } from "next-auth/react";
 import { ActiveMenuProvider, useActiveMenu } from "@/context/ActiveMenuContext";
@@ -9,10 +9,14 @@ import { menuCategories } from "@/components/DashboardMenuItems";
 import { useMembershipData } from "@/hooks/useMembershipData";
 import { Menu, X } from "lucide-react";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { canAccessDashboard, canAccessDashboardMenuRole, isRestrictedDashboardPath } from "@/lib/roles";
 
 function DashboardLayoutContent({ children }) {
 	const { activeMenu } = useActiveMenu();
 	const router = useRouter();
+	const pathname = usePathname();
+	const params = useParams();
+	const locale = typeof params?.locale === "string" ? params.locale : "en";
 	const [profileOpen, setProfileOpen] = useState(false);
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 	const [expandedCategories, setExpandedCategories] = useState(new Set(['membership']));
@@ -29,21 +33,28 @@ function DashboardLayoutContent({ children }) {
 		setExpandedCategories(newExpanded);
 	};
 
+	const isRestrictedRoute = session ? isRestrictedDashboardPath(pathname, session.user.role) : false;
+
 	// Handle redirects in useEffect to prevent setState during render
 	useEffect(() => {
 		if (status === "loading" || membershipLoading) {
 			return;
 		}
 		if (!session) {
-			router.replace("/en/login");
+			router.replace(`/${locale}/login`);
 			return;
 		}
 		// Redirect non-admin and non-executive users to profile page
-		if (session.user.role !== "admin" && !isExecutive) {
-			router.replace("/en/profile");
+		if (!canAccessDashboard(session.user.role, isExecutive)) {
+			router.replace(`/${locale}/profile`);
 			return;
 		}
-	}, [status, session, isExecutive, membershipLoading, router]);
+		// Redirect users who cannot access membership pages (e.g. Post role) back to dashboard
+		if (isRestrictedDashboardPath(pathname, session.user.role)) {
+			router.replace(`/${locale}/dashboard`);
+			return;
+		}
+	}, [status, session, isExecutive, membershipLoading, router, pathname, locale]);
 
 	// Show loading state while checking authentication and membership
 	if (status === "loading" || membershipLoading) {
@@ -54,8 +65,8 @@ function DashboardLayoutContent({ children }) {
 		);
 	}
 
-	// Don't render content if user is not authenticated or not authorized
-	if (!session || (session.user.role !== "admin" && !isExecutive)) {
+	// Don't render content if user is not authenticated, not authorized, or hitting a restricted path
+	if (!session || !canAccessDashboard(session.user.role, isExecutive) || isRestrictedRoute) {
 		return null;
 	}
 
@@ -107,14 +118,7 @@ function DashboardLayoutContent({ children }) {
 							</div>
 							
 							{menuCategories
-								.filter((category) => {
-									if (!category.role) return true;
-									if (category.role === "both") return true;
-									if (category.role === "admin") return session.user.role === "admin";
-									if (category.role === "member") return session.user.role !== "admin";
-									if (category.role === "executive") return isExecutive;
-									return false;
-								})
+								.filter((category) => canAccessDashboardMenuRole(session.user.role, category.role, isExecutive))
 								.map((category) => {
 									const CategoryIcon = category.icon;
 									const isExpanded = expandedCategories.has(category.id);
@@ -145,14 +149,7 @@ function DashboardLayoutContent({ children }) {
 											{isExpanded && (
 												<div className="ml-2 border-l border-gray-200">
 													{category.items
-														.filter((item) => {
-															if (!item.role) return true;
-															if (item.role === "both") return true;
-															if (item.role === "admin") return session.user.role === "admin";
-															if (item.role === "member") return session.user.role !== "admin";
-															if (item.role === "executive") return isExecutive;
-															return false;
-														})
+														.filter((item) => canAccessDashboardMenuRole(session.user.role, item.role, isExecutive))
 														.map((item) => {
 															const ItemIcon = item.icon;
 															const isActive = activeMenu === item.id;
@@ -192,14 +189,7 @@ function DashboardLayoutContent({ children }) {
 					</div>
 					
 					{menuCategories
-						.filter((category) => {
-							if (!category.role) return true;
-							if (category.role === "both") return true;
-							if (category.role === "admin") return session.user.role === "admin";
-							if (category.role === "member") return session.user.role !== "admin";
-							if (category.role === "executive") return isExecutive;
-							return false;
-						})
+						.filter((category) => canAccessDashboardMenuRole(session.user.role, category.role, isExecutive))
 						.map((category) => {
 							const CategoryIcon = category.icon;
 							const isExpanded = expandedCategories.has(category.id);
@@ -230,14 +220,7 @@ function DashboardLayoutContent({ children }) {
 									{isExpanded && (
 										<div className="ml-2 border-l border-gray-200">
 											{category.items
-												.filter((item) => {
-													if (!item.role) return true;
-													if (item.role === "both") return true;
-													if (item.role === "admin") return session.user.role === "admin";
-													if (item.role === "member") return session.user.role !== "admin";
-													if (item.role === "executive") return isExecutive;
-													return false;
-												})
+												.filter((item) => canAccessDashboardMenuRole(session.user.role, item.role, isExecutive))
 												.map((item) => {
 													const ItemIcon = item.icon;
 													const isActive = activeMenu === item.id;

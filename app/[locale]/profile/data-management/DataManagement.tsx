@@ -12,6 +12,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { OTPModal } from "@/components/membership/OTPModal";
 import { maskPhoneNumber } from "@/lib/phone";
 import Link from "next/link";
+import { hasAdminAccess } from "@/lib/roles";
 
 export default function DataManagement() {
 	const router = useRouter();
@@ -69,8 +70,8 @@ export default function DataManagement() {
 			return;
 		}
 
-		// Redirect admins to dashboard
-		if (session?.user?.role === "admin") {
+		// Redirect admin/post users to dashboard
+		if (hasAdminAccess(session?.user?.role)) {
 			router.push("/en/dashboard");
 			return;
 		}

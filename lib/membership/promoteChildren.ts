@@ -1,5 +1,5 @@
 import Membership from "@/models/Membership.Model";
-import { sendAge16PromotionEmail } from "@/lib/email";
+import { sendAge15PromotionEmail } from "@/lib/email";
 import { calculateAgeFromPersonalNumber, isAdultAge, isChildAge } from "./age";
 import { createPasswordSetupToken } from "./rules";
 
@@ -12,7 +12,7 @@ export interface PromoteChildrenResult {
 }
 
 /**
- * Finds all non-blocked Children members who have reached age 16+,
+ * Finds all non-blocked Children members who have reached age 15+,
  * promotes them to Active (if BRREG-verified) or General (if unverified),
  * and sends a one-time promotion email asking them to set up their email & password.
  */
@@ -58,7 +58,7 @@ export async function promoteAgedOutChildren(options: { sendEmails?: boolean; re
 			if (!member.activeMemberSince) {
 				updateFields.activeMemberSince = now;
 			}
-			const created = createPasswordSetupToken(24 * 7); // 7 days for age-16 onboarding
+			const created = createPasswordSetupToken(24 * 7); // 7 days for age-15 onboarding
 			setupToken = created.token;
 			updateFields.passwordSetupToken = created.token;
 			updateFields.passwordSetupTokenExpiry = created.expiry;
@@ -81,10 +81,11 @@ export async function promoteAgedOutChildren(options: { sendEmails?: boolean; re
 			promotedToGeneral++;
 		}
 
+		// Note: keep existing DB field `age16PromotionEmailSentAt` for backward compatibility
 		if (sendEmails && member.email && !member.age16PromotionEmailSentAt) {
 			const fullName = [member.firstName, member.middleName, member.lastName].filter(Boolean).join(" ");
 			try {
-				await sendAge16PromotionEmail({
+				await sendAge15PromotionEmail({
 					name: fullName,
 					email: member.email,
 					membershipId: member.membershipId,
@@ -98,7 +99,7 @@ export async function promoteAgedOutChildren(options: { sendEmails?: boolean; re
 				);
 				emailsSent++;
 			} catch (error) {
-				console.error(`Failed to send age-16 promotion email to ${member.email}:`, error);
+				console.error(`Failed to send age-15 promotion email to ${member.email}:`, error);
 				emailsFailed++;
 			}
 		}
@@ -114,10 +115,10 @@ export async function promoteAgedOutChildren(options: { sendEmails?: boolean; re
 }
 
 /**
- * Idempotent helper to convert existing under-16 non-blocked members (e.g. legacy General/pending)
+ * Idempotent helper to convert existing under-15 non-blocked members (e.g. legacy General/pending)
  * into Children membership (approved, no login) without sending bulk emails.
  */
-export async function migrateUnder16ToChildren(options: { dryRun?: boolean; referenceDate?: Date } = {}) {
+export async function migrateUnder15ToChildren(options: { dryRun?: boolean; referenceDate?: Date } = {}) {
 	const { dryRun = false, referenceDate = new Date() } = options;
 
 	const candidates = await Membership.find({
@@ -151,7 +152,7 @@ export async function migrateUnder16ToChildren(options: { dryRun?: boolean; refe
 
 	return {
 		scanned: candidates.length,
-		matchedUnder16: toMigrateIds.length,
+		matchedUnder15: toMigrateIds.length,
 		modifiedCount: dryRun ? 0 : modifiedCount,
 		dryRun,
 	};

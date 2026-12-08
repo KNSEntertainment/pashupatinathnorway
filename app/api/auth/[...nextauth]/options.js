@@ -5,6 +5,7 @@ import Membership from "@/models/Membership.Model";
 import Pujari from "@/models/Pujari.Model";
 import connectDB from "@/lib/mongodb";
 import NextAuth from "next-auth";
+import { normalizeUserRole } from "@/lib/roles";
 
 /** @type {import('next-auth').AuthOptions} */
 export const authOptions = {
@@ -31,26 +32,26 @@ export const authOptions = {
 						throw new Error("Email is required");
 					}
 
-					// First check if it's an admin user in User model
+					// First check if it's a user account (admin, post, or user) in User model
 					const user = await User.findOne({ email: credentials.email });
 					
 					if (user) {
-						console.log("Found admin user in User model");
+						console.log("Found user in User model");
 						
-						// Validate admin password
+						// Validate user password
 						const isValid = await bcrypt.compare(credentials.password, user.password);
 						if (!isValid) {
 							throw new Error("Invalid credentials");
 						}
 						
-						// Return admin user data
+						// Return user data with normalized role
 						return {
 							_id: user._id,
 							email: user.email,
 							fullName: user.fullName,
 							phone: user.phone,
-							role: user.role,
-							isMember: false, // Flag to identify this is an admin user
+							role: normalizeUserRole(user.role) || user.role,
+							isMember: false,
 						};
 					}
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { hasAdminAccess } from "@/lib/roles";
 import connectDB from "@/lib/mongodb";
 import Donation from "@/models/Donation.Model";
 import AuditLog from "@/models/AuditLog.Model";
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
 
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
-    if (!session?.user || session.user.role !== 'admin') {
+    if (!session?.user || !hasAdminAccess(session.user.role)) {
       return NextResponse.json(
         { success: false, error: "Unauthorized. Admin access required." },
         { status: 401 }

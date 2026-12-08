@@ -3,6 +3,7 @@ import User from "@/models/User.Model";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/apiAuth";
+import { normalizeUserRole } from "@/lib/roles";
 
 export async function POST(req) {
 	const auth = await requireAdmin();
@@ -24,8 +25,14 @@ export async function POST(req) {
 		}
 
 		const normalizedEmail = String(email).trim().toLowerCase();
-		const allowedRoles = ["user", "admin"];
-		const userRole = allowedRoles.includes(role) ? role : "user";
+		let userRole = "user";
+		if (role !== undefined && role !== null && String(role).trim() !== "") {
+			const normalizedRole = normalizeUserRole(role);
+			if (!normalizedRole) {
+				return NextResponse.json({ error: "Invalid user role." }, { status: 400 });
+			}
+			userRole = normalizedRole;
+		}
 
 		// Check if the email already exists
 		const existingUser = await User.findOne({ email: normalizedEmail });

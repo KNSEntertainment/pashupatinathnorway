@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { hasAdminAccess } from "@/lib/roles";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import { uploadToCloudinary, deleteFromCloudinary } from "@/utils/saveFileToCloudinaryUtils";
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
 		const targetEmail = (email || session.user.email).trim().toLowerCase();
 
 		if (
-			session.user.role !== "admin" &&
+			!hasAdminAccess(session.user.role) &&
 			targetEmail !== session.user.email.trim().toLowerCase()
 		) {
 			return NextResponse.json({ error: "Forbidden" }, { status: 403 });

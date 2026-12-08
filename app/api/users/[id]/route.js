@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User.Model";
 import { requireAdmin } from "@/lib/apiAuth";
+import { normalizeUserRole } from "@/lib/roles";
 
 export async function PUT(request, { params }) {
-	const { id } = params;
+	const { id } = await params;
 	try {
 		const auth = await requireAdmin();
 		if (auth.response) return auth.response;
@@ -20,12 +21,21 @@ export async function PUT(request, { params }) {
 				if (key === "password" && body[key]) {
 					// Hash the password if it's provided
 					updateData[key] = await bcrypt.hash(body[key], 10);
+				} else if (key === "role") {
+					const normalizedRole = normalizeUserRole(body[key]);
+					if (!normalizedRole) {
+						return NextResponse.json({ success: false, error: "Invalid user role" }, { status: 400 });
+					}
+					updateData[key] = normalizedRole;
 				} else if (key !== "password") {
 					updateData[key] = body[key];
 				}
 			}
 		}
-		const updatedUser = await User.findByIdAndUpdate(id, updateData, { new: true }).select(
+		const updatedUser = await User.findByIdAndUpdate(id, updateData, {
+			new: true,
+			runValidators: true,
+		}).select(
 			"-password -resetToken -resetTokenExpiry -setupToken -setupTokenExpiry -emailVerificationToken -emailVerificationTokenExpiry",
 		);
 		if (!updatedUser) {

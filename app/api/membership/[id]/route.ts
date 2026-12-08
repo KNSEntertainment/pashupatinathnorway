@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import { sendActiveMemberApprovalEmail, sendActiveMemberApprovalEmailEnglish } from "@/lib/email";
-import { requireAdmin } from "@/lib/apiAuth";
-import { createPasswordSetupToken, resolveMembershipUpdate } from "@/lib/membership";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
+import { createPasswordSetupToken, normalizePersonalNumber, resolveMembershipUpdate } from "@/lib/membership";
 
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-	const auth = await requireAdmin();
+	const auth = await requireMembershipAdmin();
 	if (auth.response) return auth.response;
 
 	const { id } = await context.params;
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
 }
 
 export async function PUT(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-	const auth = await requireAdmin();
+	const auth = await requireMembershipAdmin();
 	if (auth.response) return auth.response;
 
 	const { id } = await context.params;
@@ -47,6 +47,21 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 	// Personal number should not be changed during edit
 	if (updateData.personalNumber && updateData.personalNumber.includes("*")) {
 		delete updateData.personalNumber;
+	} else if (updateData.personalNumber !== undefined) {
+		const normalizedPN = normalizePersonalNumber(String(updateData.personalNumber));
+		if (!/^\d{11}$/.test(normalizedPN)) {
+			return NextResponse.json({ error: "Personal number must be exactly 11 digits." }, { status: 400 });
+		}
+		const duplicateMember = await Membership.findOne({
+			personalNumber: normalizedPN,
+			_id: { $ne: id },
+		})
+			.select("_id")
+			.lean();
+		if (duplicateMember) {
+			return NextResponse.json({ error: "Another membership with this personal number already exists." }, { status: 409 });
+		}
+		updateData.personalNumber = normalizedPN;
 	}
 
 	// Handle createdAt / joined date update if supplied
@@ -182,7 +197,7 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 }
 
 export async function DELETE(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-	const auth = await requireAdmin();
+	const auth = await requireMembershipAdmin();
 	if (auth.response) return auth.response;
 
 	const { id } = await context.params;

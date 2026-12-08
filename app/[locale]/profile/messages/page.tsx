@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { hasAdminAccess } from "@/lib/roles";
 
 // const MessageCompose = dynamic(() => import("@/components/messages/MessageCompose"), { ssr: false });
 
@@ -36,8 +37,8 @@ export default function MessagesPage() {
 			return;
 		}
 
-		// Check if user is a member
-		if (!session.user.isMember && session.user.role !== "admin") {
+		// Check if user is a member or has admin access
+		if (!session.user.isMember && !hasAdminAccess(session.user.role)) {
 			router.push("/en/profile");
 			return;
 		}

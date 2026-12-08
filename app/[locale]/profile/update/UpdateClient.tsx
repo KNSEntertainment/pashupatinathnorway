@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Membership } from "@/types";
 import { getPostalCodeInfo } from "@/lib/postalCodeLookup";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { hasAdminAccess } from "@/lib/roles";
 
 interface Translations {
 	title: string;
@@ -119,9 +120,9 @@ export default function UpdateClient({ translations: t }: Props) {
 			return;
 		}
 
-		// Redirect admins to dashboard
-		if (session?.user?.role === "admin") {
-			console.log("Admin user, redirecting to dashboard");
+		// Redirect admin/post users to dashboard
+		if (hasAdminAccess(session?.user?.role)) {
+			console.log("Admin/post user, redirecting to dashboard");
 			router.push(`/${locale}/dashboard`);
 			return;
 		}

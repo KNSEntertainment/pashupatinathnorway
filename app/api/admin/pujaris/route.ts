@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { hasAdminAccess } from "@/lib/roles";
 import connectDB from "@/lib/mongodb";
 import Pujari from "@/models/Pujari.Model";
 import Membership from "@/models/Membership.Model";
@@ -9,7 +10,7 @@ import { sendPujariRoleAssignedEmail } from "@/lib/email";
 
 async function requireAdmin() {
 	const session = await getServerSession(authOptions);
-	if (!session?.user || session.user.role !== "admin") {
+	if (!session?.user || !hasAdminAccess(session.user.role)) {
 		return null;
 	}
 	return session;

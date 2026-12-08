@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { canAccessMemberships } from "@/lib/roles";
 import Membership from "@/models/Membership.Model";
 import AuditLog from "@/models/AuditLog.Model";
 import BrregVerificationBatch from "@/models/BrregVerificationBatch.Model";
@@ -31,8 +32,8 @@ export async function POST(request: NextRequest) {
 		await connectDB();
 
 		const session = await getServerSession(authOptions);
-		if (!session?.user || session.user.role !== "admin") {
-			return NextResponse.json({ error: "Unauthorized. Admin access required." }, { status: 401 });
+		if (!session?.user || !canAccessMemberships(session.user.role)) {
+			return NextResponse.json({ error: "Unauthorized. Full admin access required." }, { status: session?.user ? 403 : 401 });
 		}
 
 		const formData = await request.formData();

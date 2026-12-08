@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import AuditLog from "@/models/AuditLog.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 import { sendActiveMemberApprovalEmailEnglish, sendBRREGVerificationApprovalEmail } from "@/lib/email";
 import { createPasswordSetupToken, isLoginEligibleType } from "@/lib/membership";
 
@@ -16,7 +16,7 @@ function sleep(ms: number) {
 
 export async function GET() {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireMembershipAdmin();
 		if (auth.response) return auth.response;
 
 		await connectDB();
@@ -53,7 +53,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireMembershipAdmin();
 		if (auth.response) return auth.response;
 
 		await connectDB();

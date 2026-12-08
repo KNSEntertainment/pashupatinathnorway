@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Membership from '@/models/Membership.Model';
 import connectDB from '@/lib/mongodb';
 import { sendVerificationFollowupEmail } from '@/lib/email';
-import { requireAdmin } from '@/lib/apiAuth';
+import { requireMembershipAdmin } from '@/lib/apiAuth';
 import { DEFAULT_BRREG_REJECTION_NOTE, normalizePersonalNumber } from '@/lib/membership';
 
 interface FlaggedPayloadItem {
@@ -12,7 +12,7 @@ interface FlaggedPayloadItem {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireAdmin();
+    const auth = await requireMembershipAdmin();
     if (auth.response) return auth.response;
 
     await connectDB();

@@ -1,6 +1,6 @@
 // hooks/useMembershipForm.ts
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FormData, FormErrors, FamilyMember } from "@/components/membership/types/membership";
 import { INITIAL_FORM_DATA } from "@/components/membership/types/membership";
 import { ADULT_MINIMUM_AGE, isAdultAge, isChildAge } from "@/lib/membership";
@@ -9,11 +9,25 @@ import { getPostalCodeInfo } from "@/lib/postalCodeLookup";
 
 export type PersonalNumberStatus = "" | "checking" | "available" | "exists";
 
+function normalizeNorwegianPhoneInput(raw: string): string {
+	let digits = raw.replace(/\D/g, "");
+	if (digits.startsWith("0047") && digits.length >= 12) {
+		digits = digits.slice(4);
+	} else if (digits.startsWith("47") && digits.length >= 10) {
+		digits = digits.slice(2);
+	}
+	return digits.slice(0, 8);
+}
+
 export function useMembershipForm() {
 	const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
 	const [errors, setErrors] = useState<FormErrors>({});
 	const [familyMemberErrors, setFamilyMemberErrors] = useState<Record<string, string>>({});
 	const [personalNumberStatus, setPersonalNumberStatus] = useState<PersonalNumberStatus>("");
+	const [familyMemberPersonalNumberStatus, setFamilyMemberPersonalNumberStatus] = useState<Record<string, PersonalNumberStatus>>({});
+	const latestMainPNRef = useRef<string>("");
+	const latestChildPNRef = useRef<Record<string, string>>({});
+	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [showSuccessModal, setShowSuccessModal] = useState(false);
 	const [successMessage, setSuccessMessage] = useState("");
 
@@ -53,6 +67,7 @@ export function useMembershipForm() {
 		// Personal number: digits only, max 11
 		if (name === "personalNumber") {
 			value = value.replace(/\D/g, "").slice(0, 11);
+			latestMainPNRef.current = value;
 			const partialError = validatePartialPersonalNumber(value);
 			if (partialError) {
 				setError("personalNumber", partialError);
@@ -64,8 +79,11 @@ export function useMembershipForm() {
 			}
 		}
 
-		// Phone: digits only, max 8
-		if (name === "phone") value = value.replace(/\D/g, "").slice(0, 8);
+		// Phone: Norwegian 8 digits (handles pasted +47 / 0047 prefixes)
+		if (name === "phone") value = normalizeNorwegianPhoneInput(value);
+
+		// Email: strip surrounding whitespace (e.g. mobile keyboard trailing space)
+		if (name === "email") value = value.trim();
 
 		// Postal code: digits only, max 4
 		if (name === "postalCode") {
@@ -90,6 +108,7 @@ export function useMembershipForm() {
 			if (value.length === 4) {
 				const postalInfo = getPostalCodeInfo(value);
 				if (postalInfo.poststed) {
+					clearError("city");
 					setFormData((prev) => ({
 						...prev,
 						[name]: value,
@@ -100,11 +119,10 @@ export function useMembershipForm() {
 					}));
 					return; // Exit early since we already updated the form data
 				} else {
-					// Clear auto-populated fields if postal code is not found
+					// Clear location subfields if postal code is not found, but preserve any manually entered city
 					setFormData((prev) => ({
 						...prev,
 						[name]: value,
-						city: "",
 						bydel: "",
 						kommune: "",
 						fylke: "",
@@ -123,9 +141,14 @@ export function useMembershipForm() {
 
 	// --- Email blur check ---
 	const handleEmailBlur = async () => {
-		if (!formData.email) return;
+		const trimmedEmail = formData.email.trim();
+		if (!trimmedEmail) return;
+		if (!validateEmail(trimmedEmail)) {
+			setError("email", "Please enter a valid email address.");
+			return;
+		}
 		try {
-			const res = await fetch(`/api/membership?email=${encodeURIComponent(formData.email)}`);
+			const res = await fetch(`/api/membership?email=${encodeURIComponent(trimmedEmail)}`);
 			if (res.ok) {
 				const data = await res.json();
 				if (Array.isArray(data) && data.length > 0) {
@@ -138,6 +161,32 @@ export function useMembershipForm() {
 	};
 
 	// --- Personal number blur check ---
+	const checkMainPersonalNumberAvailability = async (pn: string): Promise<boolean> => {
+		try {
+			setPersonalNumberStatus("checking");
+			const res = await fetch(`/api/membership?personalNumber=${encodeURIComponent(pn)}`);
+			if (latestMainPNRef.current !== pn) return false;
+			if (res.ok) {
+				const data = await res.json();
+				if (latestMainPNRef.current !== pn) return false;
+				if (data.membership) {
+					setPersonalNumberStatus("exists");
+					setError("personalNumber", "Membership with this personal number already exists.");
+					return false;
+				}
+				setPersonalNumberStatus("available");
+				return true;
+			}
+			setPersonalNumberStatus("");
+			return true;
+		} catch {
+			if (latestMainPNRef.current === pn) {
+				setPersonalNumberStatus("");
+			}
+			return true;
+		}
+	};
+
 	const handlePersonalNumberBlur = async () => {
 		if (!formData.personalNumber) {
 			setError("personalNumber", "Personal number is required.");
@@ -157,21 +206,8 @@ export function useMembershipForm() {
 			return;
 		}
 
-		try {
-			setPersonalNumberStatus("checking");
-			const res = await fetch(`/api/membership?personalNumber=${encodeURIComponent(formData.personalNumber)}`);
-			if (res.ok) {
-				const data = await res.json();
-				if (data.membership) {
-					setPersonalNumberStatus("exists");
-					setError("personalNumber", "Membership with this personal number already exists.");
-				} else {
-					setPersonalNumberStatus("available");
-				}
-			}
-		} catch {
-			setPersonalNumberStatus("");
-		}
+		latestMainPNRef.current = formData.personalNumber;
+		await checkMainPersonalNumberAvailability(formData.personalNumber);
 	};
 
 	// --- Phone blur ---
@@ -184,7 +220,10 @@ export function useMembershipForm() {
 	};
 
 	// --- Address helpers ---
-	const setAddress = (address: string) => setFormData((prev) => ({ ...prev, address }));
+	const setAddress = (address: string) => {
+		clearError("address");
+		setFormData((prev) => ({ ...prev, address }));
+	};
 
 	const applyAddressSuggestion = (item: { id: string; label: string; addressLine: string; city: string; postalCode: string; kommune: string; fylke: string }) => {
 		setFormData((prev) => ({
@@ -222,25 +261,121 @@ export function useMembershipForm() {
 	};
 
 	const removeFamilyMember = (id: string) => {
+		delete latestChildPNRef.current[id];
 		setFormData((prev) => ({
 			...prev,
 			familyMembers: prev.familyMembers.filter((m) => m.id !== id),
 		}));
 		setFamilyMemberErrors((prev) => {
 			const e = { ...prev };
+			delete e[`${id}-firstName`];
+			delete e[`${id}-lastName`];
 			delete e[`${id}-personalNumber`];
 			delete e[`${id}-required`];
 			delete e[`${id}-email`];
 			delete e[`${id}-phone`];
 			return e;
 		});
+		setFamilyMemberPersonalNumberStatus((prev) => {
+			const next = { ...prev };
+			delete next[id];
+			return next;
+		});
+	};
+
+	const getLocalFamilyMemberDuplicateError = (
+		id: string,
+		pn: string,
+		mainPN: string = formData.personalNumber,
+		members: FamilyMember[] = formData.familyMembers,
+	): string => {
+		if (!pn) return "";
+		if (mainPN && pn === mainPN) {
+			return "Child personal number cannot be the same as the main applicant's personal number.";
+		}
+		const duplicateSibling = members.find((m) => m.id !== id && m.personalNumber === pn);
+		if (duplicateSibling) {
+			return "This personal number is already entered for another family member.";
+		}
+		return "";
+	};
+
+	const checkFamilyMemberPersonalNumberAvailability = async (id: string, pn: string): Promise<boolean> => {
+		try {
+			setFamilyMemberPersonalNumberStatus((prev) => ({ ...prev, [id]: "checking" }));
+			const res = await fetch(`/api/membership?personalNumber=${encodeURIComponent(pn)}`);
+			if (latestChildPNRef.current[id] !== pn) return false;
+			if (res.ok) {
+				const data = await res.json();
+				if (latestChildPNRef.current[id] !== pn) return false;
+				if (data.membership) {
+					setFamilyMemberPersonalNumberStatus((prev) => ({ ...prev, [id]: "exists" }));
+					setFamilyMemberErrors((prev) => ({
+						...prev,
+						[`${id}-personalNumber`]: "Membership with this personal number already exists.",
+					}));
+					return false;
+				}
+				setFamilyMemberPersonalNumberStatus((prev) => ({ ...prev, [id]: "available" }));
+				return true;
+			}
+			setFamilyMemberPersonalNumberStatus((prev) => ({ ...prev, [id]: "" }));
+			return true;
+		} catch {
+			if (latestChildPNRef.current[id] === pn) {
+				setFamilyMemberPersonalNumberStatus((prev) => ({ ...prev, [id]: "" }));
+			}
+			return true;
+		}
+	};
+
+	const handleFamilyMemberPersonalNumberBlur = async (id: string) => {
+		const member = formData.familyMembers.find((m) => m.id === id);
+		if (!member) return;
+
+		const pn = member.personalNumber;
+		if (!pn) {
+			setFamilyMemberErrors((prev) => ({
+				...prev,
+				[`${id}-personalNumber`]: "Personal number is required.",
+			}));
+			return;
+		}
+
+		const formatOrAgeError = validateFamilyMemberPersonalNumber(pn);
+		if (formatOrAgeError) {
+			setFamilyMemberErrors((prev) => ({ ...prev, [`${id}-personalNumber`]: formatOrAgeError }));
+			return;
+		}
+
+		const localDupError = getLocalFamilyMemberDuplicateError(id, pn);
+		if (localDupError) {
+			setFamilyMemberErrors((prev) => ({ ...prev, [`${id}-personalNumber`]: localDupError }));
+			return;
+		}
+
+		latestChildPNRef.current[id] = pn;
+		await checkFamilyMemberPersonalNumberAvailability(id, pn);
 	};
 
 	const updateFamilyMember = (id: string, field: keyof FamilyMember, value: string) => {
+		setFamilyMemberErrors((prev) => {
+			const e = { ...prev };
+			delete e[`${id}-required`];
+			if (field === "firstName") delete e[`${id}-firstName`];
+			if (field === "lastName") delete e[`${id}-lastName`];
+			if (field === "email") delete e[`${id}-email`];
+			if (field === "phone") delete e[`${id}-phone`];
+			return e;
+		});
+
 		if (field === "personalNumber") {
 			const currentMember = formData.familyMembers.find((m) => m.id === id);
 			const currentValue = currentMember?.personalNumber || "";
 			value = value.replace(/\D/g, "").slice(0, 11);
+			latestChildPNRef.current[id] = value;
+
+			setFamilyMemberPersonalNumberStatus((prev) => ({ ...prev, [id]: "" }));
 
 			const partialError = validatePartialPersonalNumber(value);
 			if (partialError) {
@@ -254,12 +389,19 @@ export function useMembershipForm() {
 				});
 				if (value.length === 11 && validateNorwegianPersonalNumber(value)) {
 					const err = validateFamilyMemberPersonalNumber(value);
-					if (err) setFamilyMemberErrors((prev) => ({ ...prev, [`${id}-personalNumber`]: err }));
+					const localDupError = err ? "" : getLocalFamilyMemberDuplicateError(id, value);
+					const combinedError = err || localDupError;
+					if (combinedError) {
+						setFamilyMemberErrors((prev) => ({ ...prev, [`${id}-personalNumber`]: combinedError }));
+					} else {
+						void checkFamilyMemberPersonalNumberAvailability(id, value);
+					}
 				}
 			}
 		}
 
-		if (field === "phone") value = value.replace(/\D/g, "").slice(0, 8);
+		if (field === "phone") value = normalizeNorwegianPhoneInput(value);
+		if (field === "email") value = value.trim();
 
 		setFormData((prev) => ({
 			...prev,
@@ -276,7 +418,12 @@ export function useMembershipForm() {
 
 	// --- Form validity ---
 	const isFormValid = (): boolean => {
-		const { firstName, lastName, email, phone, personalNumber, address, city, postalCode, agreeTerms } = formData;
+		const firstName = formData.firstName.trim();
+		const lastName = formData.lastName.trim();
+		const email = formData.email.trim();
+		const address = formData.address.trim();
+		const city = formData.city.trim();
+		const { phone, personalNumber, postalCode, agreeTerms } = formData;
 
 		if (!firstName || !lastName || !email || !phone || !personalNumber || !address || !city || !postalCode || !agreeTerms) return false;
 		if (Object.values(errors).some(Boolean)) return false;
@@ -287,16 +434,74 @@ export function useMembershipForm() {
 		if (!validateEmail(email)) return false;
 
 		for (const member of formData.familyMembers) {
-			if (!member.firstName || !member.lastName || !member.personalNumber || !member.email) return false;
-			if (familyMemberErrors[`${member.id}-personalNumber`] || familyMemberErrors[`${member.id}-required`] || familyMemberErrors[`${member.id}-email`] || familyMemberErrors[`${member.id}-phone`]) return false;
+			if (!member.firstName.trim() || !member.lastName.trim() || !member.personalNumber || !member.email.trim()) return false;
+			if (
+				familyMemberErrors[`${member.id}-firstName`] ||
+				familyMemberErrors[`${member.id}-lastName`] ||
+				familyMemberErrors[`${member.id}-personalNumber`] ||
+				familyMemberErrors[`${member.id}-required`] ||
+				familyMemberErrors[`${member.id}-email`] ||
+				familyMemberErrors[`${member.id}-phone`]
+			) {
+				return false;
+			}
 			if (!validateNorwegianPersonalNumber(member.personalNumber)) return false;
+			if (familyMemberPersonalNumberStatus[member.id] === "exists") return false;
+			if (getLocalFamilyMemberDuplicateError(member.id, member.personalNumber)) return false;
 			const age = calculateAgeFromPersonalNumber(member.personalNumber);
 			if (!isChildAge(age)) return false;
-			if (!validateEmail(member.email)) return false;
+			if (!validateEmail(member.email.trim())) return false;
 			if (member.phone && !validatePhoneNumber(member.phone)) return false;
 		}
 
 		return true;
+	};
+
+	const validateFamilyMembers = (): boolean => {
+		const newFamilyErrors: Record<string, string> = {};
+		let hasFamilyError = false;
+
+		for (const member of formData.familyMembers) {
+			if (!member.firstName.trim()) {
+				newFamilyErrors[`${member.id}-firstName`] = "First name is required.";
+				hasFamilyError = true;
+			}
+			if (!member.lastName.trim()) {
+				newFamilyErrors[`${member.id}-lastName`] = "Last name is required.";
+				hasFamilyError = true;
+			}
+			if (!member.personalNumber) {
+				newFamilyErrors[`${member.id}-personalNumber`] = "Personal number is required.";
+				hasFamilyError = true;
+			} else {
+				const err = validateFamilyMemberPersonalNumber(member.personalNumber);
+				const localDupError = err ? "" : getLocalFamilyMemberDuplicateError(member.id, member.personalNumber);
+				const existingError =
+					familyMemberPersonalNumberStatus[member.id] === "exists"
+						? "Membership with this personal number already exists."
+						: "";
+				const finalPnError = err || localDupError || existingError;
+				if (finalPnError) {
+					newFamilyErrors[`${member.id}-personalNumber`] = finalPnError;
+					hasFamilyError = true;
+				}
+			}
+			const trimmedMemberEmail = member.email.trim();
+			if (!trimmedMemberEmail) {
+				newFamilyErrors[`${member.id}-email`] = "Email address is required.";
+				hasFamilyError = true;
+			} else if (!validateEmail(trimmedMemberEmail)) {
+				newFamilyErrors[`${member.id}-email`] = "Email address is not valid.";
+				hasFamilyError = true;
+			}
+			if (member.phone && !validatePhoneNumber(member.phone)) {
+				newFamilyErrors[`${member.id}-phone`] = "Phone number must be exactly 8 digits.";
+				hasFamilyError = true;
+			}
+		}
+
+		setFamilyMemberErrors(newFamilyErrors);
+		return !hasFamilyError;
 	};
 
 	// --- Validate all on submit ---
@@ -304,24 +509,38 @@ export function useMembershipForm() {
 		const newErrors: FormErrors = {};
 		let hasError = false;
 
-		if (!formData.firstName) {
+		if (!formData.firstName.trim()) {
 			newErrors.firstName = "First name is required.";
 			hasError = true;
 		}
-		if (!formData.lastName) {
+		if (!formData.lastName.trim()) {
 			newErrors.lastName = "Last name is required.";
 			hasError = true;
 		}
-		if (!formData.address) {
+		const trimmedEmail = formData.email.trim();
+		if (!trimmedEmail) {
+			newErrors.email = "Email address is required.";
+			hasError = true;
+		} else if (!validateEmail(trimmedEmail)) {
+			newErrors.email = "Please enter a valid email address.";
+			hasError = true;
+		} else if (errors.email === "This email is already registered.") {
+			newErrors.email = errors.email;
+			hasError = true;
+		}
+		if (!formData.address.trim()) {
 			newErrors.address = "Address is required.";
 			hasError = true;
 		}
-		if (!formData.city) {
+		if (!formData.city.trim()) {
 			newErrors.city = "City is required.";
 			hasError = true;
 		}
 		if (!formData.postalCode) {
 			newErrors.postalCode = "Postal code is required.";
+			hasError = true;
+		} else if (!/^\d{4}$/.test(formData.postalCode)) {
+			newErrors.postalCode = "Postal code must be 4 digits.";
 			hasError = true;
 		}
 		if (!formData.phone) {
@@ -345,56 +564,90 @@ export function useMembershipForm() {
 			} else if (isChildAge(age)) {
 				newErrors.personalNumber = `You must be at least ${ADULT_MINIMUM_AGE} years old to fill this form.`;
 				hasError = true;
+			} else if (personalNumberStatus === "exists") {
+				newErrors.personalNumber = "Membership with this personal number already exists.";
+				hasError = true;
 			}
 		}
 		if (!formData.agreeTerms) {
 			newErrors.terms = "You must agree to the terms and conditions.";
 			hasError = true;
 		}
-		if (errors.email) {
-			newErrors.email = errors.email;
-			hasError = true;
-		}
 
 		setErrors(newErrors);
-		return !hasError;
+		const familyValid = validateFamilyMembers();
+		return !hasError && familyValid;
+	};
+
+	const verifyAllPersonalNumbersAvailable = async (): Promise<boolean> => {
+		let allAvailable = true;
+
+		if (formData.personalNumber && validateNorwegianPersonalNumber(formData.personalNumber)) {
+			latestMainPNRef.current = formData.personalNumber;
+			if (personalNumberStatus === "exists") {
+				setError("personalNumber", "Membership with this personal number already exists.");
+				allAvailable = false;
+			} else if (personalNumberStatus !== "available") {
+				const ok = await checkMainPersonalNumberAvailability(formData.personalNumber);
+				if (!ok) allAvailable = false;
+			}
+		}
+
+		for (const member of formData.familyMembers) {
+			if (!member.personalNumber || !validateNorwegianPersonalNumber(member.personalNumber)) {
+				allAvailable = false;
+				continue;
+			}
+			const localDupError = getLocalFamilyMemberDuplicateError(member.id, member.personalNumber);
+			if (localDupError) {
+				setFamilyMemberErrors((prev) => ({ ...prev, [`${member.id}-personalNumber`]: localDupError }));
+				allAvailable = false;
+				continue;
+			}
+			const status = familyMemberPersonalNumberStatus[member.id];
+			if (status === "exists") {
+				setFamilyMemberErrors((prev) => ({
+					...prev,
+					[`${member.id}-personalNumber`]: "Membership with this personal number already exists.",
+				}));
+				allAvailable = false;
+			} else if (status !== "available") {
+				latestChildPNRef.current[member.id] = member.personalNumber;
+				const ok = await checkFamilyMemberPersonalNumberAvailability(member.id, member.personalNumber);
+				if (!ok) allAvailable = false;
+			}
+		}
+
+		return allAvailable;
 	};
 
 	// --- Submit ---
-	const submitForm = async (captchaData?: { text: string; hash: string }): Promise<boolean> => {
-		// Validate family members first
-		const newFamilyErrors: Record<string, string> = {};
-		let hasFamilyError = false;
-
-		for (const member of formData.familyMembers) {
-			if (!member.firstName || !member.lastName || !member.personalNumber || !member.email) {
-				newFamilyErrors[`${member.id}-required`] = "Please fill in all required fields.";
-				hasFamilyError = true;
-			}
-			if (member.personalNumber) {
-				const err = validateFamilyMemberPersonalNumber(member.personalNumber);
-				if (err) {
-					newFamilyErrors[`${member.id}-personalNumber`] = err;
-					hasFamilyError = true;
-				}
-			}
-			if (member.phone && !validatePhoneNumber(member.phone)) {
-				newFamilyErrors[`${member.id}-phone`] = "Phone number must be exactly 8 digits.";
-				hasFamilyError = true;
-			}
-			if (member.email && !validateEmail(member.email)) {
-				newFamilyErrors[`${member.id}-email`] = "Email address is not valid.";
-				hasFamilyError = true;
-			}
-		}
-
-		if (hasFamilyError) {
-			setFamilyMemberErrors((prev) => ({ ...prev, ...newFamilyErrors }));
+	const submitForm = async (): Promise<boolean> => {
+		if (!validateFamilyMembers()) {
 			return false;
 		}
 
+		setIsSubmitting(true);
 		try {
-			const submissionData = captchaData ? { ...formData, captcha: captchaData } : formData;
+			const submissionData = {
+				...formData,
+				firstName: formData.firstName.trim(),
+				middleName: formData.middleName.trim(),
+				lastName: formData.lastName.trim(),
+				email: formData.email.trim(),
+				address: formData.address.trim(),
+				city: formData.city.trim(),
+				bydel: formData.bydel.trim(),
+				kommune: formData.kommune.trim(),
+				fylke: formData.fylke.trim(),
+				familyMembers: formData.familyMembers.map((member) => ({
+					...member,
+					firstName: member.firstName.trim(),
+					middleName: member.middleName.trim(),
+					lastName: member.lastName.trim(),
+					email: member.email.trim(),
+				})),
+			};
 			const res = await fetch("/api/membership", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
@@ -402,6 +655,21 @@ export function useMembershipForm() {
 			});
 			if (!res.ok) {
 				const errorData = await res.json();
+				if (res.status === 409) {
+					if (errorData.conflictScope === "family" && typeof errorData.familyIndex === "number") {
+						const conflictedMember = formData.familyMembers[errorData.familyIndex];
+						if (conflictedMember) {
+							setFamilyMemberPersonalNumberStatus((prev) => ({ ...prev, [conflictedMember.id]: "exists" }));
+							setFamilyMemberErrors((prev) => ({
+								...prev,
+								[`${conflictedMember.id}-personalNumber`]: errorData.error || "Membership with this personal number already exists.",
+							}));
+						}
+					} else if (errorData.conflictScope === "main") {
+						setPersonalNumberStatus("exists");
+						setError("personalNumber", errorData.error || "Membership with this personal number already exists.");
+					}
+				}
 				throw new Error(errorData.error || "Failed to submit application");
 			}
 			const responseData = await res.json();
@@ -412,15 +680,20 @@ export function useMembershipForm() {
 		} catch (error) {
 			alert("There was an error submitting your application. Please try again. " + error);
 			return false;
+		} finally {
+			setIsSubmitting(false);
 		}
 	};
 
 	// --- Reset ---
 	const resetForm = () => {
+		latestMainPNRef.current = "";
+		latestChildPNRef.current = {};
 		setFormData(INITIAL_FORM_DATA);
 		setErrors({});
 		setFamilyMemberErrors({});
 		setPersonalNumberStatus("");
+		setFamilyMemberPersonalNumberStatus({});
 		setShowSuccessModal(false);
 		setSuccessMessage("");
 	};
@@ -430,12 +703,15 @@ export function useMembershipForm() {
 		errors,
 		familyMemberErrors,
 		personalNumberStatus,
+		familyMemberPersonalNumberStatus,
+		isSubmitting,
 		showSuccessModal,
 		successMessage,
 		setShowSuccessModal,
 		handleChange,
 		handleEmailBlur,
 		handlePersonalNumberBlur,
+		handleFamilyMemberPersonalNumberBlur,
 		handlePhoneBlur,
 		setAddress,
 		applyAddressSuggestion,
@@ -446,6 +722,7 @@ export function useMembershipForm() {
 		isMainApplicantAdult,
 		isFormValid,
 		validateAll,
+		verifyAllPersonalNumbersAvailable,
 		submitForm,
 		resetForm,
 	};

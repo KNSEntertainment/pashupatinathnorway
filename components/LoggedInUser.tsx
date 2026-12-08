@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { LayoutDashboard, LogOut, User } from "lucide-react";
 import { completeSignOut } from "@/utils/authUtils";
+import { getRoleLabel, hasAdminAccess } from "@/lib/roles";
 
 interface SessionUser {
 	name?: string | null;
@@ -71,8 +72,8 @@ const LoggedInUser = ({ user }: { user: SessionUser }) => {
 			const membershipType = user.membershipType || "member";
 			return `Signed in as ${membershipType.charAt(0).toUpperCase() + membershipType.slice(1)} Member`;
 		} else if (user?.role) {
-			// Admin or other roles
-			return `Signed in as ${user.role.charAt(0).toUpperCase() + user.role.slice(1)}`;
+			// Admin, Post, or other user roles
+			return `Signed in as ${getRoleLabel(user.role)}`;
 		} else {
 			// Fallback
 			return "Signed in";
@@ -108,7 +109,7 @@ const LoggedInUser = ({ user }: { user: SessionUser }) => {
 							<p className="font-semibold text-gray-900 truncate">{user.email}</p>
 							<p className="text-xs text-gray-900 mt-1">{getUserRoleText()}</p>
 						</div>
-						{user.role === "admin" ? (
+						{hasAdminAccess(user.role) ? (
 							<>
 								<Link href="/en/dashboard" onClick={() => setShowUserDropdown(false)} className="flex items-center gap-3 px-5 py-3.5 text-gray-700 hover:bg-red-50 w-full transition-all duration-200 font-medium">
 									<LayoutDashboard size={18} />

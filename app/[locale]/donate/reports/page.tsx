@@ -10,6 +10,7 @@ import { Progress } from "../../../../components/ui/progress";
 import Link from "next/link";
 import { formatNOK } from "@/lib/norwegianCurrency";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { hasAdminAccess } from "@/lib/roles";
 
 interface Cause {
 	_id: string;
@@ -111,7 +112,7 @@ export default function DonationReportsPage({ params }: { params: Promise<{ loca
 	useEffect(() => {
 		if (status === "loading") return; // Wait for session to load
 
-		if (!session || !session.user || session.user.role !== "admin") {
+		if (!session || !session.user || !hasAdminAccess(session.user.role)) {
 			// Redirect to home page if not admin
 			router.push("/" + (locale || "en"));
 			return;
@@ -134,14 +135,14 @@ export default function DonationReportsPage({ params }: { params: Promise<{ loca
 			}
 		};
 
-		// Only fetch data if user is admin
-		if (session && session.user && session.user.role === "admin") {
+		// Only fetch data if user has admin access
+		if (session && session.user && hasAdminAccess(session.user.role)) {
 			fetchData();
 		}
 	}, [params, session]);
 
 	// Don't render anything while checking auth
-	if (status === "loading" || !session || session.user.role !== "admin") {
+	if (status === "loading" || !session || !hasAdminAccess(session.user.role)) {
 		return (
 			<div className="min-h-screen flex items-center justify-center">
 				<UniversalLoader />

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { canAccessMemberships } from "@/lib/roles";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import Subscriber from "@/models/Subscriber.Model";
@@ -18,6 +19,7 @@ import {
 	isLoginEligibleType,
 	normalizePersonalNumber,
 	resolveInitialMembership,
+	validatePersonalNumberUniqueness,
 } from "@/lib/membership";
 
 interface FamilyMember {
@@ -159,7 +161,7 @@ function stripSensitiveMemberFields(doc: { toObject?: () => Record<string, unkno
 export async function GET(req: NextRequest) {
 	await connectDB();
 	const session = await getServerSession(authOptions);
-	const isAdmin = session?.user?.role === "admin";
+	const isAdmin = canAccessMemberships(session?.user?.role);
 	const sessionEmail = session?.user?.email?.trim().toLowerCase() || "";
 
 	const { searchParams } = new URL(req.url);
@@ -259,7 +261,7 @@ export async function POST(req: NextRequest) {
 
 	try {
 		const session = await getServerSession(authOptions);
-		const isAdmin = session?.user?.role === "admin";
+		const isAdmin = canAccessMemberships(session?.user?.role);
 
 		// Extract family members from the main application data
 		const { familyMembers = [], ...rawApplicantData } = data;
@@ -284,6 +286,10 @@ export async function POST(req: NextRequest) {
 			? normalizePersonalNumber(String(mainApplicantData.personalNumber))
 			: "";
 
+		if (!normalizedMainPN || !/^\d{11}$/.test(normalizedMainPN)) {
+			throw new Error("Personal number must be exactly 11 digits");
+		}
+
 		const initialResolution = resolveInitialMembership({
 			personalNumber: normalizedMainPN,
 			requestedType: mainApplicantData.membershipType,
@@ -295,6 +301,89 @@ export async function POST(req: NextRequest) {
 			throw new Error(initialResolution.error);
 		}
 
+		if (familyMembers !== undefined && !Array.isArray(familyMembers)) {
+			throw new Error("Invalid familyMembers format");
+		}
+
+		const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+		const validatedFamilyMembers: Array<{
+			raw: FamilyMember;
+			normalizedPN: string;
+			membershipType: string;
+			membershipStatus: string;
+		}> = [];
+
+		if (Array.isArray(familyMembers) && familyMembers.length > 0) {
+			for (const familyMember of familyMembers) {
+				if (!familyMember.firstName || !familyMember.lastName || !familyMember.personalNumber || !familyMember.email) {
+					throw new Error(`Family member missing required fields: ${JSON.stringify(familyMember)}`);
+				}
+
+				const normalizedChildPN = normalizePersonalNumber(String(familyMember.personalNumber));
+				if (!/^\d{11}$/.test(normalizedChildPN)) {
+					throw new Error(`Family member personal number must be exactly 11 digits: ${familyMember.personalNumber}`);
+				}
+
+				const childAge = calculateAgeFromPersonalNumber(normalizedChildPN);
+				if (!isChildAge(childAge)) {
+					throw new Error(`Family member ${familyMember.firstName} ${familyMember.lastName} must be under ${ADULT_MINIMUM_AGE} years old. Adults (${ADULT_MINIMUM_AGE}+) must submit their own application.`);
+				}
+
+				if (!emailRegex.test(String(familyMember.email).trim())) {
+					throw new Error(`Family member email address is not valid: ${familyMember.email}`);
+				}
+
+				if (familyMember.phone && !/^\d{8}$/.test(String(familyMember.phone).replace(/\D/g, ""))) {
+					throw new Error(`Family member ${familyMember.firstName} ${familyMember.lastName} phone number must be exactly 8 digits: ${familyMember.phone}`);
+				}
+
+				const childResolution = resolveInitialMembership({
+					personalNumber: normalizedChildPN,
+					isAdmin: false,
+				});
+				if (!childResolution.ok) {
+					throw new Error(childResolution.error);
+				}
+
+				validatedFamilyMembers.push({
+					raw: familyMember,
+					normalizedPN: normalizedChildPN,
+					membershipType: childResolution.membershipType,
+					membershipStatus: childResolution.membershipStatus,
+				});
+			}
+		}
+
+		// Check uniqueness across the submission and existing database records before any insert
+		const candidatePNs = Array.from(
+			new Set([normalizedMainPN, ...validatedFamilyMembers.map((fm) => fm.normalizedPN)].filter(Boolean)),
+		);
+		const existingWithSamePN = await Membership.find({ personalNumber: { $in: candidatePNs } })
+			.select("personalNumber")
+			.lean();
+
+		const uniquenessCheck = validatePersonalNumberUniqueness(
+			normalizedMainPN,
+			validatedFamilyMembers.map((fm) => ({
+				firstName: fm.raw.firstName,
+				middleName: fm.raw.middleName,
+				lastName: fm.raw.lastName,
+				personalNumber: fm.normalizedPN,
+			})),
+			existingWithSamePN.map((doc) => String(doc.personalNumber || "")),
+		);
+
+		if (!uniquenessCheck.ok) {
+			return NextResponse.json(
+				{
+					error: uniquenessCheck.error,
+					conflictScope: uniquenessCheck.conflictScope,
+					...(uniquenessCheck.familyIndex !== undefined ? { familyIndex: uniquenessCheck.familyIndex } : {}),
+				},
+				{ status: 409 },
+			);
+		}
+
 		// Generate membership ID for main applicant
 		const mainMembershipId = await generateMembershipId();
 		const nowIso = new Date().toISOString();
@@ -302,7 +391,7 @@ export async function POST(req: NextRequest) {
 		// Create membership for main applicant with single-source-of-truth type & status
 		const mainMembershipData: Record<string, unknown> = {
 			...mainApplicantData,
-			...(normalizedMainPN ? { personalNumber: normalizedMainPN } : {}),
+			personalNumber: normalizedMainPN,
 			membershipId: mainMembershipId,
 			membershipType: initialResolution.membershipType,
 			membershipStatus: initialResolution.membershipStatus,
@@ -329,72 +418,33 @@ export async function POST(req: NextRequest) {
 		// Add main applicant as subscriber
 		await addSubscriberIfNotExists(mainApplicantData.email);
 
-		// Create separate membership records for each family member (children under 16)
+		// Create separate membership records for each family member (children under 15)
 		const familyMemberships = [];
 
-		if (familyMembers && Array.isArray(familyMembers) && familyMembers.length > 0) {
-			for (const familyMember of familyMembers) {
-				// Validate family member required fields
-				if (!familyMember.firstName || !familyMember.lastName || !familyMember.personalNumber || !familyMember.email) {
-					throw new Error(`Family member missing required fields: ${JSON.stringify(familyMember)}`);
-				}
+		for (const validatedChild of validatedFamilyMembers) {
+			const familyMember = validatedChild.raw;
+			const familyMembershipId = await generateMembershipId();
 
-				const normalizedChildPN = normalizePersonalNumber(String(familyMember.personalNumber));
+			// Create child membership record (Children + approved, sharing parent's address)
+			const familyMemberData = {
+				...mainApplicantData,
+				membershipId: familyMembershipId,
+				firstName: familyMember.firstName,
+				middleName: familyMember.middleName || "",
+				lastName: familyMember.lastName,
+				personalNumber: validatedChild.normalizedPN,
+				email: familyMember.email,
+				phone: familyMember.phone || mainApplicantData.phone,
+				membershipType: validatedChild.membershipType,
+				membershipStatus: validatedChild.membershipStatus,
+				familyMembers: [], // Don't include nested family members
+			};
 
-				// Validate personal number format
-				if (!/^\d{11}$/.test(normalizedChildPN)) {
-					throw new Error(`Family member personal number must be exactly 11 digits: ${familyMember.personalNumber}`);
-				}
+			const familyMembership = await Membership.create(familyMemberData);
+			familyMemberships.push(familyMembership);
 
-				// Enforce under-16 rule for family member children
-				const childAge = calculateAgeFromPersonalNumber(normalizedChildPN);
-				if (!isChildAge(childAge)) {
-					throw new Error(`Family member ${familyMember.firstName} ${familyMember.lastName} must be under ${ADULT_MINIMUM_AGE} years old. Adults (${ADULT_MINIMUM_AGE}+) must submit their own application.`);
-				}
-
-				// Validate email format
-				const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-				if (!emailRegex.test(familyMember.email)) {
-					throw new Error(`Family member email address is not valid: ${familyMember.email}`);
-				}
-
-				// Validate family member phone number (optional but if provided must be 8 digits)
-				if (familyMember.phone && !/^\d{8}$/.test(String(familyMember.phone).replace(/\D/g, ""))) {
-					throw new Error(`Family member ${familyMember.firstName} ${familyMember.lastName} phone number must be exactly 8 digits: ${familyMember.phone}`);
-				}
-
-				const childResolution = resolveInitialMembership({
-					personalNumber: normalizedChildPN,
-					isAdmin: false,
-				});
-				if (!childResolution.ok) {
-					throw new Error(childResolution.error);
-				}
-
-				// Generate membership ID for family member
-				const familyMembershipId = await generateMembershipId();
-
-				// Create child membership record (Children + approved, sharing parent's address)
-				const familyMemberData = {
-					...mainApplicantData,
-					membershipId: familyMembershipId,
-					firstName: familyMember.firstName,
-					middleName: familyMember.middleName || "",
-					lastName: familyMember.lastName,
-					personalNumber: normalizedChildPN,
-					email: familyMember.email,
-					phone: familyMember.phone || mainApplicantData.phone,
-					membershipType: childResolution.membershipType,
-					membershipStatus: childResolution.membershipStatus,
-					familyMembers: [], // Don't include nested family members
-				};
-
-				const familyMembership = await Membership.create(familyMemberData);
-				familyMemberships.push(familyMembership);
-
-				// Add family member email as subscriber
-				await addSubscriberIfNotExists(familyMember.email);
-			}
+			// Add family member email as subscriber
+			await addSubscriberIfNotExists(familyMember.email);
 		}
 
 		// Send welcome emails to all new members based on their member type
@@ -431,6 +481,9 @@ export async function POST(req: NextRequest) {
 		);
 	} catch (error) {
 		console.error("Membership creation error:", error);
+		if (typeof error === "object" && error !== null && "code" in error && (error as { code?: number }).code === 11000) {
+			return NextResponse.json({ error: "A membership with this personal number already exists." }, { status: 409 });
+		}
 		const errorMessage = error instanceof Error ? error.message : "Failed to create membership";
 		return NextResponse.json({ error: errorMessage }, { status: 400 });
 	}

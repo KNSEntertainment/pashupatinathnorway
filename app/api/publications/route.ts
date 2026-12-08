@@ -6,13 +6,14 @@ import Publication from "@/models/Publication.Model";
 import connectDB from "@/lib/mongodb";
 import mongoose from "mongoose";
 import { getMembershipTypeConfig } from "@/lib/membership";
+import { hasAdminAccess } from "@/lib/roles";
 
 // GET all publications
 export async function GET(request: NextRequest) {
   try {
     await connectDB();
     const session = await getServerSession(authOptions);
-    const isAdmin = session?.user?.role === "admin";
+    const isAdmin = hasAdminAccess(session?.user?.role);
     
     const { searchParams } = new URL(request.url);
     const type = searchParams.get('type');
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
     
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
-    if (!session || !session.user?.role || session.user.role !== 'admin') {
+    if (!session || !session.user?.role || !hasAdminAccess(session.user.role)) {
       return NextResponse.json(
         { error: "Unauthorized - Admin access required" },
         { status: 401 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
+import { hasAdminAccess } from "@/lib/roles";
 
 interface EditableTextProps {
   value: string;
@@ -26,8 +27,8 @@ export function EditableText({
   const [editValue, setEditValue] = useState(value);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Only show edit functionality to admins
-  const isAdmin = session?.user?.role === "admin";
+  // Only show edit functionality to admin-level users
+  const isAdmin = hasAdminAccess(session?.user?.role);
 
   const handleSave = async () => {
     if (editValue.trim() === "") return;

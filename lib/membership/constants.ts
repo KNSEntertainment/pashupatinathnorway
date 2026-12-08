@@ -2,7 +2,7 @@
  * Single Source of Truth for membership types, statuses, age thresholds, and display metadata.
  */
 
-export const ADULT_MINIMUM_AGE = 16;
+export const ADULT_MINIMUM_AGE = 15;
 
 export const MEMBERSHIP_TYPES = ["Children", "General", "Active", "Executive", "Advisor"] as const;
 export type MembershipType = (typeof MEMBERSHIP_TYPES)[number];

@@ -12,6 +12,7 @@ import Image from "next/image";
 import { Membership } from "@/types";
 import { getMembershipTypeBadgeClass } from "@/lib/membership";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { getRoleLabel, hasAdminAccess } from "@/lib/roles";
 
 interface Translations {
 	title: string;
@@ -249,7 +250,7 @@ export default function ProfileClient({ translations: t }: Props) {
 								<CardTitle className="text-center text-xl">{session?.user?.fullName}</CardTitle>
 								<Badge variant="secondary" className="mt-2">
 									<Shield className="w-3 h-3 mr-1" />
-									{session.user.role === "admin" ? t.admin : t.member}
+									{session.user.role === "admin" ? t.admin : hasAdminAccess(session.user.role) ? getRoleLabel(session.user.role) : t.member}
 								</Badge>
 							</div>
 						</CardHeader>

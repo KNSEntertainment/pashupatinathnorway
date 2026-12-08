@@ -3,14 +3,31 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
+import { canAccessMemberships, hasAdminAccess } from "@/lib/roles";
 
 export async function requireAdmin() {
 	const session = await getServerSession(authOptions);
 
-	if (!session?.user || session.user.role !== "admin") {
+	if (!session?.user || !hasAdminAccess(session.user.role)) {
 		return {
 			session,
 			response: NextResponse.json({ error: "Unauthorized. Admin access required." }, { status: 401 }),
+		};
+	}
+
+	return { session, response: null };
+}
+
+export async function requireMembershipAdmin() {
+	const session = await getServerSession(authOptions);
+
+	if (!session?.user || !canAccessMemberships(session.user.role)) {
+		return {
+			session,
+			response: NextResponse.json(
+				{ error: "Unauthorized. Full admin access required for membership management." },
+				{ status: session?.user ? 403 : 401 },
+			),
 		};
 	}
 
@@ -40,7 +57,7 @@ export async function requireAdminOrExecutive() {
 		};
 	}
 
-	if (session.user.role === "admin") {
+	if (hasAdminAccess(session.user.role)) {
 		return { session, response: null };
 	}
 

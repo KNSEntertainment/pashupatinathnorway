@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { hasAdminAccess } from "@/lib/roles";
 import connectDB from "@/lib/mongodb";
 import Booking from "@/models/Booking.Model";
 import { decryptPin } from "@/lib/encryption";
 
 async function requireAdmin() {
 	const session = await getServerSession(authOptions);
-	if (!session?.user || session.user.role !== "admin") {
+	if (!session?.user || !hasAdminAccess(session.user.role)) {
 		return null;
 	}
 	return session;

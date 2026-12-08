@@ -3,7 +3,7 @@ import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import BrregVerificationBatch from "@/models/BrregVerificationBatch.Model";
 import AuditLog from "@/models/AuditLog.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 import { sendBRREGVerificationApprovalEmail } from "@/lib/email";
 import {
 	BRREG_REASON_CODES,
@@ -41,7 +41,7 @@ function sleep(ms: number) {
 
 export async function POST(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireMembershipAdmin();
 		if (auth.response) return auth.response;
 
 		await connectDB();

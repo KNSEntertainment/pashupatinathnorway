@@ -5,6 +5,7 @@ import EventRegistration from "@/models/EventRegistration.Model";
 import Membership from "@/models/Membership.Model";
 import mongoose from "mongoose";
 import { requireAuthenticatedMember } from "@/lib/apiAuth";
+import { hasAdminAccess } from "@/lib/roles";
 
 // Define interfaces for better type safety
 interface PopulatedEventRegistration {
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
     }
 
-    if (auth.session?.user?.role !== "admin" && email !== sessionEmail) {
+    if (!hasAdminAccess(auth.session?.user?.role) && email !== sessionEmail) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

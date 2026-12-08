@@ -25,7 +25,7 @@ export async function GET() {
     // Create CSV content with headers and example data
     const csvContent = [
       headers.join(','),
-      // Example children member (< 16)
+      // Example children member (< 15)
       '2024-01-15T10:30:00.000Z,Aarav,,Sharma,parent@example.com,+4712345678,Main Street 123,Oslo,0150,Oslo,Oslo,15051512345,,Children,approved,',
       // Example regular adult member
       '2024-01-15T10:30:00.000Z,John,Doe,Smith,john.smith@example.com,+4712345678,Main Street 123,Oslo,0150,Oslo,Oslo,12039012345,,Active,approved,',

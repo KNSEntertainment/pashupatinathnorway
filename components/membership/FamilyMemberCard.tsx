@@ -1,13 +1,16 @@
 // components/membership/FamilyMemberCard.tsx
 "use client";
 import { FamilyMember } from "@/components/membership/types/membership";
+import { PersonalNumberStatus } from "@/app/[locale]/membership/hooks/useMembershipForm";
 import { FormField, StyledInput } from "./FormField";
 
 interface FamilyMemberCardProps {
 	member: FamilyMember;
 	index: number;
 	errors: Record<string, string>;
+	personalNumberStatus?: PersonalNumberStatus;
 	onUpdate: (id: string, field: keyof FamilyMember, value: string) => void;
+	onPersonalNumberBlur: (id: string) => void;
 	onRemove: (id: string) => void;
 	labels: {
 		title: string;
@@ -31,7 +34,9 @@ export function FamilyMemberCard({
 	member,
 	index,
 	errors,
+	personalNumberStatus = "",
 	onUpdate,
+	onPersonalNumberBlur,
 	onRemove,
 	labels,
 }: FamilyMemberCardProps) {
@@ -51,12 +56,13 @@ export function FamilyMemberCard({
 			</div>
 
 			<div className="grid md:grid-cols-2 gap-4">
-				<FormField label={labels.firstName} required>
+				<FormField label={labels.firstName} required error={errors[`${member.id}-firstName`]}>
 					<StyledInput
 						inputSize="sm"
 						type="text"
 						value={member.firstName}
 						onChange={(e) => onUpdate(member.id, "firstName", e.target.value)}
+						hasError={!!errors[`${member.id}-firstName`]}
 						placeholder={labels.firstNamePlaceholder}
 					/>
 				</FormField>
@@ -71,12 +77,13 @@ export function FamilyMemberCard({
 					/>
 				</FormField>
 
-				<FormField label={labels.lastName} required>
+				<FormField label={labels.lastName} required error={errors[`${member.id}-lastName`]}>
 					<StyledInput
 						inputSize="sm"
 						type="text"
 						value={member.lastName}
 						onChange={(e) => onUpdate(member.id, "lastName", e.target.value)}
+						hasError={!!errors[`${member.id}-lastName`]}
 						placeholder={labels.lastNamePlaceholder}
 					/>
 				</FormField>
@@ -89,13 +96,18 @@ export function FamilyMemberCard({
 					<StyledInput
 						inputSize="sm"
 						type="text"
+						inputMode="numeric"
 						value={member.personalNumber}
 						onChange={(e) => onUpdate(member.id, "personalNumber", e.target.value)}
-						maxLength={11}
+						onBlur={() => onPersonalNumberBlur(member.id)}
 						pattern="\d{11}"
 						hasError={!!errors[`${member.id}-personalNumber`]}
+						isSuccess={personalNumberStatus === "available" && !errors[`${member.id}-personalNumber`]}
 						placeholder={labels.personalNumberPlaceholder}
 					/>
+					{personalNumberStatus === "checking" && (
+						<p className="text-brand_primary text-sm mt-1">Checking availability...</p>
+					)}
 				</FormField>
 
 				<FormField
@@ -120,12 +132,9 @@ export function FamilyMemberCard({
 					<StyledInput
 						inputSize="sm"
 						type="tel"
+						inputMode="numeric"
 						value={member.phone}
-						onChange={(e) => {
-							const value = e.target.value.replace(/\D/g, "").slice(0, 8);
-							onUpdate(member.id, "phone", value);
-						}}
-						maxLength={8}
+						onChange={(e) => onUpdate(member.id, "phone", e.target.value)}
 						hasError={!!errors[`${member.id}-phone`]}
 						placeholder={labels.phonePlaceholder}
 					/>

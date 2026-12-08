@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { sendContactEmail } from "@/lib/email";
 import connectDB from "@/lib/mongodb";
 import Message from "@/models/Message.Model";
-import { verifyCaptchaJwt } from "@/lib/captcha";
 
 export async function POST(req) {
 	let messageSaved = false;
@@ -11,16 +10,10 @@ export async function POST(req) {
 
 	try {
 		await connectDB();
-		const { name, email, message, captcha } = await req.json();
+		const { name, email, message } = await req.json();
 
 		if (!name || !email || !message) {
 			return NextResponse.json({ error: "All fields are required." }, { status: 400 });
-		}
-
-		// Verify signed CAPTCHA JWT server-side
-		const isCaptchaValid = await verifyCaptchaJwt(captcha?.hash, captcha?.text);
-		if (!isCaptchaValid) {
-			return NextResponse.json({ error: "Invalid or expired captcha verification." }, { status: 400 });
 		}
 
 		// Validate message length

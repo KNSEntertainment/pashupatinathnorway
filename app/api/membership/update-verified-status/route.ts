@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Membership from '@/models/Membership.Model';
 import { sendBRREGVerificationApprovalEmail } from '@/lib/email';
-import { requireAdmin } from '@/lib/apiAuth';
+import { requireMembershipAdmin } from '@/lib/apiAuth';
 import {
   calculateAgeFromPersonalNumber,
   createPasswordSetupToken,
@@ -14,7 +14,7 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireAdmin();
+    const auth = await requireMembershipAdmin();
     if (auth.response) return auth.response;
 
     await connectDB();
@@ -68,8 +68,8 @@ export async function POST(request: NextRequest) {
       const keepAsChild = isChild || (member.membershipType === 'Children' && !isAdult);
 
       // Determine target transition via Single Source of Truth:
-      // - Under 16 (or Children not yet 16): keep as Children + approved, mark osloVerificationStatus = 'verified' (never Active, no login/setup email)
-      // - 16+ General (or aged-out Children who turned 16): promote to Active + approved + setup email
+      // - Under 15 (or Children not yet 15): keep as Children + approved, mark osloVerificationStatus = 'verified' (never Active, no login/setup email)
+      // - 15+ General (or aged-out Children who turned 15): promote to Active + approved + setup email
       // - Already Active/Executive/Advisor: mark osloVerificationStatus = 'verified' without re-sending setup email
       const patch = keepAsChild
         ? { membershipType: 'Children', membershipStatus: 'approved' }

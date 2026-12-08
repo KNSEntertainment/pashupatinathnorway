@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { Users, DollarSign, Calendar, TrendingUp, TrendingDown, UserCheck, CreditCard, Target } from "lucide-react";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { getRoleBadgeClass, getRoleLabel } from "@/lib/roles";
 
 interface DashboardStats {
 	overview: {
@@ -231,7 +232,7 @@ export default function AnalyticsDashboard() {
 									<p className="font-medium text-sm">{user.fullName}</p>
 									<div className="flex justify-between items-center mt-1">
 										<span className="text-xs text-gray-500">{user.email}</span>
-										<span className={`text-xs px-2 py-1 rounded ${user.role === "admin" ? "bg-red-100 text-brand_secondary" : "bg-blue-100 text-blue-700"}`}>{user.role}</span>
+										<span className={`text-xs px-2 py-1 rounded ${getRoleBadgeClass(user.role)}`}>{getRoleLabel(user.role)}</span>
 									</div>
 								</div>
 							))}

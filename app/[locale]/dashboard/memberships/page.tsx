@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import useFetchData from "@/hooks/useFetchData";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { Link } from "@/i18n/navigation";
 import ExecutiveMemberReorder from "@/components/ExecutiveMemberReorder";
 import BrregDashboardPanel from "@/components/membership/BrregDashboardPanel";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { canAccessMemberships } from "@/lib/roles";
 import {
 	ADULT_MINIMUM_AGE,
 	BRREG_REASON_CODES,
@@ -75,8 +77,13 @@ export default function MembershipsPage() {
 	const [resignTermStartFallback, setResignTermStartFallback] = useState("");
 	const [resigningLoading, setResigningLoading] = useState(false);
 	const [resendWelcomeLoading, setResendWelcomeLoading] = useState(false);
+	const { data: session, status: sessionStatus } = useSession();
+	const hasMembershipAccess = canAccessMemberships(session?.user?.role);
 	const MEMBERS_PER_PAGE = 500;
-	const { data: memberships, error, loading, mutate } = useFetchData("/api/membership", "memberships");
+	const { data: memberships, error, loading, mutate } = useFetchData(
+		hasMembershipAccess ? "/api/membership" : null,
+		"memberships",
+	);
 	const { toast } = useToast();
 
 	useEffect(() => {
@@ -94,11 +101,21 @@ export default function MembershipsPage() {
 		if (brregReason !== null) setBrregReasonFilter(brregReason);
 	}, []);
 
-	if (loading) return (
+	if (sessionStatus === "loading" || (hasMembershipAccess && loading)) return (
 		<div className="flex items-center justify-center min-h-[60vh]">
 			<UniversalLoader text="Loading..." />
 		</div>
 	);
+	if (!hasMembershipAccess) {
+		return (
+			<div className="flex items-center justify-center h-64">
+				<div className="text-center">
+					<h2 className="text-xl font-semibold text-gray-900 mb-2">Access Denied</h2>
+					<p className="text-gray-600">You do not have permission to access the Memberships page.</p>
+				</div>
+			</div>
+		);
+	}
 	if (error) return <p>Error: {error}</p>;
 
 	// const handleDelete = async (id: string) => {
@@ -1825,9 +1842,9 @@ export default function MembershipsPage() {
 												<label className="block text-sm font-medium text-gray-900 mb-2">Membership Type *</label>
 												{(() => {
 													const age = calculateAgeFromPersonalNumber(editingMember?.personalNumber || "");
-													const isUnder16 = isChildAge(age);
+													const isUnder15 = isChildAge(age);
 													const isAdult = isAdultAge(age);
-													const isTypeLocked = isUnder16 || (!isAdult && editingMember?.membershipType === "Children");
+													const isTypeLocked = isUnder15 || (!isAdult && editingMember?.membershipType === "Children");
 													return (
 														<>
 															<select value={editFormData.membershipType || "General"} onChange={(e) => handleEditChange("membershipType", e.target.value)} className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:border-transparent ${isTypeLocked ? "border-gray-300 bg-gray-100 text-gray-500 cursor-not-allowed" : "border-gray-300 focus:ring-blue-500 focus:border-transparent"}`} disabled={isTypeLocked} required>

@@ -4,6 +4,7 @@ import { Label } from "./ui/label";
 import { Eye, EyeOff, Mail, User, UserPlus, Lock } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { USER_ROLE_OPTIONS, normalizeUserRole } from "@/lib/roles";
 
 const InputField = memo(({ id, icon: Icon, name, value, onChange, ...props }) => (
 	<div className="relative">
@@ -21,7 +22,7 @@ const EditUserForm = ({ user, handleCloseEditModal, fetchUsers }) => {
 		fullName: user.fullName || "",
 		email: user.email || "",
 		userName: user.userName || "",
-		role: user.role || "user",
+		role: normalizeUserRole(user.role) || "user",
 		password: "",
 		newPassword: "",
 		confirmNewPassword: "",
@@ -106,8 +107,11 @@ const EditUserForm = ({ user, handleCloseEditModal, fetchUsers }) => {
 						onChange={(e) => setFormData({ ...formData, role: e.target.value })}
 						className="block w-full rounded-md border-light shadow-sm focus:border-red-500 focus:ring focus:ring-red-200 focus:ring-opacity-50 px-3 py-2"
 					>
-						<option value="admin">Admin</option>
-						<option value="user">User</option>
+						{USER_ROLE_OPTIONS.map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
 					</select>
 				</div>
 				<div className="space-y-2">

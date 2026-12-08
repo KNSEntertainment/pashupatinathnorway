@@ -5,6 +5,7 @@ import { Eye, EyeOff, Mail, User, UserPlus, Lock } from "lucide-react";
 import { Button } from "./ui/button";
 // import { useRouter } from "next/navigation";
 import { Input } from "./ui/input";
+import { USER_ROLE_OPTIONS } from "@/lib/roles";
 
 const InputField = memo(({ id, icon: Icon, name, value, onChange, ...props }) => (
 	<div className="relative">
@@ -85,8 +86,11 @@ const RegisterForm = ({ handleCloseUserModal }) => {
 				<div className="space-y-2">
 					<Label htmlFor="register-role">User Role</Label>
 					<select id="register-role" name="role" value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="block w-full rounded-md border-light shadow-sm focus:border-red-500 focus:ring focus:ring-red-200 focus:ring-opacity-50 px-3 py-2">
-						<option value="admin">Admin</option>
-						<option value="user">User</option>
+						{USER_ROLE_OPTIONS.map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
 					</select>
 				</div>
 				<div className="space-y-2">

@@ -5,6 +5,7 @@ import Donation from "@/models/Donation.Model";
 import User from "@/models/User.Model";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { hasAdminAccess } from "@/lib/roles";
 
 // interface MultilingualField {
 // 	en: string;
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest) {
 	try {
 		// Check authentication and admin role
 		const session = await getServerSession(authOptions);
-		if (!session || !session.user?.role || session.user.role !== 'admin') {
+		if (!session || !session.user?.role || !hasAdminAccess(session.user.role)) {
 			return NextResponse.json(
 				{ error: "Unauthorized - Admin access required" },
 				{ status: 401 }

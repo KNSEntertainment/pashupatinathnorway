@@ -1,4 +1,4 @@
-name: Promote Children Turning 16
+name: Promote Children Turning 15
 
 on:
   schedule:
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Promote children who turned 16 and send notification emails
+      - name: Promote children who turned 15 and send notification emails
         run: |
           TARGET_URL="${{ secrets.PRODUCTION_URL }}"
           if [ -z "$TARGET_URL" ]; then

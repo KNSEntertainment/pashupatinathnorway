@@ -3,7 +3,6 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 // import SimpleMemberStats from "@/components/membership/SimpleMemberStats";
-import { useState } from "react";
 import { MembershipTranslations } from "@/components/membership/types/membership";
 import { useMembershipForm } from "@/app/[locale]/membership/hooks/useMembershipForm";
 import { useOTPVerification } from "@/app/[locale]/membership/hooks/useOTPVerification";
@@ -14,7 +13,6 @@ import { SuccessModal } from "@/components/membership/SuccessModal";
 import { AddressField } from "@/components/membership/AddressField";
 import { FamilyMemberCard } from "@/components/membership/FamilyMemberCard";
 import { FormField, StyledInput } from "@/components/membership/FormField";
-import CustomCaptcha from "@/components/ui/custom-captcha";
 
 interface Props {
 	translations: MembershipTranslations;
@@ -23,9 +21,6 @@ interface Props {
 
 export default function MembershipPageClient({ translations: t, locale }: Props) {
 	const tr = useTranslations("membership");
-	const footerT = useTranslations("footer");
-	const [captchaValid, setCaptchaValid] = useState(false);
-	const [captchaData, setCaptchaData] = useState({ text: "", hash: "" });
 
 	// --- Hooks ---
 	const form = useMembershipForm();
@@ -33,7 +28,7 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 	const otp = useOTPVerification({
 		phone: form.formData.phone,
 		onVerified: async () => {
-			await form.submitForm(captchaData);
+			await form.submitForm();
 		},
 	});
 
@@ -46,13 +41,23 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 
-		// Verify captcha before submission
-		if (!captchaValid) {
+		const valid = form.validateAll();
+		if (!valid) {
+			requestAnimationFrame(() => {
+				const firstError = document.querySelector("form .text-red-600");
+				firstError?.scrollIntoView({ behavior: "smooth", block: "center" });
+			});
 			return;
 		}
 
-		const valid = form.validateAll();
-		if (!valid) return;
+		const personalNumbersAvailable = await form.verifyAllPersonalNumbersAvailable();
+		if (!personalNumbersAvailable) {
+			requestAnimationFrame(() => {
+				const firstError = document.querySelector("form .text-red-600");
+				firstError?.scrollIntoView({ behavior: "smooth", block: "center" });
+			});
+			return;
+		}
 
 		if (!otp.phoneVerified) {
 			await otp.openModal();
@@ -105,15 +110,18 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 					<div className="md:col-span-2 md:mt-8 md:shadow-md p-8 md:px-12 bg-brand_primary relative overflow-hidden">
 						<div className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-50" />
 
-						<div className="absolute top-4 right-4 z-20 mb-4 md:mb-0 text-right">
-							<Link href="/membership-status" className="text-blue-700 hover:text-blue-900 underline text-sm font-medium transition-colors duration-200">
-								{footerT("check_membership_status")}
-							</Link>
-						</div>
-
-						<div className="relative z-10 flex flex-col md:items-center md:justify-center">
-							<h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">{t.title}</h2>
-							<p className="text-gray-900 mb-8">{t.subtitle}</p>
+						<div className="relative z-10 flex flex-col items-start md:items-center md:text-center mb-8">
+							<h2 className="text-2xl md:text-3xl font-bold text-stone-900 mb-2">{t.title}</h2>
+							<p className="text-stone-900 mb-4">{t.subtitle}</p>
+							<div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 rounded-lg bg-stone-50/90 border border-stone-200 text-sm text-stone-800 shadow-sm">
+								<span>{tr("already_member_prompt")}</span>
+								<Link
+									href="/membership-status"
+									className="font-semibold text-brand_secondary hover:text-brand_secondary_light underline underline-offset-4 transition-colors duration-200"
+								>
+									{tr("check_here")}
+								</Link>
+							</div>
 						</div>
 
 						<form className="relative z-10 space-y-6" onSubmit={handleSubmit} noValidate>
@@ -124,7 +132,7 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 									{/* Personal Number */}
 									<FormField label={t.personal_number} required error={form.errors.personalNumber}>
 										<div className="relative">
-											<StyledInput type="text" name="personalNumber" value={form.formData.personalNumber} onChange={form.handleChange} onBlur={form.handlePersonalNumberBlur} maxLength={11} pattern="\d{11}" hasError={!!form.errors.personalNumber} isSuccess={form.personalNumberStatus === "available"} placeholder={t.personal_number_placeholder} />
+											<StyledInput type="text" inputMode="numeric" name="personalNumber" value={form.formData.personalNumber} onChange={form.handleChange} onBlur={form.handlePersonalNumberBlur} pattern="\d{11}" hasError={!!form.errors.personalNumber} isSuccess={form.personalNumberStatus === "available"} placeholder={t.personal_number_placeholder} />
 										</div>
 										{form.personalNumberStatus === "checking" && <p className="text-brand_primary text-sm mt-1">Checking availability...</p>}
 									</FormField>
@@ -152,7 +160,7 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 									{/* Phone */}
 									<FormField label={t.phone_number} required error={form.errors.phone}>
 										<div className="relative">
-											<StyledInput type="tel" maxLength={8} name="phone" value={form.formData.phone} onChange={form.handleChange} onBlur={form.handlePhoneBlur} readOnly={otp.phoneVerified} hasError={!!form.errors.phone} isSuccess={otp.phoneVerified} className={otp.phoneVerified ? "bg-gray-50 cursor-not-allowed" : ""} placeholder={t.phone_number_placeholder} />
+											<StyledInput type="tel" inputMode="numeric" name="phone" value={form.formData.phone} onChange={form.handleChange} onBlur={form.handlePhoneBlur} readOnly={otp.phoneVerified} hasError={!!form.errors.phone} isSuccess={otp.phoneVerified} className={otp.phoneVerified ? "bg-gray-50 cursor-not-allowed" : ""} placeholder={t.phone_number_placeholder} />
 											{otp.phoneVerified && (
 												<div className="absolute right-3 top-2.5 text-green-600">
 													<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -191,7 +199,17 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 								) : (
 									<div className="space-y-4">
 										{form.formData.familyMembers.map((member, index) => (
-											<FamilyMemberCard key={member.id} member={member} index={index} errors={form.familyMemberErrors} onUpdate={form.updateFamilyMember} onRemove={form.removeFamilyMember} labels={familyMemberLabels} />
+											<FamilyMemberCard
+												key={member.id}
+												member={member}
+												index={index}
+												errors={form.familyMemberErrors}
+												personalNumberStatus={form.familyMemberPersonalNumberStatus[member.id] || ""}
+												onUpdate={form.updateFamilyMember}
+												onPersonalNumberBlur={form.handleFamilyMemberPersonalNumberBlur}
+												onRemove={form.removeFamilyMember}
+												labels={familyMemberLabels}
+											/>
 										))}
 									</div>
 								)}
@@ -211,10 +229,10 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 									suggestions={address.suggestions}
 									activeSuggestionIndex={address.activeSuggestionIndex}
 									onSelectSuggestion={address.applySuggestion}
-									city=""
-									cityError=""
-									cityLabel=""
-									cityPlaceholder=""
+									city={form.formData.city}
+									cityError={form.errors.city}
+									cityLabel={t.city}
+									cityPlaceholder={t.city_ph}
 									postalCode={form.formData.postalCode}
 									postalCodeError={form.errors.postalCode}
 									bydel={form.formData.bydel}
@@ -226,11 +244,6 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 									postalCodeLabel={t.postal_code}
 									postalCodePlaceholder={t.postal_code_ph}
 								/>
-							</section>
-
-							{/* ── Captcha ── */}
-							<section>
-								<CustomCaptcha onVerify={setCaptchaValid} onCaptchaChange={setCaptchaData} />
 							</section>
 
 							{/* ── Terms ── */}
@@ -255,8 +268,8 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 
 							{/* ── Buttons ── */}
 							<div className="flex gap-4">
-								<button type="submit" disabled={!form.isFormValid()} className={`flex-1 bg-brand_secondary text-white py-2 md:py-4 px-6 md:px-8 rounded-lg font-semibold transition-colors shadow-lg hover:shadow-xl${!form.isFormValid() ? " opacity-50 cursor-not-allowed" : ""}`}>
-									{t.submit}
+								<button type="submit" disabled={form.isSubmitting || otp.otpSending} className={`flex-1 bg-brand_secondary text-white py-2 md:py-4 px-6 md:px-8 rounded-lg font-semibold transition-colors shadow-lg hover:shadow-xl${form.isSubmitting || otp.otpSending ? " opacity-50 cursor-not-allowed" : ""}`}>
+									{form.isSubmitting ? "Submitting..." : t.submit}
 								</button>
 								<button
 									type="button"

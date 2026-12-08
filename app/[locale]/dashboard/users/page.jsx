@@ -9,6 +9,7 @@ import RegisterForm from "@/components/RegisterForm";
 import EditUserForm from "@/components/EditUserForm";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { USER_ROLE_OPTIONS, getRoleBadgeClass, getRoleLabel, normalizeUserRole } from "@/lib/roles";
 
 export default function UsersPage() {
 	const [openUserModal, setOpenUserModal] = useState(false);
@@ -64,7 +65,8 @@ export default function UsersPage() {
 
 	const filteredUsers = users.filter((user) => {
 		const matchesSearch = user.fullName?.toLowerCase().includes(search.toLowerCase()) || user.userName?.toLowerCase().includes(search.toLowerCase()) || user.email?.toLowerCase().includes(search.toLowerCase());
-		const matchesRole = roleFilter ? user.role === roleFilter : true;
+		const normalizedUserRole = normalizeUserRole(user.role) || user.role;
+		const matchesRole = roleFilter ? normalizedUserRole === roleFilter : true;
 		return matchesSearch && matchesRole;
 	});
 
@@ -130,8 +132,11 @@ export default function UsersPage() {
 					<input type="text" placeholder="Search users..." className="border rounded px-3 py-2 w-full" value={search} onChange={(e) => setSearch(e.target.value)} />
 					<select className="border rounded px-2 py-2" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
 						<option value="">All Roles</option>
-						<option value="admin">Admin</option>
-						<option value="user">User</option>
+						{USER_ROLE_OPTIONS.map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
 					</select>
 				</div>
 			</div>
@@ -146,8 +151,11 @@ export default function UsersPage() {
 					</button>
 					<select className="border rounded px-2 py-1" value={bulkRole} onChange={(e) => setBulkRole(e.target.value)} disabled={selectedUserIds.length === 0}>
 						<option value="">Change Role</option>
-						<option value="admin">Admin</option>
-						<option value="user">User</option>
+						{USER_ROLE_OPTIONS.map((option) => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
 					</select>
 					<button className="bg-brand_primary text-gray-700 px-3 py-1 rounded disabled:opacity-50" onClick={handleBulkRoleChange} disabled={selectedUserIds.length === 0 || !bulkRole}>
 						Apply Role
@@ -181,6 +189,7 @@ export default function UsersPage() {
 							<TableHead>Full Name</TableHead>
 							<TableHead>Username</TableHead>
 							<TableHead>Email</TableHead>
+							<TableHead>Role</TableHead>
 							<TableHead>Actions</TableHead>
 						</TableRow>
 					</TableHeader>
@@ -204,6 +213,11 @@ export default function UsersPage() {
 									<TableCell className="w-96 font-semibold">{user.fullName}</TableCell>
 									<TableCell className="w-96">{user.userName}</TableCell>
 									<TableCell className="w-96">{user.email} </TableCell>
+									<TableCell>
+										<span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getRoleBadgeClass(user.role)}`}>
+											{getRoleLabel(user.role)}
+										</span>
+									</TableCell>
 									<TableCell onClick={(e) => e.stopPropagation()}>
 										<div className="flex space-x-2">
 											<Button variant="ghost" size="icon" onClick={() => handleDelete(user._id)}>

@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import {
+	ADULT_MINIMUM_AGE,
 	BRREG_REASON_CODES,
 	BRREG_REASON_CONFIG,
 	BRREG_START_YEAR,
@@ -1385,7 +1386,7 @@ export default function BrregDashboardPanel({
 												checked={promoteGeneralToActive}
 												onChange={(e) => setPromoteGeneralToActive(e.target.checked)}
 											/>
-											Promote General (16+) to Active
+											Promote General ({ADULT_MINIMUM_AGE}+) to Active
 										</label>
 										{promoteGeneralToActive && (
 											<select

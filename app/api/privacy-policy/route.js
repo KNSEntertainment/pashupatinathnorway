@@ -3,6 +3,7 @@ import connectDB from '@/lib/mongodb';
 import PrivacyPolicy from '@/models/PrivacyPolicy.Model';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/options';
+import { hasAdminAccess } from '@/lib/roles';
 
 // GET - Fetch current privacy policy content
 export async function GET() {
@@ -38,7 +39,7 @@ export async function PUT(request) {
     const session = await getServerSession(authOptions);
     
     // Check if user is admin
-    if (!session?.user || session.user.role !== 'admin') {
+    if (!session?.user || !hasAdminAccess(session.user.role)) {
       return NextResponse.json({
         success: false,
         error: 'Unauthorized - Admin access required'
@@ -199,7 +200,7 @@ function getDefaultPrivacyPolicy() {
     },
     childrensPrivacy: {
       title: "Children's Privacy",
-      content: "For children under 16 years of age, membership applications must be submitted by parents or legal guardians. We only collect minimal necessary information about children and ensure their privacy is protected in accordance with applicable laws."
+      content: "For children under 15 years of age, membership applications must be submitted by parents or legal guardians. We only collect minimal necessary information about children and ensure their privacy is protected in accordance with applicable laws."
     },
     policyUpdates: {
       title: "Policy Updates",

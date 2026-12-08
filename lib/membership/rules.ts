@@ -8,7 +8,7 @@ import {
 	isValidMembershipStatus,
 	normalizeMembershipType,
 } from "./constants";
-import { calculateAgeFromPersonalNumber, isAdultAge, isChildAge } from "./age";
+import { calculateAgeFromPersonalNumber, isAdultAge, isChildAge, normalizePersonalNumber } from "./age";
 
 export interface InitialMembershipInput {
 	personalNumber?: string;
@@ -55,7 +55,7 @@ export function resolveInitialMembership({
 				? requestedStatus
 				: null;
 
-	// Members under 16 are always Children members (approved, no login)
+	// Members under 15 are always Children members (approved, no login)
 	if (child) {
 		if (isAdmin && normalizedType && isLoginEligibleType(normalizedType)) {
 			return {
@@ -76,7 +76,7 @@ export function resolveInitialMembership({
 		};
 	}
 
-	// Public signups for 16+ always start as General + pending regardless of client payload
+	// Public signups for 15+ always start as General + pending regardless of client payload
 	if (!isAdmin) {
 		return {
 			ok: true,
@@ -90,7 +90,7 @@ export function resolveInitialMembership({
 		};
 	}
 
-	// Admin creation / bulk upload for 16+ (or unparsed PN in legacy CSV)
+	// Admin creation / bulk upload for 15+ (or unparsed PN in legacy CSV)
 	if (normalizedType === "Children") {
 		if (adult) {
 			return {
@@ -222,7 +222,7 @@ export function resolveMembershipUpdate(
 
 	const targetType: MembershipType = requestedType ?? existingType;
 
-	// Guard under-16 members
+	// Guard under-15 members
 	if (child) {
 		if (isLoginEligibleType(targetType)) {
 			return {
@@ -238,7 +238,7 @@ export function resolveMembershipUpdate(
 			};
 		}
 
-		// If admin clicks "approved" on a legacy <16 General/pending record without changing type,
+		// If admin clicks "approved" on a legacy <15 General/pending record without changing type,
 		// either require them to stay Children/approved or block General->Active promotion.
 		if (existingType === "General" && patch.membershipStatus === "approved" && patch.membershipType === undefined) {
 			return {
@@ -268,7 +268,7 @@ export function resolveMembershipUpdate(
 		};
 	}
 
-	// Guard 16+ members from being manually set to Children
+	// Guard 15+ members from being manually set to Children
 	if (adult && targetType === "Children") {
 		return {
 			ok: false,
@@ -333,4 +333,92 @@ export function createPasswordSetupToken(hoursValid: number = 24): {
 		token: crypto.randomBytes(32).toString("hex"),
 		expiry: new Date(Date.now() + hoursValid * 60 * 60 * 1000),
 	};
+}
+
+export interface FamilyMemberIdentityInput {
+	firstName?: string;
+	middleName?: string;
+	lastName?: string;
+	personalNumber?: string;
+}
+
+export type PersonalNumberConflictResult =
+	| { ok: true }
+	| {
+			ok: false;
+			error: string;
+			conflictScope: "main" | "family";
+			familyIndex?: number;
+	  };
+
+function formatApplicantDisplayName(member: FamilyMemberIdentityInput, fallback: string): string {
+	const name = [member.firstName, member.middleName, member.lastName].filter(Boolean).join(" ").trim();
+	return name || fallback;
+}
+
+/**
+ * Validate that neither the main applicant nor any family member shares a personal number
+ * with another person in the same submission or with an existing membership in the database.
+ */
+export function validatePersonalNumberUniqueness(
+	mainPersonalNumber: string,
+	familyMembers: FamilyMemberIdentityInput[],
+	existingPersonalNumbers: Iterable<string> = [],
+): PersonalNumberConflictResult {
+	const normalizedMain = normalizePersonalNumber(mainPersonalNumber);
+	const existingSet = new Set(
+		Array.from(existingPersonalNumbers, (pn) => normalizePersonalNumber(String(pn || ""))).filter(Boolean),
+	);
+
+	if (normalizedMain && existingSet.has(normalizedMain)) {
+		return {
+			ok: false,
+			error: "A membership with this personal number already exists.",
+			conflictScope: "main",
+		};
+	}
+
+	const seenInSubmission = new Set<string>();
+	if (normalizedMain) {
+		seenInSubmission.add(normalizedMain);
+	}
+
+	for (let i = 0; i < familyMembers.length; i++) {
+		const child = familyMembers[i];
+		const normalizedChild = normalizePersonalNumber(String(child.personalNumber || ""));
+		if (!normalizedChild) continue;
+
+		const childName = formatApplicantDisplayName(child, `Family member ${i + 1}`);
+
+		if (normalizedMain && normalizedChild === normalizedMain) {
+			return {
+				ok: false,
+				error: `${childName} cannot use the same personal number as the main applicant.`,
+				conflictScope: "family",
+				familyIndex: i,
+			};
+		}
+
+		if (seenInSubmission.has(normalizedChild)) {
+			return {
+				ok: false,
+				error: `Duplicate personal number entered for ${childName}. Each family member must have a unique personal number.`,
+				conflictScope: "family",
+				familyIndex: i,
+			};
+		}
+
+		if (existingSet.has(normalizedChild)) {
+			return {
+				ok: false,
+				error: `${childName} is already registered as a member with this personal number.`,
+				conflictScope: "family",
+				familyIndex: i,
+			};
+		}
+
+		seenInSubmission.add(normalizedChild);
+	}
+
+	return { ok: true };
 }

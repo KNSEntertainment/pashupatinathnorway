@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 import { archiveBoardMembers } from "@/lib/managementHistory";
 
 export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-	const auth = await requireAdmin();
+	const auth = await requireMembershipAdmin();
 	if (auth.response) return auth.response;
 
 	await connectDB();

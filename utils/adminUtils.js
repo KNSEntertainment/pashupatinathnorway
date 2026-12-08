@@ -3,23 +3,33 @@
  */
 
 import { useSession } from 'next-auth/react';
+import { canAccessMemberships, hasAdminAccess } from '@/lib/roles';
 
 /**
- * Check if the current user has admin role
- * @returns {boolean} True if user is admin
+ * Check if the current user has admin-level dashboard access (admin or post)
+ * @returns {boolean} True if user has admin access
  */
 export function useIsAdmin() {
   const { data: session } = useSession();
-  return session?.user?.role === 'admin';
+  return hasAdminAccess(session?.user?.role);
 }
 
 /**
- * Check if a given user object has admin role
+ * Check if the current user can access /dashboard/memberships (strict admin only)
+ * @returns {boolean} True if user can access memberships
+ */
+export function useCanAccessMemberships() {
+  const { data: session } = useSession();
+  return canAccessMemberships(session?.user?.role);
+}
+
+/**
+ * Check if a given user object has admin-level access (admin or post)
  * @param {Object} user - User object with role property
- * @returns {boolean} True if user is admin
+ * @returns {boolean} True if user has admin access
  */
 export function isAdmin(user) {
-  return user?.role === 'admin';
+  return hasAdminAccess(user?.role);
 }
 
 /**

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { USER_ROLES } from "@/lib/roles";
 
 const userSchema = new mongoose.Schema(
 	{
@@ -6,7 +7,7 @@ const userSchema = new mongoose.Schema(
 		email: { type: String, required: true, unique: true },
 		userName: { type: String, required: true },
 		password: { type: String },
-		role: { type: String, enum: ["user", "admin"], required: true },
+		role: { type: String, enum: [...USER_ROLES], required: true },
 		phone: { type: String },
 		resetToken: { type: String },
 		resetTokenExpiry: { type: Date },
@@ -20,5 +21,15 @@ const userSchema = new mongoose.Schema(
 		timestamps: true,
 	}
 );
+
+const existingUserModel = mongoose.models.User;
+const existingRoleEnum = existingUserModel?.schema?.path("role")?.enumValues || [];
+if (
+	existingUserModel &&
+	(existingRoleEnum.length !== USER_ROLES.length ||
+		USER_ROLES.some((role) => !existingRoleEnum.includes(role)))
+) {
+	delete mongoose.models.User;
+}
 
 export default mongoose.models.User || mongoose.model("User", userSchema);

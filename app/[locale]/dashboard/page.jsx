@@ -2,12 +2,13 @@
 import { useSession } from "next-auth/react";
 import AnalyticsDashboard from "@/components/dashboard/AnalyticsDashboard";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
+import { hasAdminAccess } from "@/lib/roles";
 
 export default function DashboardPage() {
 	const { data: session } = useSession();
 
-	// Only show analytics to admin users
-	if (!session || session.user.role !== "admin") {
+	// Only show analytics to admin-level dashboard users (admin and post)
+	if (!session || !hasAdminAccess(session.user.role)) {
 		return (
 			<div className="flex items-center justify-center h-64">
 				<div className="text-center">

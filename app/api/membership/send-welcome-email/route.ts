@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import { sendWelcomeEmail } from "@/lib/email";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 import { createPasswordSetupToken, isLoginEligibleType } from "@/lib/membership";
 
 interface FamilyMember {
@@ -16,7 +16,7 @@ interface FamilyMember {
 
 export async function POST(request: Request) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireMembershipAdmin();
 		if (auth.response) return auth.response;
 
 		await connectDB();

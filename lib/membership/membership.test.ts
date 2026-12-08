@@ -22,22 +22,35 @@ import {
 	resolveInitialMembership,
 	resolveMembershipUpdate,
 	validateBrregCsvColumns,
+	validatePersonalNumberUniqueness,
 } from "./index";
 
 export function runMembershipUnitTests(): void {
 	const refDate = new Date("2026-12-06T00:00:00Z");
 
 	// 1. Constants & badge helper
-	assert.equal(ADULT_MINIMUM_AGE, 16);
+	assert.equal(ADULT_MINIMUM_AGE, 15);
 	assert.ok(MEMBERSHIP_TYPES.includes("Children"));
 	assert.ok(getMembershipTypeBadgeClass("Children").includes("pink"));
 
-	// 2. Age calculation including exact 16th birthday boundary & D-numbers
-	// Born 2010-12-07 -> 15 on 2026-12-06 (child)
+	// 2. Age calculation including exact 15th birthday boundary & D-numbers
+	// Born 2011-12-07 -> 14 on 2026-12-06 (child)
+	const pn14 = "07121160000";
+	assert.equal(calculateAgeFromPersonalNumber(pn14, refDate), 14);
+	assert.equal(isChildAge(14), true);
+	assert.equal(isAdultAge(14), false);
+
+	// Born 2011-12-06 -> 15 on 2026-12-06 (adult)
+	const pn15Adult = "06121160000";
+	assert.equal(calculateAgeFromPersonalNumber(pn15Adult, refDate), 15);
+	assert.equal(isChildAge(15), false);
+	assert.equal(isAdultAge(15), true);
+
+	// Born 2010-12-07 -> 15 on 2026-12-06 (also adult)
 	const pn15 = "07121060000";
 	assert.equal(calculateAgeFromPersonalNumber(pn15, refDate), 15);
-	assert.equal(isChildAge(15), true);
-	assert.equal(isAdultAge(15), false);
+	assert.equal(isChildAge(15), false);
+	assert.equal(isAdultAge(15), true);
 
 	// Born 2010-12-06 -> 16 on 2026-12-06 (adult)
 	const pn16 = "06121060000";
@@ -50,7 +63,7 @@ export function runMembershipUnitTests(): void {
 	assert.equal(calculateAgeFromPersonalNumber(dNumber16, refDate), 16);
 
 	// 3. Initial membership resolution (public vs admin)
-	// Using a clearly <16 PN relative to today (2015-05-10) and clearly >=16 PN (1990-03-12)
+	// Using a clearly <15 PN relative to today (2015-05-10) and clearly >=15 PN (1990-03-12)
 	const childPn = "10051560000";
 	const adultPn = "12039012345";
 
@@ -554,4 +567,68 @@ export function runMembershipUnitTests(): void {
 	assert.equal(upcomingResult.upcomingBirthdays[2].daysUntilBirthday, 26);
 	assert.equal(upcomingResult.upcomingBirthdays[2].age, 32);
 	assert.equal(upcomingResult.upcomingBirthdays[2].birthdayWishSent, false);
+
+	// 13. Personal number uniqueness across main applicant, children in submission, and existing DB records
+	const secondChildPn = "14081860000";
+
+	const uniquePass = validatePersonalNumberUniqueness(
+		adultPn,
+		[
+			{ firstName: "Biplav", lastName: "Aryal", personalNumber: childPn },
+			{ firstName: "Aarav", lastName: "Aryal", personalNumber: secondChildPn },
+		],
+		["99999999999"],
+	);
+	assert.equal(uniquePass.ok, true);
+
+	// Main applicant already exists in DB
+	const mainExists = validatePersonalNumberUniqueness(
+		adultPn,
+		[{ firstName: "Biplav", lastName: "Aryal", personalNumber: childPn }],
+		[adultPn],
+	);
+	assert.equal(mainExists.ok, false);
+	if (!mainExists.ok) {
+		assert.equal(mainExists.conflictScope, "main");
+	}
+
+	// Child already exists in DB (e.g. other parent already registered the child)
+	const childAlreadyRegistered = validatePersonalNumberUniqueness(
+		adultPn,
+		[{ firstName: "Biplav", lastName: "Aryal", personalNumber: childPn }],
+		[childPn],
+	);
+	assert.equal(childAlreadyRegistered.ok, false);
+	if (!childAlreadyRegistered.ok) {
+		assert.equal(childAlreadyRegistered.conflictScope, "family");
+		assert.equal(childAlreadyRegistered.familyIndex, 0);
+		assert.ok(childAlreadyRegistered.error.includes("Biplav Aryal"));
+	}
+
+	// Child shares personal number with another child in the same submission
+	const duplicateChildInForm = validatePersonalNumberUniqueness(
+		adultPn,
+		[
+			{ firstName: "Biplav", lastName: "Aryal", personalNumber: childPn },
+			{ firstName: "Biplav", lastName: "Aryal", personalNumber: childPn },
+		],
+		[],
+	);
+	assert.equal(duplicateChildInForm.ok, false);
+	if (!duplicateChildInForm.ok) {
+		assert.equal(duplicateChildInForm.conflictScope, "family");
+		assert.equal(duplicateChildInForm.familyIndex, 1);
+	}
+
+	// Child uses the same personal number as the main applicant
+	const childMatchesMain = validatePersonalNumberUniqueness(
+		adultPn,
+		[{ firstName: "Child", lastName: "Same", personalNumber: adultPn }],
+		[],
+	);
+	assert.equal(childMatchesMain.ok, false);
+	if (!childMatchesMain.ok) {
+		assert.equal(childMatchesMain.conflictScope, "family");
+		assert.equal(childMatchesMain.familyIndex, 0);
+	}
 }

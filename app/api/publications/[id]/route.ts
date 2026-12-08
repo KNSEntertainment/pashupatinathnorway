@@ -5,6 +5,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import User from "@/models/User.Model";
 import Publication from "@/models/Publication.Model";
 import { getMembershipTypeConfig } from "@/lib/membership";
+import { hasAdminAccess } from "@/lib/roles";
 
 // Connect to MongoDB
 connectDB();
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (!session?.user) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
-      if (session.user.role !== "admin") {
+      if (!hasAdminAccess(session.user.role)) {
         const config = getMembershipTypeConfig(session.user.membershipType);
         const memberLevel = config?.publicationAccessLevel || "general_members";
         if (!levels.includes(memberLevel)) {
@@ -54,7 +55,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
-    if (!session || !session.user?.role || session.user.role !== 'admin') {
+    if (!session || !session.user?.role || !hasAdminAccess(session.user.role)) {
       return NextResponse.json(
         { error: "Unauthorized - Admin access required" },
         { status: 401 }
@@ -156,7 +157,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
-    if (!session || !session.user?.role || session.user.role !== 'admin') {
+    if (!session || !session.user?.role || !hasAdminAccess(session.user.role)) {
       return NextResponse.json(
         { error: "Unauthorized - Admin access required" },
         { status: 401 }

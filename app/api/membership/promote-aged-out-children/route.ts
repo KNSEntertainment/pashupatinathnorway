@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
-import { requireAdmin } from "@/lib/apiAuth";
-import { migrateUnder16ToChildren, promoteAgedOutChildren } from "@/lib/membership/promoteChildren";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
+import { migrateUnder15ToChildren, promoteAgedOutChildren } from "@/lib/membership/promoteChildren";
 
 export async function POST(request: Request) {
 	try {
@@ -10,18 +10,18 @@ export async function POST(request: Request) {
 		const isValidCron = cronSecret && envCronSecret && cronSecret === envCronSecret;
 
 		if (!isValidCron) {
-			const auth = await requireAdmin();
+			const auth = await requireMembershipAdmin();
 			if (auth.response) return auth.response;
 		}
 
 		await connectDB();
 
 		const body = await request.json().catch(() => ({}));
-		const includeMigration = Boolean(body?.migrateUnder16);
+		const includeMigration = Boolean(body?.migrateUnder15 ?? body?.migrateUnder16);
 
 		const promotionResult = await promoteAgedOutChildren({ sendEmails: true });
 		const migrationResult = includeMigration
-			? await migrateUnder16ToChildren({ dryRun: Boolean(body?.dryRun) })
+			? await migrateUnder15ToChildren({ dryRun: Boolean(body?.dryRun) })
 			: null;
 
 		return NextResponse.json({

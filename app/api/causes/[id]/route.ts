@@ -4,6 +4,7 @@ import Cause from "@/models/Cause.Model";
 import User from "@/models/User.Model";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { hasAdminAccess } from "@/lib/roles";
 import { deleteFromCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 
 interface MultilingualField {
@@ -62,7 +63,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 	try {
 		// Check authentication and admin role
 		const session = await getServerSession(authOptions);
-		if (!session || !session.user?.role || session.user.role !== 'admin') {
+		if (!session || !session.user?.role || !hasAdminAccess(session.user.role)) {
 			return NextResponse.json(
 				{ error: "Unauthorized - Admin access required" },
 				{ status: 401 }
@@ -126,7 +127,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 	try {
 		// Check authentication and admin role
 		const session = await getServerSession(authOptions);
-		if (!session || !session.user?.role || session.user.role !== 'admin') {
+		if (!session || !session.user?.role || !hasAdminAccess(session.user.role)) {
 			return NextResponse.json(
 				{ error: "Unauthorized - Admin access required" },
 				{ status: 401 }

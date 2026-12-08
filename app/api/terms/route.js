@@ -3,6 +3,7 @@ import connectDB from '@/lib/mongodb';
 import Terms from '@/models/Terms.Model';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/options';
+import { hasAdminAccess } from '@/lib/roles';
 
 // GET - Fetch current terms content
 export async function GET() {
@@ -38,7 +39,7 @@ export async function PUT(request) {
     const session = await getServerSession(authOptions);
     
     // Check if user is admin
-    if (!session?.user || session.user.role !== 'admin') {
+    if (!session?.user || !hasAdminAccess(session.user.role)) {
       return NextResponse.json({
         success: false,
         error: 'Unauthorized - Admin access required'
@@ -81,7 +82,7 @@ function getDefaultTerms() {
     aboutOrganization: "Pashupatinath Norway Temple is a registered organization in Norway (registration number: 926 499 211) with the main purpose of preserving and promoting Nepali Hindu religion and culture in Norway. More information about our activities can be found at www.nepalihindu.no.\n\nBecoming a member is completely free of charge. Your membership helps us strengthen our community and continue our cultural and religious activities.",
     membershipTerms: {
       free: "Membership in Pashupatinath Norway Temple is completely free. No membership fees are required to join or maintain your membership status.",
-      age: "Membership forms for children under 16 years of age must be filled out and submitted by their parents or legal guardians.",
+      age: "Membership forms for children under 15 years of age must be filled out and submitted by their parents or legal guardians.",
       individual: "Each person must submit a separate membership application. Parents cannot include their children in their own application form.",
       accurate: "You must provide accurate, complete, and current information in your membership application. You are responsible for updating your information when it changes.",
       single: "You may only hold membership with one religious organization at a time. If you are currently a member of another religious organization, you should cancel that membership before joining ours."

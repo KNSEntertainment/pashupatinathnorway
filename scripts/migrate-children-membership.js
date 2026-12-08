@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * One-time / idempotent migration script to convert existing under-16 non-blocked members
+ * One-time / idempotent migration script to convert existing under-15 non-blocked members
  * (e.g., legacy General/pending records) into membershipType: "Children", membershipStatus: "approved".
  *
  * Usage:
@@ -15,7 +15,7 @@ const { MongoClient } = require("mongodb");
 require("dotenv").config({ path: path.resolve(__dirname, "../.env.local") });
 require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
-const ADULT_MINIMUM_AGE = 16;
+const ADULT_MINIMUM_AGE = 15;
 
 function calculateAgeFromPersonalNumber(personalNumber, referenceDate = new Date()) {
 	if (!personalNumber || !/^\d{11}$/.test(personalNumber)) return null;

@@ -1,4 +1,5 @@
 import { BookImage, Settings, Book, User, Bell, Users, Mail, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag, CalendarClock, ClipboardList } from "lucide-react";
+import type { DashboardMenuRole } from "@/lib/roles";
 
 export interface MenuItem {
 	id: string;
@@ -6,7 +7,7 @@ export interface MenuItem {
 	icon: LucideIcon;
 	color: string;
 	href: string;
-	role?: "admin" | "member" | "both" | "executive";
+	role?: DashboardMenuRole;
 }
 
 export interface MenuCategory {
@@ -14,7 +15,7 @@ export interface MenuCategory {
 	title: string;
 	icon: LucideIcon;
 	items: MenuItem[];
-	role?: "admin" | "member" | "both" | "executive";
+	role?: DashboardMenuRole;
 }
 
 export const menuCategories: MenuCategory[] = [
@@ -23,7 +24,7 @@ export const menuCategories: MenuCategory[] = [
 		title: "Membership",
 		icon: Users,
 		items: [
-			{ id: "memberships", label: "Memberships", icon: Users, color: "bg-purple-600", href: "/en/dashboard/memberships", role: "admin" },
+			{ id: "memberships", label: "Memberships", icon: Users, color: "bg-purple-600", href: "/en/dashboard/memberships", role: "admin_only" },
 			{ id: "users", label: "Users", icon: User, color: "bg-success", href: "/en/dashboard/users", role: "admin" },
 			{ id: "attendance", label: "Attendance", icon: QrCode, color: "bg-blue-600", href: "/en/dashboard/attendance", role: "admin" },
 			{ id: "birthdays", label: "Birthdays", icon: Gift, color: "bg-pink-500", href: "/en/dashboard/birthdays", role: "admin" },
