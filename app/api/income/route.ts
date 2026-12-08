@@ -101,6 +101,9 @@ export async function POST(request: Request) {
 		return NextResponse.json(populatedIncome, { status: 201 });
 	} catch (error) {
 		console.error("Error creating income:", error);
+		if (error instanceof mongoose.Error.ValidationError) {
+			return NextResponse.json({ error: error.message }, { status: 400 });
+		}
 		return NextResponse.json({ error: "Failed to create income" }, { status: 500 });
 	}
 }
@@ -163,6 +166,9 @@ export async function PUT(request: Request) {
 		return NextResponse.json(income, { status: 200 });
 	} catch (error) {
 		console.error("Error updating income:", error);
+		if (error instanceof mongoose.Error.ValidationError) {
+			return NextResponse.json({ error: error.message }, { status: 400 });
+		}
 		return NextResponse.json({ error: "Failed to update income" }, { status: 500 });
 	}
 }

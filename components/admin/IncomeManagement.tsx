@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Plus, Edit, Trash2, Save, X, DollarSign, TrendingUp, Calendar, FileText, Filter } from "lucide-react";
-import { toast } from "react-hot-toast";
+import { toast } from "@/hooks/use-toast";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Event {
@@ -50,7 +50,7 @@ export default function IncomeManagement() {
 		eventId: null,
 		title: "",
 		amount: 0,
-		sourceType: "other",
+		sourceType: sourceTypes[0],
 		paymentMethod: "other",
 		referenceId: "",
 		description: "",
@@ -79,7 +79,7 @@ export default function IncomeManagement() {
 			const data = await response.json();
 			setIncomes(data);
 		} catch (error) {
-			toast.error("Failed to load incomes");
+			toast({ title: "Error", description: "Failed to load incomes", variant: "destructive" });
 			console.error(error);
 		} finally {
 			setLoading(false);
@@ -108,7 +108,7 @@ export default function IncomeManagement() {
 			eventId: null,
 			title: "",
 			amount: 0,
-			sourceType: "other",
+			sourceType: sourceTypes[0],
 			paymentMethod: "other",
 			referenceId: "",
 			description: "",
@@ -132,23 +132,37 @@ export default function IncomeManagement() {
 				body: JSON.stringify(payload),
 			});
 
-			if (!response.ok) throw new Error("Failed to save income");
+			if (!response.ok) {
+				const errData = await response.json().catch(() => ({}));
+				throw new Error(errData.error || "Failed to save income");
+			}
 
-			toast.success(editingId ? "Income updated successfully" : "Income created successfully");
+			toast({
+				title: "Success",
+				description: editingId ? "Income updated successfully" : "Income created successfully",
+			});
 			resetForm();
 			fetchIncomes();
 		} catch (error) {
-			toast.error("Failed to save income");
+			toast({
+				title: "Error",
+				description: error instanceof Error ? error.message : "Failed to save income",
+				variant: "destructive",
+			});
 			console.error(error);
 		}
 	};
 
 	const handleEdit = (income: Income) => {
+		const normalizedEventId =
+			income.eventId && typeof income.eventId === "object" && "_id" in income.eventId
+				? income.eventId._id
+				: income.eventId || null;
 		setFormData({
-			eventId: income.eventId,
+			eventId: normalizedEventId,
 			title: income.title,
 			amount: income.amount,
-			sourceType: income.sourceType,
+			sourceType: sourceTypes.includes(income.sourceType) ? income.sourceType : "",
 			paymentMethod: income.paymentMethod,
 			referenceId: income.referenceId || "",
 			description: income.description || "",
@@ -168,10 +182,10 @@ export default function IncomeManagement() {
 
 			if (!response.ok) throw new Error("Failed to delete income");
 
-			toast.success("Income deleted successfully");
+			toast({ title: "Success", description: "Income deleted successfully" });
 			fetchIncomes();
 		} catch (error) {
-			toast.error("Failed to delete income");
+			toast({ title: "Error", description: "Failed to delete income", variant: "destructive" });
 			console.error(error);
 		}
 	};
@@ -290,6 +304,11 @@ export default function IncomeManagement() {
 							<div>
 								<label className="block text-sm font-medium text-gray-700 mb-1">Source Type *</label>
 								<select required value={formData.sourceType} onChange={(e) => setFormData({ ...formData, sourceType: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+									{!formData.sourceType && (
+										<option value="" disabled>
+											Select Source Type
+										</option>
+									)}
 									{sourceTypes.map((type) => (
 										<option key={type} value={type}>
 											{type.charAt(0).toUpperCase() + type.slice(1)}

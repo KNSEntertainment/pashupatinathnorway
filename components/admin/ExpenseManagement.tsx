@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Plus, Edit, Trash2, Save, X, DollarSign, TrendingDown, Calendar, FileText, Filter, Receipt, Upload } from "lucide-react";
-import { toast } from "react-hot-toast";
+import { toast } from "@/hooks/use-toast";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface Event {
@@ -54,7 +54,7 @@ export default function ExpenseManagement() {
 		eventId: null,
 		title: "",
 		amount: 0,
-		expenseCategory: "other",
+		expenseCategory: expenseCategories[0],
 		paymentMethod: "other",
 		receiptUrl: "",
 		notes: "",
@@ -84,7 +84,7 @@ export default function ExpenseManagement() {
 			const data = await response.json();
 			setExpenses(data);
 		} catch (error) {
-			toast.error("Failed to load expenses");
+			toast({ title: "Error", description: "Failed to load expenses", variant: "destructive" });
 			console.error(error);
 		} finally {
 			setLoading(false);
@@ -126,7 +126,7 @@ export default function ExpenseManagement() {
 			eventId: null,
 			title: "",
 			amount: 0,
-			expenseCategory: "other",
+			expenseCategory: expenseCategories[0],
 			paymentMethod: "other",
 			receiptUrl: "",
 			notes: "",
@@ -154,9 +154,9 @@ export default function ExpenseManagement() {
 
 			const data = await response.json();
 			setFormData((prev) => ({ ...prev, receiptUrl: data.url }));
-			toast.success("Receipt uploaded successfully");
+			toast({ title: "Success", description: "Receipt uploaded successfully" });
 		} catch (error) {
-			toast.error("Failed to upload receipt");
+			toast({ title: "Error", description: "Failed to upload receipt", variant: "destructive" });
 			console.error(error);
 		} finally {
 			setUploadingReceipt(false);
@@ -177,28 +177,46 @@ export default function ExpenseManagement() {
 				body: JSON.stringify(payload),
 			});
 
-			if (!response.ok) throw new Error("Failed to save expense");
+			if (!response.ok) {
+				const errData = await response.json().catch(() => ({}));
+				throw new Error(errData.error || "Failed to save expense");
+			}
 
-			toast.success(editingId ? "Expense updated successfully" : "Expense created successfully");
+			toast({
+				title: "Success",
+				description: editingId ? "Expense updated successfully" : "Expense created successfully",
+			});
 			resetForm();
 			fetchExpenses();
 		} catch (error) {
-			toast.error("Failed to save expense");
+			toast({
+				title: "Error",
+				description: error instanceof Error ? error.message : "Failed to save expense",
+				variant: "destructive",
+			});
 			console.error(error);
 		}
 	};
 
 	const handleEdit = (expense: Expense) => {
+		const normalizedEventId =
+			expense.eventId && typeof expense.eventId === "object" && "_id" in expense.eventId
+				? expense.eventId._id
+				: expense.eventId || null;
+		const normalizedBudgetId =
+			expense.budgetId && typeof expense.budgetId === "object" && "_id" in expense.budgetId
+				? expense.budgetId._id
+				: expense.budgetId || null;
 		setFormData({
-			eventId: expense.eventId,
+			eventId: normalizedEventId,
 			title: expense.title,
 			amount: expense.amount,
-			expenseCategory: expense.expenseCategory,
+			expenseCategory: expenseCategories.includes(expense.expenseCategory) ? expense.expenseCategory : "",
 			paymentMethod: expense.paymentMethod,
 			receiptUrl: expense.receiptUrl || "",
 			notes: expense.notes || "",
 			date: expense.date ? new Date(expense.date).toISOString().split("T")[0] : "",
-			budgetId: expense.budgetId || null,
+			budgetId: normalizedBudgetId,
 		});
 		setEditingId(expense._id!);
 		setIsCreating(true);
@@ -214,10 +232,10 @@ export default function ExpenseManagement() {
 
 			if (!response.ok) throw new Error("Failed to delete expense");
 
-			toast.success("Expense deleted successfully");
+			toast({ title: "Success", description: "Expense deleted successfully" });
 			fetchExpenses();
 		} catch (error) {
-			toast.error("Failed to delete expense");
+			toast({ title: "Error", description: "Failed to delete expense", variant: "destructive" });
 			console.error(error);
 		}
 	};
@@ -336,6 +354,11 @@ export default function ExpenseManagement() {
 							<div>
 								<label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
 								<select required value={formData.expenseCategory} onChange={(e) => setFormData({ ...formData, expenseCategory: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+									{!formData.expenseCategory && (
+										<option value="" disabled>
+											Select Category
+										</option>
+									)}
 									{expenseCategories.map((category) => (
 										<option key={category} value={category}>
 											{category.charAt(0).toUpperCase() + category.slice(1)}
