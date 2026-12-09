@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { useParams, useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
+import { clearCachedMemberCard } from "@/lib/pwaMemberCardCache";
 import { Membership } from "@/types";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { OTPModal } from "@/components/membership/OTPModal";
@@ -258,6 +259,7 @@ export default function DataManagement() {
 			});
 
 			// Sign out and redirect to home
+			clearCachedMemberCard();
 			setTimeout(() => {
 				signOut({ callbackUrl: "/" });
 			}, 3000);

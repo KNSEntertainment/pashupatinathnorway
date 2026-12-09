@@ -1,3 +1,4 @@
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import Footer from "@/components/Footer";
@@ -6,6 +7,22 @@ import { NextIntlClientProvider } from "next-intl";
 import Header from "@/components/header/Header";
 import { CartProvider } from "@/context/CartContext";
 import { Toaster } from "@/components/ui/toaster";
+import MobileQuickNav from "@/components/pwa/MobileQuickNav";
+import StandaloneFooterGuard from "@/components/pwa/StandaloneFooterGuard";
+
+export const metadata: Metadata = {
+	manifest: "/manifest.webmanifest",
+	appleWebApp: {
+		capable: true,
+		statusBarStyle: "default",
+		title: "Pashupatinath",
+	},
+};
+
+export const viewport: Viewport = {
+	themeColor: "#CC0000",
+	viewportFit: "cover",
+};
 
 const geistSans = localFont({
 	src: "./fonts/GeistVF.woff",
@@ -32,8 +49,11 @@ export default function LocaleLayout({ children }: { children: React.ReactNode }
 					<ClientLayout>
 						<NextIntlClientProvider>
 							<Header />
-							<div className="mt-16 md:mt-24 min-h-screen pt-10">{children}</div>
-							<Footer />
+							<div className="mt-16 md:mt-24 min-h-screen pt-10 pb-16 md:pb-0">{children}</div>
+							<StandaloneFooterGuard>
+								<Footer />
+							</StandaloneFooterGuard>
+							<MobileQuickNav />
 						</NextIntlClientProvider>
 					</ClientLayout>
 					<Toaster />

@@ -10,6 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Membership } from "@/types";
 import MemberIDCard from "@/components/MemberIDCard";
 import { useParams } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { usePwa } from "@/components/pwa/PwaProvider";
+import {
+	CachedMemberCardSnapshot,
+	clearCachedMemberCard,
+	getCachedMemberCard,
+	saveCachedMemberCard,
+} from "@/lib/pwaMemberCardCache";
 
 interface Settings {
 	_id?: string;
@@ -30,6 +38,8 @@ interface Settings {
 
 export default function IDCardPage() {
     const { data: session, status } = useSession();
+    const { isOnline } = usePwa();
+    const tPwa = useTranslations("pwa");
     const params = useParams();
     const locale = params.locale as string;
     
@@ -37,8 +47,20 @@ export default function IDCardPage() {
     const [profilePhoto, setProfilePhoto] = useState<string>("");
     const [logo, setLogo] = useState<string>("");
     const [settings, setSettings] = useState<Settings[]>([]);
+    const [cachedSnapshot, setCachedSnapshot] = useState<CachedMemberCardSnapshot | null>(null);
     const lastEmailRef = useRef<string | null>(null);
     const hasFetchedRef = useRef<boolean>(false);
+
+    useEffect(() => {
+        setCachedSnapshot(getCachedMemberCard());
+    }, []);
+
+    useEffect(() => {
+        if (status === "unauthenticated" && isOnline) {
+            clearCachedMemberCard();
+            setCachedSnapshot(null);
+        }
+    }, [status, isOnline]);
 
     const handlePrint = () => {
         window.print();
@@ -122,7 +144,34 @@ export default function IDCardPage() {
         }
     }, [status, session?.user?.email, fetchMembershipData, fetchProfilePhoto, fetchSettings]);
 
-    if (status === "loading") {
+    useEffect(() => {
+        if (status !== "authenticated" || !session?.user?.email) return;
+        if (!membershipData || membershipData.membershipStatus !== "approved" || !membershipData._id) return;
+
+        const fallbackFullName = [membershipData.firstName, membershipData.middleName, membershipData.lastName]
+            .filter(Boolean)
+            .join(" ");
+
+        const snapshotData = {
+            _id: membershipData._id,
+            fullName: session.user.fullName || fallbackFullName || "",
+            email: session.user.email,
+            phone: membershipData.phone,
+            profilePhoto: profilePhoto || undefined,
+            membershipType: membershipData.membershipType,
+            city: membershipData.city,
+            membershipId: membershipData.membershipId,
+            createdAt: membershipData.createdAt,
+        };
+        saveCachedMemberCard(snapshotData, settings);
+        setCachedSnapshot({
+            memberData: snapshotData,
+            settings,
+            cachedAt: new Date().toISOString(),
+        });
+    }, [status, session?.user?.email, session?.user?.fullName, membershipData, profilePhoto, settings]);
+
+    if (status === "loading" && !(!isOnline && cachedSnapshot)) {
         return (
             <div className="max-w-4xl mx-auto">
                 <div className="flex items-center justify-center min-h-64">
@@ -133,6 +182,27 @@ export default function IDCardPage() {
     }
 
     if (!session) {
+        if (!isOnline && cachedSnapshot) {
+            return (
+                <div className="px-4 md:px-0 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h1 className="text-3xl font-bold text-stone-900">My ID Card</h1>
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md text-sm font-medium bg-amber-50 border border-amber-200/80 text-amber-900">
+                            {tPwa("id_card_offline_badge")}
+                        </span>
+                    </div>
+                    <p className="text-sm text-stone-600 tabular-nums">
+                        {tPwa("id_card_last_synced")}: {new Date(cachedSnapshot.cachedAt).toLocaleString()}
+                    </p>
+                    <Card className="border-0 shadow-none">
+                        <CardContent>
+                            <MemberIDCard memberData={cachedSnapshot.memberData} locale={locale} settings={cachedSnapshot.settings} />
+                        </CardContent>
+                    </Card>
+                </div>
+            );
+        }
+
         return (
             <div className="max-w-4xl mx-auto">
                 <Alert>
@@ -203,8 +273,27 @@ export default function IDCardPage() {
                 </Card>
             )}
 
+            {/* Offline fallback when session exists in memory but fetch cannot reach API */}
+            {!membershipData && !isOnline && cachedSnapshot && (
+                <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md text-sm font-medium bg-amber-50 border border-amber-200/80 text-amber-900">
+                            {tPwa("id_card_offline_badge")}
+                        </span>
+                        <span className="text-sm text-stone-600 tabular-nums">
+                            {tPwa("id_card_last_synced")}: {new Date(cachedSnapshot.cachedAt).toLocaleString()}
+                        </span>
+                    </div>
+                    <Card className="border-0 shadow-none">
+                        <CardContent>
+                            <MemberIDCard memberData={cachedSnapshot.memberData} locale={locale} settings={cachedSnapshot.settings} />
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
+
             {/* Show message if no membership data */}
-            {!membershipData && (
+            {!membershipData && (isOnline || !cachedSnapshot) && (
                 <Card className="border-gray-200 bg-gray-50">
                     <CardContent className="p-4 md:p-6 text-center">
                         <CreditCard className="w-12 h-12 mx-auto mb-4 text-gray-400" />
