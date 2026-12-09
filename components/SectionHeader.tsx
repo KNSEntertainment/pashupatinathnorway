@@ -25,7 +25,7 @@ export default function SectionHeader({
 				{heading}
 			</h1>
 			{subtitle && (
-				<p className="text-lg text-gray-600 max-w-2xl mx-auto leading-relaxed">
+				<p className="text-lg text-gray-600 max-w-2xl mx-auto leading-relaxed whitespace-pre-line">
 					{subtitle}
 				</p>
 			)}
