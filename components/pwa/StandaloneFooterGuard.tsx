@@ -7,7 +7,7 @@ export default function StandaloneFooterGuard({ children }: { children: React.Re
 	const { isStandalone } = usePwa();
 
 	if (isStandalone) {
-		return null;
+		return <div aria-hidden="true" className="h-[calc(6.5rem+env(safe-area-inset-bottom))] md:hidden" />;
 	}
 
 	return <>{children}</>;

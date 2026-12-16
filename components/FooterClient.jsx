@@ -36,7 +36,7 @@ export default function FooterClient({ settings }) {
 				</svg>
 			</div>
 
-			<div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 pt-14 pb-8">
+			<div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 pt-14 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8">
 
 				{/* ── Top: Logo + tagline centred on mobile, left on desktop ── */}
 				<div className="flex flex-col mb-12">

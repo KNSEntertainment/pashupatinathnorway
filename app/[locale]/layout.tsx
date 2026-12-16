@@ -49,7 +49,7 @@ export default function LocaleLayout({ children }: { children: React.ReactNode }
 					<ClientLayout>
 						<NextIntlClientProvider>
 							<Header />
-							<div className="mt-16 md:mt-24 min-h-screen pt-10 pb-16 md:pb-0">{children}</div>
+							<div className="mt-16 md:mt-24 min-h-screen pt-10">{children}</div>
 							<StandaloneFooterGuard>
 								<Footer />
 							</StandaloneFooterGuard>
