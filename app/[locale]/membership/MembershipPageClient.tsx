@@ -1,10 +1,12 @@
 "use client";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 // import SimpleMemberStats from "@/components/membership/SimpleMemberStats";
 import { MembershipTranslations } from "@/components/membership/types/membership";
 import { useMembershipForm } from "@/app/[locale]/membership/hooks/useMembershipForm";
+import { useParentAddChild } from "@/app/[locale]/membership/hooks/useParentAddChild";
 import { useOTPVerification } from "@/app/[locale]/membership/hooks/useOTPVerification";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import { useAddressAutocomplete } from "@/app/[locale]/membership/hooks/useAddressAutocomplete";
@@ -21,9 +23,11 @@ interface Props {
 
 export default function MembershipPageClient({ translations: t, locale }: Props) {
 	const tr = useTranslations("membership");
+	const [mode, setMode] = useState<"new" | "add-child">("new");
 
 	// --- Hooks ---
 	const form = useMembershipForm();
+	const parentAddChild = useParentAddChild();
 
 	const otp = useOTPVerification({
 		phone: form.formData.phone,
@@ -36,6 +40,13 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 		address: form.formData.address,
 		onApply: form.applyAddressSuggestion,
 	});
+
+	const switchToAddChildMode = () => {
+		if (form.formData.personalNumber) {
+			parentAddChild.prefillParentPersonalNumber(form.formData.personalNumber);
+		}
+		setMode("add-child");
+	};
 
 	// --- Submit handler ---
 	const handleSubmit = async (e: React.FormEvent) => {
@@ -67,6 +78,17 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 		await form.submitForm();
 	};
 
+	const handleParentAddChildSubmit = async (e: React.FormEvent) => {
+		e.preventDefault();
+		const ok = await parentAddChild.submitChildren();
+		if (!ok) {
+			requestAnimationFrame(() => {
+				const firstError = document.querySelector("form .text-red-600");
+				firstError?.scrollIntoView({ behavior: "smooth", block: "center" });
+			});
+		}
+	};
+
 	// --- Family member labels (avoids prop-drilling repetition) ---
 	const familyMemberLabels = {
 		title: tr("family_member_title"),
@@ -87,19 +109,39 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 
 	return (
 		<>
-			<OTPModal show={otp.showOTPModal} phone={form.formData.phone} otpCode={otp.otpCode} otpSent={otp.otpSent} otpSending={otp.otpSending} otpError={otp.otpError} verifying={otp.verifying} countdown={otp.countdown} onOtpChange={otp.setOtpCode} onVerify={otp.verifyOTPCode} onResend={otp.resendOTP} onClose={otp.closeModal} />
+			<OTPModal
+				show={mode === "new" ? otp.showOTPModal : parentAddChild.showOTPModal}
+				phone={mode === "new" ? form.formData.phone : parentAddChild.parentPhone}
+				otpCode={mode === "new" ? otp.otpCode : parentAddChild.otpCode}
+				otpSent={mode === "new" ? otp.otpSent : parentAddChild.otpSent}
+				otpSending={mode === "new" ? otp.otpSending : parentAddChild.otpSending}
+				otpError={mode === "new" ? otp.otpError : parentAddChild.otpError}
+				verifying={mode === "new" ? otp.verifying : parentAddChild.verifying}
+				countdown={mode === "new" ? otp.countdown : parentAddChild.countdown}
+				onOtpChange={mode === "new" ? otp.setOtpCode : parentAddChild.setOtpCode}
+				onVerify={mode === "new" ? otp.verifyOTPCode : parentAddChild.verifyParentOTPCode}
+				onResend={mode === "new" ? otp.resendOTP : parentAddChild.resendParentOTP}
+				onClose={mode === "new" ? otp.closeModal : parentAddChild.closeOTPModal}
+				submitLabel={mode === "add-child" ? "Verify Parent" : "Verify & Submit"}
+			/>
 
 			<SuccessModal
-				show={form.showSuccessModal}
-				message={form.successMessage}
+				show={mode === "new" ? form.showSuccessModal : parentAddChild.showSuccessModal}
+				message={mode === "new" ? form.successMessage : parentAddChild.successMessage}
 				submitAnotherLabel={t.submit_another}
 				onSubmitAnother={() => {
-					form.setShowSuccessModal(false);
-					form.resetForm();
-					otp.reset();
+					if (mode === "new") {
+						form.setShowSuccessModal(false);
+						form.resetForm();
+						otp.reset();
+					} else {
+						parentAddChild.setShowSuccessModal(false);
+						parentAddChild.resetAll();
+					}
 				}}
 				onGoHome={() => {
 					form.setShowSuccessModal(false);
+					parentAddChild.setShowSuccessModal(false);
 					window.location.href = "/";
 				}}
 			/>
@@ -110,7 +152,7 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 					<div className="md:col-span-2 md:mt-8 md:shadow-md p-8 md:px-12 bg-brand_primary relative overflow-hidden">
 						<div className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-50" />
 
-						<div className="relative z-10 flex flex-col items-start md:items-center md:text-center mb-8">
+						<div className="relative z-10 flex flex-col items-start md:items-center md:text-center mb-6">
 							<h2 className="text-2xl md:text-3xl font-bold text-stone-900 mb-2">{t.title}</h2>
 							<p className="text-stone-900 mb-4">{t.subtitle}</p>
 							<div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 rounded-lg bg-stone-50/90 border border-stone-200 text-sm text-stone-800 shadow-sm">
@@ -124,6 +166,219 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 							</div>
 						</div>
 
+						{/* ── Mode Switcher ── */}
+						<div className="relative z-10 mb-6 border-b border-stone-300/80 flex flex-wrap gap-4" role="tablist" aria-label="Membership registration mode">
+							<button
+								type="button"
+								role="tab"
+								aria-selected={mode === "new"}
+								onClick={() => setMode("new")}
+								className={`pb-3 text-sm sm:text-base transition-colors border-b-2 -mb-px ${
+									mode === "new"
+										? "border-brand_secondary text-stone-900 font-semibold"
+										: "border-transparent text-stone-600 hover:text-stone-900 font-medium"
+								}`}
+							>
+								{tr("mode_new_member")}
+							</button>
+							<button
+								type="button"
+								role="tab"
+								aria-selected={mode === "add-child"}
+								onClick={() => setMode("add-child")}
+								className={`pb-3 text-sm sm:text-base transition-colors border-b-2 -mb-px ${
+									mode === "add-child"
+										? "border-brand_secondary text-stone-900 font-semibold"
+										: "border-transparent text-stone-600 hover:text-stone-900 font-medium"
+								}`}
+							>
+								{tr("mode_existing_parent_add_child")}
+							</button>
+						</div>
+
+						{mode === "add-child" ? (
+							<form className="relative z-10 space-y-6" onSubmit={handleParentAddChildSubmit} noValidate>
+								{!parentAddChild.parentVerificationToken || !parentAddChild.parentSummary ? (
+									<section className="rounded-lg bg-stone-50/90 border border-stone-200 p-5 sm:p-6 shadow-sm space-y-5">
+										<div>
+											<h3 className="text-lg sm:text-xl font-semibold text-stone-900">{tr("parent_verify_title")}</h3>
+											<p className="text-sm text-stone-600 mt-1">{tr("parent_verify_desc")}</p>
+										</div>
+
+										<div className="grid md:grid-cols-2 gap-5">
+											<FormField label={tr("parent_personal_number")} required error={parentAddChild.errors.personalNumber}>
+												<StyledInput
+													type="text"
+													inputMode="numeric"
+													value={parentAddChild.parentPersonalNumber}
+													onChange={(e) => parentAddChild.handleParentPersonalNumberChange(e.target.value)}
+													pattern="\d{11}"
+													hasError={!!parentAddChild.errors.personalNumber}
+													className="bg-white h-11 text-base tabular-nums"
+													placeholder={t.personal_number_placeholder}
+												/>
+											</FormField>
+
+											<FormField label={tr("parent_phone_number")} required error={parentAddChild.errors.phone}>
+												<StyledInput
+													type="tel"
+													inputMode="numeric"
+													value={parentAddChild.parentPhone}
+													onChange={(e) => parentAddChild.handleParentPhoneChange(e.target.value)}
+													hasError={!!parentAddChild.errors.phone}
+													className="bg-white h-11 text-base tabular-nums"
+													placeholder={t.phone_number_placeholder}
+												/>
+											</FormField>
+										</div>
+
+										<div className="flex flex-wrap items-center gap-3 pt-1">
+											<button
+												type="button"
+												onClick={parentAddChild.startParentVerification}
+												disabled={parentAddChild.otpSending}
+												className={`bg-brand_secondary text-white px-6 h-12 rounded-lg font-semibold transition-colors shadow-sm ${
+													parentAddChild.otpSending ? "opacity-50 cursor-not-allowed" : "hover:bg-brand_secondary_light"
+												}`}
+											>
+												{parentAddChild.otpSending ? "Sending code..." : tr("verify_parent_sms")}
+											</button>
+										</div>
+									</section>
+								) : (
+									<>
+										{/* Verified Parent Banner */}
+										<div className="rounded-lg bg-emerald-50/90 border border-emerald-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+											<div className="space-y-1">
+												<p className="text-sm font-semibold text-emerald-900">
+													{tr("verified_parent_label")}: {[parentAddChild.parentSummary.firstName, parentAddChild.parentSummary.middleName, parentAddChild.parentSummary.lastName].filter(Boolean).join(" ")}
+												</p>
+												<p className="text-sm text-emerald-800 tabular-nums">
+													{parentAddChild.parentSummary.address}, {parentAddChild.parentSummary.postalCode} {parentAddChild.parentSummary.city}
+												</p>
+												<p className="text-sm text-emerald-700">{tr("shared_address_note")}</p>
+											</div>
+											<button
+												type="button"
+												onClick={parentAddChild.clearParentVerification}
+												className="self-start sm:self-center text-sm font-medium text-stone-700 hover:text-stone-900 underline underline-offset-4 whitespace-nowrap"
+											>
+												{tr("change_parent")}
+											</button>
+										</div>
+
+										{/* Existing Registered Children (if any) */}
+										{parentAddChild.existingChildren.length > 0 && (
+											<section className="rounded-lg bg-stone-50/90 border border-stone-200 p-4 sm:p-5 space-y-3 shadow-sm">
+												<div>
+													<h3 className="text-base sm:text-lg font-semibold text-stone-900">
+														{tr("existing_children_title")} ({parentAddChild.existingChildren.length})
+													</h3>
+													<p className="text-sm text-stone-600 mt-0.5">{tr("existing_children_desc")}</p>
+												</div>
+												<ul className="divide-y divide-stone-200 border border-stone-200 rounded-lg bg-white">
+													{parentAddChild.existingChildren.map((child) => {
+														const fullName = [child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ");
+														return (
+															<li key={child.membershipId} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+																<span className="text-base font-medium text-stone-900">{fullName}</span>
+																<span className="text-sm text-stone-600 tabular-nums">
+																	{child.membershipId} · {child.membershipType} · {child.membershipStatus}
+																</span>
+															</li>
+														);
+													})}
+												</ul>
+											</section>
+										)}
+
+										{/* Children Under 15 Section */}
+										<section>
+											<div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+												<h3 className="text-lg sm:text-xl font-semibold text-stone-900">{tr("family_members")}</h3>
+												<button
+													type="button"
+													onClick={parentAddChild.addChild}
+													className="bg-brand_secondary text-white px-4 py-2 rounded-lg transition-colors text-sm font-medium hover:bg-brand_secondary_light"
+												>
+													{tr("add_another_child")}
+												</button>
+											</div>
+
+											{parentAddChild.children.length === 0 ? (
+												<p className="text-stone-700 text-sm italic">{tr("no_family_members")}</p>
+											) : (
+												<div className="space-y-4">
+													{parentAddChild.children.map((member, index) => (
+														<FamilyMemberCard
+															key={member.id}
+															member={member}
+															index={index}
+															errors={parentAddChild.childErrors}
+															personalNumberStatus={parentAddChild.childPNStatus[member.id] || ""}
+															onUpdate={parentAddChild.updateChild}
+															onPersonalNumberBlur={parentAddChild.handleChildPersonalNumberBlur}
+															onRemove={parentAddChild.removeChild}
+															labels={familyMemberLabels}
+														/>
+													))}
+												</div>
+											)}
+										</section>
+
+										{/* Terms */}
+										<div className="rounded-lg p-2 md:p-4 bg-stone-50/70 border border-stone-200">
+											<label className="flex items-start cursor-pointer">
+												<input
+													type="checkbox"
+													checked={parentAddChild.agreeTerms}
+													onChange={(e) => parentAddChild.setAgreeTerms(e.target.checked)}
+													className="w-5 h-5 text-brand_primary rounded mt-1"
+												/>
+												<span className="ml-2 md:ml-3 text-stone-900 text-sm sm:text-base">
+													{t.agree_terms_prefix}{" "}
+													<Link href="/terms-and-conditions" className="text-stone-900 underline">
+														{t.terms_and_conditions}
+													</Link>{" "}
+													{t.and}{" "}
+													<Link href="/privacy-policy" className="text-stone-900 underline">
+														{t.privacy_policy}
+													</Link>
+													{locale === "ne" && "संग सहमत छु।"}
+													<span className="text-red-500"> *</span>
+												</span>
+											</label>
+											{parentAddChild.errors.terms && <p className="text-red-600 text-sm mt-2">{parentAddChild.errors.terms}</p>}
+										</div>
+
+										{parentAddChild.submitError && (
+											<div className="rounded-lg bg-red-50 border border-red-200 p-4 text-sm text-red-700">
+												{parentAddChild.submitError}
+											</div>
+										)}
+
+										<div className="flex gap-4">
+											<button
+												type="submit"
+												disabled={parentAddChild.isSubmitting}
+												className={`flex-1 bg-brand_secondary text-white h-12 px-6 md:px-8 rounded-lg font-semibold transition-colors shadow-sm ${
+													parentAddChild.isSubmitting ? "opacity-50 cursor-not-allowed" : "hover:bg-brand_secondary_light"
+												}`}
+											>
+												{parentAddChild.isSubmitting ? tr("submitting") : tr("submit_child_membership")}
+											</button>
+											<button
+												type="button"
+												onClick={parentAddChild.resetAll}
+												className="px-6 md:px-8 h-12 border-2 border-light text-stone-900 rounded-lg font-semibold hover:bg-light transition-colors"
+											>
+												{t.reset}
+											</button>
+										</div>
+									</>
+								)}
+							</form>
+						) : (
 						<form className="relative z-10 space-y-6" onSubmit={handleSubmit} noValidate>
 							{/* ── Personal Information ── */}
 							<section>
@@ -135,6 +390,11 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 											<StyledInput type="text" inputMode="numeric" name="personalNumber" value={form.formData.personalNumber} onChange={form.handleChange} onBlur={form.handlePersonalNumberBlur} pattern="\d{11}" hasError={!!form.errors.personalNumber} isSuccess={form.personalNumberStatus === "available"} placeholder={t.personal_number_placeholder} />
 										</div>
 										{form.personalNumberStatus === "checking" && <p className="text-brand_primary text-sm mt-1">Checking availability...</p>}
+										{form.personalNumberStatus === "exists" && (
+											<button type="button" onClick={switchToAddChildMode} className="mt-1.5 text-sm font-medium text-brand_secondary hover:underline text-left">
+												{tr("switch_to_add_child_hint")}
+											</button>
+										)}
 									</FormField>
 
 									{/* First Name */}
@@ -283,6 +543,7 @@ export default function MembershipPageClient({ translations: t, locale }: Props)
 								</button>
 							</div>
 						</form>
+						)}
 					</div>
 
 					{/* ── Sidebar Info Card ── */}

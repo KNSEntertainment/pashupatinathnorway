@@ -6,6 +6,7 @@ import Pujari from "@/models/Pujari.Model";
 import { decryptPin, encryptPin } from "@/lib/encryption";
 import { sendDemoBookingAdminEmail, sendDemoBookingUserEmail, sendEmail } from "@/lib/email";
 import { sendSMS } from "@/lib/sms";
+import { syncBookingIncome } from "@/lib/bookingIncomeSync";
 
 export interface DemoConfirmedBooking {
 	sessionId: string;
@@ -117,7 +118,7 @@ export async function confirmDemoBookingSession(sessionId: string): Promise<Demo
 	if (!bookingDoc) {
 		bookingDoc = await Booking.create({
 			bookingRef,
-			isDemo: true,
+			isDemo: meta.isDemo !== "false",
 			category: meta.category === "hall" || meta.category === "combined" ? meta.category : "pujari",
 			serviceTitle: meta.serviceTitle || "Pujari Booking",
 			hallTitle: meta.hallTitle || "",
@@ -280,6 +281,12 @@ export async function confirmDemoBookingSession(sessionId: string): Promise<Demo
 
 	if (bookingDoc) {
 		await bookingDoc.save();
+		try {
+			await syncBookingIncome(bookingDoc);
+		} catch (incomeErr) {
+			console.error("[Booking] Failed syncing booking to Income ledger:", incomeErr);
+			warnings.push("Booking confirmed, but automatic Income sync encountered an error");
+		}
 	}
 
 	return {

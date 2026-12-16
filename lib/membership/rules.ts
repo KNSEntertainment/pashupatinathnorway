@@ -422,3 +422,55 @@ export function validatePersonalNumberUniqueness(
 
 	return { ok: true };
 }
+
+export interface ResetCandidateMember {
+	_id: unknown;
+	membershipId?: string;
+	personalNumber?: string;
+	firstName?: string;
+	middleName?: string;
+	lastName?: string;
+	email?: string;
+}
+
+export type ResetMemberSelectionResult<T extends ResetCandidateMember> =
+	| { status: "none" }
+	| { status: "ambiguous" }
+	| { status: "not_matched" }
+	| { status: "selected"; member: T };
+
+/**
+ * Resolve which login-eligible member is targeted by a password reset request
+ * when one or more non-Children accounts share an email address.
+ */
+export function selectMatchingMemberForReset<T extends ResetCandidateMember>(
+	members: T[],
+	rawIdentifier?: string,
+): ResetMemberSelectionResult<T> {
+	if (members.length === 0) return { status: "none" };
+	const identifier = String(rawIdentifier || "").trim();
+
+	if (members.length === 1 && !identifier) {
+		return { status: "selected", member: members[0] };
+	}
+
+	if (!identifier) {
+		return { status: "ambiguous" };
+	}
+
+	const normalizedIdUpper = identifier.toUpperCase();
+	const normalizedPN = normalizePersonalNumber(identifier);
+	const isPnInput = /^\d{11}$/.test(normalizedPN);
+
+	const matched = members.filter((m) => {
+		const memberIdMatch = String(m.membershipId || "").trim().toUpperCase() === normalizedIdUpper;
+		const pnMatch = isPnInput && normalizePersonalNumber(String(m.personalNumber || "")) === normalizedPN;
+		return memberIdMatch || pnMatch;
+	});
+
+	if (matched.length === 1) {
+		return { status: "selected", member: matched[0] };
+	}
+
+	return { status: "not_matched" };
+}

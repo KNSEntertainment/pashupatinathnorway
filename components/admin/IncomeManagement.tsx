@@ -19,6 +19,7 @@ interface Budget {
 interface Income {
 	_id?: string;
 	eventId: string | Event | null;
+	bookingId?: string | null;
 	title: string;
 	amount: number;
 	sourceType: string;
@@ -35,7 +36,7 @@ interface Income {
 	};
 }
 
-const sourceTypes = ["Government Grants Religious Communities Act", "Other Public Grants", "Internal Transfers", "Rental Income", "Donations From Abroad", "Donations From Norway", "Membership Fees", "Sales Income", "Financial Income", "Other Income"];
+const sourceTypes = ["Government Grants Religious Communities Act", "Other Public Grants", "Internal Transfers", "Rental Income", "Pujari & Ritual Services", "Donations From Abroad", "Donations From Norway", "Membership Fees", "Sales Income", "Financial Income", "Other Income"];
 const paymentMethods = ["cash", "bank_transfer", "stripe", "vipps", "paypal", "other"];
 
 export default function IncomeManagement() {
@@ -392,7 +393,14 @@ export default function IncomeManagement() {
 								<tr key={income._id} className="hover:bg-gray-50">
 									<td className="px-4 py-3">
 										<div>
-											<p className="font-medium text-gray-900">{income.title}</p>
+											<div className="flex flex-wrap items-center gap-2">
+												<p className="font-medium text-gray-900">{income.title}</p>
+												{income.bookingId && (
+													<span className="px-2 py-0.5 text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded">
+														Auto-synced Booking
+													</span>
+												)}
+											</div>
 											{income.description && <p className="text-sm text-gray-500">{income.description}</p>}
 										</div>
 									</td>

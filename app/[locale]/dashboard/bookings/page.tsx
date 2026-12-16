@@ -26,6 +26,9 @@ interface AdminBookingItem {
 	pujariStatus: string;
 	pujariDecisionReason?: string;
 	pujariRemarks?: string;
+	incomeSynced?: boolean;
+	syncedIncomeAmount?: number;
+	syncedIncomeSourceType?: string;
 	pinMasked: string;
 	pinCodeDecrypted: string;
 }
@@ -76,6 +79,17 @@ export default function AdminBookingsPage() {
 				</Button>
 			</div>
 
+			{!loading && bookings.length > 0 && (
+				<div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+					<span>
+						<strong>Income Sync Policy:</strong> Bookings marked <strong>Demo</strong> are kept separate and are <strong>not</strong> recorded in Temple Income. Once you turn off Demo Mode in Booking Catalog settings, paid live bookings automatically sync to Income.
+					</span>
+					<span className="font-mono font-semibold">
+						Demo: {bookings.filter((b) => b.isDemo).length} · Live: {bookings.filter((b) => !b.isDemo).length}
+					</span>
+				</div>
+			)}
+
 			{loading ? (
 				<div className="p-10 flex justify-center bg-white rounded-xl border border-gray-200">
 					<UniversalLoader text="Loading bookings..." />
@@ -94,9 +108,17 @@ export default function AdminBookingsPage() {
 									<div>
 										<div className="flex flex-wrap items-center gap-2">
 											<span className="font-mono font-bold text-gray-900">{b.bookingRef}</span>
-											{b.isDemo && (
+											{b.isDemo ? (
 												<span className="text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full font-semibold">
-													Demo
+													Demo · Not synced to Income
+												</span>
+											) : b.incomeSynced ? (
+												<span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-semibold">
+													Live · Synced to Income ({b.syncedIncomeAmount} NOK)
+												</span>
+											) : (
+												<span className="text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-semibold">
+													Live · Not in Income
 												</span>
 											)}
 											<span

@@ -794,7 +794,7 @@ export default function BookingCatalogAdmin() {
 								className="mt-1"
 							/>
 						</div>
-						<div className="flex items-end pb-2">
+						<div className="flex flex-col justify-end pb-1">
 							<label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
 								<input
 									type="checkbox"
@@ -803,6 +803,9 @@ export default function BookingCatalogAdmin() {
 								/>
 								Show as Demo Mode
 							</label>
+							<p className="text-xs text-gray-500 mt-1">
+								Demo bookings are not synced to Temple Income. Uncheck when going live to auto-record paid bookings.
+							</p>
 						</div>
 					</div>
 

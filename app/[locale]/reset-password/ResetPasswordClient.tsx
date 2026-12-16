@@ -32,9 +32,13 @@ export default function ResetPasswordClient({ translations: t }: Props) {
 	const token = searchParams.get("token");
 
 	const [formData, setFormData] = useState({
+		email: "",
 		password: "",
 		confirmPassword: "",
 	});
+	const [requiresEmailSetup, setRequiresEmailSetup] = useState(false);
+	const [currentEmail, setCurrentEmail] = useState("");
+	const [memberName, setMemberName] = useState("");
 	const [showPassword, setShowPassword] = useState(false);
 	const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 	const [error, setError] = useState("");
@@ -44,7 +48,21 @@ export default function ResetPasswordClient({ translations: t }: Props) {
 	useEffect(() => {
 		if (!token) {
 			setError(t.invalidToken);
+			return;
 		}
+
+		fetch(`/api/password/reset?token=${encodeURIComponent(token)}`)
+			.then((res) => res.json())
+			.then((data) => {
+				if (data.valid) {
+					setRequiresEmailSetup(Boolean(data.requiresEmailSetup));
+					setCurrentEmail(data.currentEmail || "");
+					setMemberName(data.memberName || "");
+				}
+			})
+			.catch(() => {
+				// Fallback gracefully; POST will still validate token
+			});
 	}, [token, t]);
 
 	const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -58,6 +76,18 @@ export default function ResetPasswordClient({ translations: t }: Props) {
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		setError("");
+
+		if (requiresEmailSetup) {
+			const trimmedEmail = formData.email.trim();
+			if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+				setError("Please enter your own valid personal email address.");
+				return;
+			}
+			if (currentEmail && trimmedEmail.toLowerCase() === currentEmail.toLowerCase()) {
+				setError("This email is shared with another adult family member. Please enter your own unique email address.");
+				return;
+			}
+		}
 
 		if (formData.password.length < 6) {
 			setError(t.passwordTooShort);
@@ -78,6 +108,7 @@ export default function ResetPasswordClient({ translations: t }: Props) {
 				body: JSON.stringify({
 					token,
 					password: formData.password,
+					...(formData.email.trim() ? { email: formData.email.trim() } : {}),
 				}),
 			});
 
@@ -124,6 +155,28 @@ export default function ResetPasswordClient({ translations: t }: Props) {
 						</div>
 					) : (
 						<form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+							{requiresEmailSetup && (
+								<div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+									<p className="text-xs text-amber-900">
+										{memberName ? `Hello ${memberName}! ` : ""}This email ({currentEmail}) is shared with another adult account. Please enter your own unique email address for your login:
+									</p>
+									<div>
+										<label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+											Personal Email Address *
+										</label>
+										<input
+											id="email"
+											name="email"
+											type="email"
+											required
+											value={formData.email}
+											onChange={handleChange}
+											placeholder="your.email@example.com"
+											className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent bg-white"
+										/>
+									</div>
+								</div>
+							)}
 							<div>
 								<label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
 									{t.newPassword}

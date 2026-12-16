@@ -3,10 +3,12 @@ import connectDB from '@/lib/mongodb';
 import Membership from '@/models/Membership.Model';
 import User from '@/models/User.Model';
 import { requireAdmin } from '@/lib/apiAuth';
+import { selectMatchingMemberForReset } from '@/lib/membership';
 import {
+	buildCaseInsensitiveEmailRegex,
 	generateToken,
 	generateTokenExpiry,
-	setToken,
+	setTokenById,
 	sendPasswordResetEmailNotification,
 	TokenType,
 } from '@/lib/passwordManager';
@@ -15,13 +17,13 @@ export async function POST(request: NextRequest) {
 	try {
 		await connectDB();
 		
-		const { email, targetEmail, isAdmin } = await request.json();
+		const { email, targetEmail, isAdmin, memberIdentifier } = await request.json();
 		
 		// Determine if this is an admin request or user request
 		const isAdminRequest = isAdmin === true;
 		const targetEmailToUse = isAdminRequest ? targetEmail : email;
 		
-		if (!targetEmailToUse) {
+		if (!targetEmailToUse || !String(targetEmailToUse).trim()) {
 			return NextResponse.json(
 				{ success: false, error: 'Email is required' },
 				{ status: 400 }
@@ -34,64 +36,89 @@ export async function POST(request: NextRequest) {
 			if (auth.response) return auth.response;
 		}
 		
-		// Find the user/member
-		const normalizedEmail = targetEmailToUse.toLowerCase();
+		// Find the user/member (case-insensitive)
+		const normalizedEmail = String(targetEmailToUse).trim().toLowerCase();
+		const emailRegex = buildCaseInsensitiveEmailRegex(normalizedEmail);
 		
-		// Check both Membership and User models
 		let user = null;
 		let member = null;
 		let userType: 'member' | 'user' = 'member';
 		
-		// For member self-request, only allow approved login-eligible members (exclude Children)
-		if (!isAdminRequest) {
-			// First try to find in Membership model
-			member = await Membership.findOne({ 
-				email: normalizedEmail,
-				membershipStatus: 'approved',
-				membershipType: { $ne: 'Children' },
-			});
-			
-			// If not found in Membership, try User model (for admins)
-			if (!member) {
-				user = await User.findOne({ email: normalizedEmail });
-				if (user) {
-					userType = 'user';
-				}
-			}
-			
-			if (!member && !user) {
+		const memberQuery = isAdminRequest
+			? {
+					email: { $regex: emailRegex },
+					membershipType: { $ne: 'Children' },
+			  }
+			: {
+					email: { $regex: emailRegex },
+					membershipStatus: 'approved',
+					membershipType: { $ne: 'Children' },
+			  };
+
+		const matchingMembers = await Membership.find(memberQuery)
+			.select('_id firstName middleName lastName email membershipId personalNumber')
+			.lean<
+				Array<{
+					_id: unknown;
+					firstName?: string;
+					middleName?: string;
+					lastName?: string;
+					email?: string;
+					membershipId?: string;
+					personalNumber?: string;
+				}>
+			>();
+
+		if (matchingMembers.length > 0) {
+			const selection = selectMatchingMemberForReset(matchingMembers, memberIdentifier);
+			if (selection.status === 'ambiguous') {
 				return NextResponse.json(
-					{ success: false, error: 'No account found with this email address' },
+					{
+						success: false,
+						requiresMemberIdentifier: true,
+						error: 'Multiple adult accounts share this email address. Please enter your Membership ID or 11-digit personal number to select your account.',
+					},
+					{ status: 409 }
+				);
+			}
+			if (selection.status === 'not_matched') {
+				return NextResponse.json(
+					{
+						success: false,
+						requiresMemberIdentifier: true,
+						error: 'No matching account found for that Membership ID or personal number.',
+					},
 					{ status: 404 }
 				);
+			}
+			if (selection.status === 'selected') {
+				member = selection.member;
 			}
 		} else {
-			// Admin request - find non-Children member first, then User model
-			member = await Membership.findOne({
-				email: normalizedEmail,
-				membershipType: { $ne: 'Children' },
-			});
-			if (!member) {
-				user = await User.findOne({ email: normalizedEmail });
-				if (user) {
-					userType = 'user';
-				}
-			}
-			
-			if (!member && !user) {
-				return NextResponse.json(
-					{ success: false, error: 'User not found' },
-					{ status: 404 }
-				);
+			user = await User.findOne({ email: { $regex: emailRegex } });
+			if (user) {
+				userType = 'user';
 			}
 		}
+
+		if (!member && !user) {
+			return NextResponse.json(
+				{
+					success: false,
+					error: isAdminRequest ? 'User not found' : 'No account found with this email address',
+				},
+				{ status: 404 }
+			);
+		}
 		
-		// Generate token
+		// Generate token and attach strictly to the resolved account ID
 		const token = generateToken();
 		const expiry = generateTokenExpiry(1); // 1 hour
 		
-		// Set token on user/member
-		const tokenResult = await setToken(normalizedEmail, TokenType.PASSWORD_RESET, token, expiry);
+		const tokenResult = member
+			? await setTokenById('Membership', String(member._id), TokenType.PASSWORD_RESET, token, expiry)
+			: await setTokenById('User', String(user._id), TokenType.PASSWORD_RESET, token, expiry);
+
 		if (!tokenResult.success) {
 			return NextResponse.json(
 				{ success: false, error: tokenResult.error },
@@ -113,8 +140,9 @@ export async function POST(request: NextRequest) {
 		}
 		
 		// Send email
+		const recipientEmail = (member?.email || user?.email || normalizedEmail).trim();
 		const emailResult = await sendPasswordResetEmailNotification(
-			normalizedEmail,
+			recipientEmail,
 			fullName,
 			resetUrl,
 			userType

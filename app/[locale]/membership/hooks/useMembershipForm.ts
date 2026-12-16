@@ -4,20 +4,10 @@ import { useRef, useState } from "react";
 import { FormData, FormErrors, FamilyMember } from "@/components/membership/types/membership";
 import { INITIAL_FORM_DATA } from "@/components/membership/types/membership";
 import { ADULT_MINIMUM_AGE, isAdultAge, isChildAge } from "@/lib/membership";
-import { validateNorwegianPersonalNumber, validatePartialPersonalNumber, validateFamilyMemberPersonalNumber, calculateAgeFromPersonalNumber, validatePhoneNumber, validateEmail } from "@/components/membership/lib/validation";
+import { validateNorwegianPersonalNumber, validatePartialPersonalNumber, validateFamilyMemberPersonalNumber, calculateAgeFromPersonalNumber, validatePhoneNumber, validateEmail, normalizeNorwegianPhoneInput } from "@/components/membership/lib/validation";
 import { getPostalCodeInfo } from "@/lib/postalCodeLookup";
 
 export type PersonalNumberStatus = "" | "checking" | "available" | "exists";
-
-function normalizeNorwegianPhoneInput(raw: string): string {
-	let digits = raw.replace(/\D/g, "");
-	if (digits.startsWith("0047") && digits.length >= 12) {
-		digits = digits.slice(4);
-	} else if (digits.startsWith("47") && digits.length >= 10) {
-		digits = digits.slice(2);
-	}
-	return digits.slice(0, 8);
-}
 
 export function useMembershipForm() {
 	const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);

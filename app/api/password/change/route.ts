@@ -3,6 +3,7 @@ import connectDB from '@/lib/mongodb';
 import Membership from '@/models/Membership.Model';
 import { requireAdmin, requireAuthenticatedMember } from '@/lib/apiAuth';
 import {
+	buildCaseInsensitiveEmailRegex,
 	verifyPassword,
 	updatePassword,
 	sendPasswordChangeNotification,
@@ -48,8 +49,11 @@ export async function POST(request: NextRequest) {
 				);
 			}
 			
-			// Find member
-			const member = await Membership.findOne({ email: userEmail.toLowerCase() });
+			// Find login-eligible member (exclude Children sharing parent email)
+			const emailRegex = buildCaseInsensitiveEmailRegex(userEmail);
+			const member =
+				(await Membership.findOne({ email: { $regex: emailRegex }, membershipType: { $ne: 'Children' }, membershipStatus: 'approved' })) ||
+				(await Membership.findOne({ email: { $regex: emailRegex }, membershipType: { $ne: 'Children' } }));
 			if (!member) {
 				return NextResponse.json(
 					{ success: false, error: 'Member not found', isValid: false },
@@ -151,8 +155,11 @@ export async function POST(request: NextRequest) {
 			);
 		}
 		
-		// Find member
-		const member = await Membership.findOne({ email: userEmail.toLowerCase() });
+		// Find login-eligible member (exclude Children sharing parent email)
+		const emailRegex = buildCaseInsensitiveEmailRegex(userEmail);
+		const member =
+			(await Membership.findOne({ email: { $regex: emailRegex }, membershipType: { $ne: 'Children' }, membershipStatus: 'approved' })) ||
+			(await Membership.findOne({ email: { $regex: emailRegex }, membershipType: { $ne: 'Children' } }));
 		if (!member) {
 			return NextResponse.json(
 				{ success: false, error: 'Member not found' },

@@ -29,6 +29,8 @@ export default function ForgotPasswordClient({ translations: t }: Props) {
 	const params = useParams();
 	const locale = params.locale as string;
 	const [email, setEmail] = useState("");
+	const [memberIdentifier, setMemberIdentifier] = useState("");
+	const [requiresMemberIdentifier, setRequiresMemberIdentifier] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
 	const [success, setSuccess] = useState(false);
@@ -49,13 +51,19 @@ export default function ForgotPasswordClient({ translations: t }: Props) {
 			const response = await fetch("/api/password/request-reset", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ email }),
+				body: JSON.stringify({
+					email: email.trim(),
+					...(memberIdentifier.trim() ? { memberIdentifier: memberIdentifier.trim() } : {}),
+				}),
 			});
 
 			const data = await response.json();
 
 			if (!response.ok) {
-				if (response.status === 404) {
+				if (data.requiresMemberIdentifier) {
+					setRequiresMemberIdentifier(true);
+					setError(data.error || t.error);
+				} else if (response.status === 404) {
 					setError(t.emailNotFound);
 				} else {
 					setError(data.error || t.error);
@@ -102,8 +110,45 @@ export default function ForgotPasswordClient({ translations: t }: Props) {
 								<label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
 									{t.email}
 								</label>
-								<input id="email" name="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t.emailPlaceholder} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+								<input
+									id="email"
+									name="email"
+									type="email"
+									required
+									value={email}
+									onChange={(e) => {
+										setEmail(e.target.value);
+										if (requiresMemberIdentifier) {
+											setRequiresMemberIdentifier(false);
+											setMemberIdentifier("");
+										}
+										setError("");
+									}}
+									placeholder={t.emailPlaceholder}
+									className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+								/>
 							</div>
+
+							{requiresMemberIdentifier && (
+								<div>
+									<label htmlFor="memberIdentifier" className="block text-sm font-medium text-gray-700 mb-2">
+										Membership ID or Personal Number *
+									</label>
+									<input
+										id="memberIdentifier"
+										name="memberIdentifier"
+										type="text"
+										required
+										value={memberIdentifier}
+										onChange={(e) => {
+											setMemberIdentifier(e.target.value);
+											setError("");
+										}}
+										placeholder="e.g., PNT-2026-0042 or 11-digit personal number"
+										className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+									/>
+								</div>
+							)}
 
 							{error && <div className="bg-red-50 border border-red-200 text-brand_secondary px-4 py-3 rounded-lg text-sm">{error}</div>}
 

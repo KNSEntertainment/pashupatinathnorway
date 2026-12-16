@@ -75,7 +75,10 @@ export async function GET(request: Request) {
 		const netBalance = totalIncome + totalDonations - totalExpenses;
 		
 		const incomeBySource = incomeData.reduce((acc, item) => {
-			const source = item.source === 'other' ? item.customSource : item.source;
+			const source =
+				(item.source === "other" ? item.customSource : item.source) ||
+				item.sourceType ||
+				"Other Income";
 			acc[source] = (acc[source] || 0) + item.amount;
 			return acc;
 		}, {} as Record<string, number>);

@@ -67,6 +67,7 @@ export async function promoteAgedOutChildren(options: { sendEmails?: boolean; re
 				const escapedEmail = member.email.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 				const sharedWithAnother = await Membership.exists({
 					_id: { $ne: member._id },
+					membershipType: { $ne: "Children" },
 					email: { $regex: `^${escapedEmail}$`, $options: "i" },
 				});
 				requiresEmailSetup = Boolean(sharedWithAnother);

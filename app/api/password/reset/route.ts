@@ -1,22 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
-import Membership from '@/models/Membership.Model';
 import {
+	isEmailSharedWithLoginAccount,
 	validateToken,
 	updatePassword,
 	updateMemberPasswordById,
 	TokenType,
 } from '@/lib/passwordManager';
-
-async function checkIfEmailShared(memberId: unknown, email?: string): Promise<boolean> {
-	if (!email) return false;
-	const escaped = email.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	const other = await Membership.findOne({
-		_id: { $ne: memberId },
-		email: { $regex: `^${escaped}$`, $options: 'i' },
-	}).select('_id');
-	return Boolean(other);
-}
 
 export async function GET(request: NextRequest) {
 	try {
@@ -42,7 +32,7 @@ export async function GET(request: NextRequest) {
 
 		const member = validationResult.member;
 		if (member) {
-			const requiresEmailSetup = await checkIfEmailShared(member._id, member.email);
+			const requiresEmailSetup = await isEmailSharedWithLoginAccount(member._id, member.email);
 			return NextResponse.json({
 				valid: true,
 				memberName: [member.firstName, member.lastName].filter(Boolean).join(' '),
@@ -101,7 +91,7 @@ export async function POST(request: NextRequest) {
 		// For Membership accounts, update strictly by _id (safe when children shared a parent email)
 		if (validationResult.model === 'Membership' && validationResult.member?._id) {
 			const member = validationResult.member;
-			const isShared = await checkIfEmailShared(member._id, member.email);
+			const isShared = await isEmailSharedWithLoginAccount(member._id, member.email);
 			const trimmedNewEmail = typeof requestedNewEmail === 'string' ? requestedNewEmail.trim() : '';
 
 			if (isShared && (!trimmedNewEmail || trimmedNewEmail.toLowerCase() === member.email?.toLowerCase())) {

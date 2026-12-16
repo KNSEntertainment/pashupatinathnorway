@@ -233,6 +233,7 @@ export async function POST(request: Request) {
 			cancel_url: `${baseUrl}/${locale}${cancelReturnPath}?demo_booking_canceled=true#demo-booking`,
 			metadata: {
 				demoBooking: "true",
+				isDemo: String(Boolean(configDoc?.isDemoMode ?? true)),
 				bookingId: String(booking._id),
 				bookingRef,
 				category,

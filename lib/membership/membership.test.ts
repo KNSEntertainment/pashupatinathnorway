@@ -23,9 +23,16 @@ import {
 	reconcileBrregCounts,
 	resolveInitialMembership,
 	resolveMembershipUpdate,
+	selectMatchingMemberForReset,
 	validateBrregCsvColumns,
 	validatePersonalNumberUniqueness,
 } from "./index";
+import {
+	buildExistingChildrenSummaries,
+	signParentAddChildToken,
+	validateParentEligibilityForAddChild,
+	verifyParentAddChildToken,
+} from "./parentVerification";
 
 export function runMembershipUnitTests(): void {
 	const refDate = new Date("2026-12-06T00:00:00Z");
@@ -654,7 +661,198 @@ export function runMembershipUnitTests(): void {
 	assert.ok(welcomeEmail.text.includes(BRREG_MINSIDE_URL));
 	assert.ok(welcomeEmail.text.includes("https://nepalihindu.no/utmeldingsblankett-juli2006.pdf"));
 	assert.ok(welcomeEmail.html.includes(`href="${BRREG_MINSIDE_URL}"`));
-	assert.ok(welcomeEmail.html.includes("Sita &lt;Sharma&gt;"));
-	assert.ok(welcomeEmail.html.includes("Aarav &amp; Sharma"));
+	assert.equal(welcomeEmail.html.includes("Sita &lt;Sharma&gt;"), true);
+	assert.equal(welcomeEmail.html.includes("Aarav &amp; Sharma"), true);
 	assert.ok(!welcomeEmail.html.includes("Sita <Sharma>"));
+}
+
+export async function runParentVerificationUnitTests(): Promise<void> {
+	const refDate = new Date("2026-12-06T00:00:00Z");
+	const adultPn = "12039012345";
+	const childPn = "10051560000";
+
+	// 1. Valid General (pending) or Active (approved) adult parent with matching phone & address
+	const eligiblePending = validateParentEligibilityForAddChild(
+		{
+			_id: "parent-1",
+			membershipType: "General",
+			membershipStatus: "pending",
+			personalNumber: adultPn,
+			phone: "+47 98765432",
+			address: "Ammerudhellinga 39",
+			city: "Oslo",
+			postalCode: "0959",
+		},
+		"98765432",
+		refDate,
+	);
+	assert.equal(eligiblePending.ok, true);
+	if (eligiblePending.ok) {
+		assert.equal(eligiblePending.parentPersonalNumber, adultPn);
+		assert.equal(eligiblePending.parentPhoneDigits, "98765432");
+	}
+
+	// 2. Rejects Children membership record acting as parent
+	const childAsParent = validateParentEligibilityForAddChild(
+		{
+			_id: "child-1",
+			membershipType: "Children",
+			membershipStatus: "approved",
+			personalNumber: childPn,
+			phone: "98765432",
+			address: "Ammerudhellinga 39",
+			city: "Oslo",
+			postalCode: "0959",
+		},
+		"98765432",
+		refDate,
+	);
+	assert.equal(childAsParent.ok, false);
+	if (!childAsParent.ok) {
+		assert.equal(childAsParent.reason, "not_adult");
+	}
+
+	// 3. Rejects blocked parent
+	const blockedParent = validateParentEligibilityForAddChild(
+		{
+			_id: "parent-2",
+			membershipType: "Active",
+			membershipStatus: "blocked",
+			personalNumber: adultPn,
+			phone: "98765432",
+			address: "Ammerudhellinga 39",
+			city: "Oslo",
+			postalCode: "0959",
+		},
+		"98765432",
+		refDate,
+	);
+	assert.equal(blockedParent.ok, false);
+	if (!blockedParent.ok) {
+		assert.equal(blockedParent.reason, "blocked");
+	}
+
+	// 4. Rejects phone mismatch
+	const phoneMismatch = validateParentEligibilityForAddChild(
+		{
+			_id: "parent-1",
+			membershipType: "Active",
+			membershipStatus: "approved",
+			personalNumber: adultPn,
+			phone: "98765432",
+			address: "Ammerudhellinga 39",
+			city: "Oslo",
+			postalCode: "0959",
+		},
+		"91234567",
+		refDate,
+	);
+	assert.equal(phoneMismatch.ok, false);
+	if (!phoneMismatch.ok) {
+		assert.equal(phoneMismatch.reason, "phone_mismatch");
+	}
+
+	// 5. Rejects incomplete household address
+	const incompleteAddress = validateParentEligibilityForAddChild(
+		{
+			_id: "parent-1",
+			membershipType: "Active",
+			membershipStatus: "approved",
+			personalNumber: adultPn,
+			phone: "98765432",
+			address: "",
+			city: "Oslo",
+			postalCode: "0959",
+		},
+		"98765432",
+		refDate,
+	);
+	assert.equal(incompleteAddress.ok, false);
+	if (!incompleteAddress.ok) {
+		assert.equal(incompleteAddress.reason, "incomplete_address");
+	}
+
+	// 6. JWT sign & verify round-trip + tamper rejection
+	const token = await signParentAddChildToken({
+		parentId: "65f1a2b3c4d5e6f7a8b9c0d1",
+		parentPersonalNumber: adultPn,
+		parentPhone: "98765432",
+	});
+	const verified = await verifyParentAddChildToken(token);
+	assert.ok(verified);
+	assert.equal(verified?.parentId, "65f1a2b3c4d5e6f7a8b9c0d1");
+	assert.equal(verified?.parentPersonalNumber, adultPn);
+	assert.equal(verified?.parentPhone, "98765432");
+
+	assert.equal(await verifyParentAddChildToken(`${token}tampered`), null);
+	assert.equal(await verifyParentAddChildToken(""), null);
+
+	// 7. Existing children summary deduplication, parent exclusion & PII stripping
+	const summaries = buildExistingChildrenSummaries(
+		[
+			{
+				membershipId: "PNT-2026-0001",
+				firstName: "Ram",
+				lastName: "Sharma",
+				personalNumber: adultPn, // parent should be excluded
+				membershipType: "Active",
+				membershipStatus: "approved",
+			},
+			{
+				membershipId: "PNT-2026-0002",
+				firstName: "Aarav",
+				lastName: "Sharma",
+				personalNumber: childPn,
+				membershipType: "Children",
+				membershipStatus: "approved",
+			},
+			{
+				membershipId: "PNT-2026-0002",
+				firstName: "Aarav",
+				lastName: "Sharma",
+				personalNumber: childPn, // duplicate should be deduped
+				membershipType: "Children",
+				membershipStatus: "approved",
+			},
+		],
+		adultPn,
+	);
+	assert.equal(summaries.length, 1);
+	assert.equal(summaries[0].membershipId, "PNT-2026-0002");
+	assert.equal(summaries[0].firstName, "Aarav");
+	assert.equal("personalNumber" in summaries[0], false);
+
+	// 8. Shared-email password reset candidate selection
+	const sharedCandidates = [
+		{ _id: "1", membershipId: "PNT-2026-0010", personalNumber: "12039012345", firstName: "Ram" },
+		{ _id: "2", membershipId: "PNT-2026-0011", personalNumber: "06121060000", firstName: "Sita" },
+		{ _id: "3", membershipId: "PNT-2026-0012", personalNumber: "15058512345", firstName: "Gita" },
+	];
+
+	// Single adult (even if Children exist in DB, they are excluded before this call)
+	const singleMatch = selectMatchingMemberForReset([sharedCandidates[0]]);
+	assert.equal(singleMatch.status, "selected");
+	if (singleMatch.status === "selected") {
+		assert.equal(singleMatch.member._id, "1");
+	}
+
+	// Multiple adults without identifier -> ambiguous
+	assert.equal(selectMatchingMemberForReset(sharedCandidates).status, "ambiguous");
+
+	// Disambiguate by Membership ID (case-insensitive)
+	const byMemberId = selectMatchingMemberForReset(sharedCandidates, "pnt-2026-0011");
+	assert.equal(byMemberId.status, "selected");
+	if (byMemberId.status === "selected") {
+		assert.equal(byMemberId.member._id, "2");
+	}
+
+	// Disambiguate by Personal Number (with spaces)
+	const byPn = selectMatchingMemberForReset(sharedCandidates, "150585 12345");
+	assert.equal(byPn.status, "selected");
+	if (byPn.status === "selected") {
+		assert.equal(byPn.member._id, "3");
+	}
+
+	// Unknown identifier -> not_matched
+	assert.equal(selectMatchingMemberForReset(sharedCandidates, "PNT-9999-9999").status, "not_matched");
 }

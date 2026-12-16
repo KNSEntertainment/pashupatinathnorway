@@ -133,7 +133,7 @@ export default function UpdateClient({ translations: t }: Props) {
 		console.log("About to check if userEmail exists...");
 		if (userEmail) {
 			console.log("User email exists, starting fetch...");
-			fetch(`/api/membership?email=${encodeURIComponent(userEmail as string)}`)
+			fetch(`/api/membership?email=${encodeURIComponent(userEmail as string)}&portal=1`)
 				.then((res) => res.json())
 				.then((data) => {
 					console.log("=== UPDATE PROFILE RECEIVED DATA ===");

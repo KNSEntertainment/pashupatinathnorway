@@ -48,19 +48,42 @@ export async function verifyPassword(password: string, hashedPassword: string): 
 	return await bcrypt.compare(password, hashedPassword);
 }
 
+export function buildCaseInsensitiveEmailRegex(email: string): RegExp {
+	const escaped = email.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return new RegExp(`^${escaped}$`, 'i');
+}
+
+// Check whether an email is shared with another login-eligible (non-Children) account
+export async function isEmailSharedWithLoginAccount(
+	memberId: unknown,
+	email?: string
+): Promise<boolean> {
+	if (!email || !email.trim()) return false;
+	const emailRegex = buildCaseInsensitiveEmailRegex(email);
+	const [otherAdultMember, userAccount] = await Promise.all([
+		Membership.findOne({
+			_id: { $ne: memberId },
+			membershipType: { $ne: 'Children' },
+			email: { $regex: emailRegex },
+		}).select('_id'),
+		User.findOne({ email: { $regex: emailRegex } }).select('_id'),
+	]);
+	return Boolean(otherAdultMember || userAccount);
+}
+
 // Find user or login-eligible member by email (excludes Children records that may share a parent's email)
 export async function findUserOrMember(email: string): Promise<{ user?: any; member?: any; model: 'User' | 'Membership' | null }> {
-	const normalizedEmail = email.toLowerCase();
+	const emailRegex = buildCaseInsensitiveEmailRegex(email);
 	
 	// Try approved non-Children Membership first, then any non-Children Membership
 	const member =
 		(await Membership.findOne({
-			email: normalizedEmail,
+			email: { $regex: emailRegex },
 			membershipType: { $ne: 'Children' },
 			membershipStatus: 'approved',
 		})) ||
 		(await Membership.findOne({
-			email: normalizedEmail,
+			email: { $regex: emailRegex },
 			membershipType: { $ne: 'Children' },
 		}));
 	if (member) {
@@ -68,12 +91,49 @@ export async function findUserOrMember(email: string): Promise<{ user?: any; mem
 	}
 	
 	// Try User
-	const user = await User.findOne({ email: normalizedEmail });
+	const user = await User.findOne({ email: { $regex: emailRegex } });
 	if (user) {
 		return { user, model: 'User' };
 	}
 	
 	return { model: null };
+}
+
+// Set token strictly on a specific User or Membership document by ID
+export async function setTokenById(
+	model: 'User' | 'Membership',
+	id: string,
+	tokenType: TokenType,
+	token: string,
+	expiry: Date
+): Promise<PasswordResetResult> {
+	const tokenField = model === 'User'
+		? (tokenType === TokenType.PASSWORD_RESET ? 'resetToken' : 'setupToken')
+		: (tokenType === TokenType.PASSWORD_RESET ? 'passwordResetToken' : 'passwordSetupToken');
+
+	const expiryField = model === 'User'
+		? (tokenType === TokenType.PASSWORD_RESET ? 'resetTokenExpiry' : 'setupTokenExpiry')
+		: (tokenType === TokenType.PASSWORD_RESET ? 'passwordResetTokenExpiry' : 'passwordSetupTokenExpiry');
+
+	try {
+		if (model === 'Membership') {
+			const updated = await Membership.findByIdAndUpdate(id, {
+				[tokenField]: token,
+				[expiryField]: expiry,
+			});
+			if (!updated) return { success: false, error: 'Member not found' };
+		} else {
+			const updated = await User.findByIdAndUpdate(id, {
+				[tokenField]: token,
+				[expiryField]: expiry,
+			});
+			if (!updated) return { success: false, error: 'User not found' };
+		}
+		return { success: true };
+	} catch (error) {
+		console.error('Error setting token by ID:', error);
+		return { success: false, error: 'Failed to set token' };
+	}
 }
 
 // Set token on user or member
@@ -89,33 +149,13 @@ export async function setToken(
 		return { success: false, error: 'User not found' };
 	}
 	
-	// User model uses different field names than Membership model
-	const tokenField = model === 'User' 
-		? (tokenType === TokenType.PASSWORD_RESET ? 'resetToken' : 'setupToken')
-		: (tokenType === TokenType.PASSWORD_RESET ? 'passwordResetToken' : 'passwordSetupToken');
-	
-	const expiryField = model === 'User'
-		? (tokenType === TokenType.PASSWORD_RESET ? 'resetTokenExpiry' : 'setupTokenExpiry')
-		: (tokenType === TokenType.PASSWORD_RESET ? 'passwordResetTokenExpiry' : 'passwordSetupTokenExpiry');
-	
-	try {
-		if (model === 'Membership' && member) {
-			await Membership.findByIdAndUpdate(member._id, {
-				[tokenField]: token,
-				[expiryField]: expiry,
-			});
-		} else if (model === 'User' && user) {
-			await User.findByIdAndUpdate(user._id, {
-				[tokenField]: token,
-				[expiryField]: expiry,
-			});
-		}
-		
-		return { success: true };
-	} catch (error) {
-		console.error('Error setting token:', error);
-		return { success: false, error: 'Failed to set token' };
+	if (model === 'Membership' && member) {
+		return setTokenById('Membership', String(member._id), tokenType, token, expiry);
 	}
+	if (model === 'User' && user) {
+		return setTokenById('User', String(user._id), tokenType, token, expiry);
+	}
+	return { success: false, error: 'User not found' };
 }
 
 // Validate token

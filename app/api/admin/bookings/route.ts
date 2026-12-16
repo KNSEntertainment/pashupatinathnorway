@@ -4,7 +4,9 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { canAccessBookingsAndPujaris } from "@/lib/roles";
 import connectDB from "@/lib/mongodb";
 import Booking from "@/models/Booking.Model";
+import Income from "@/models/Income.Model";
 import { decryptPin } from "@/lib/encryption";
+import { syncBookingIncome, type SyncableBookingLike } from "@/lib/bookingIncomeSync";
 
 async function requireAdmin() {
 	const session = await getServerSession(authOptions);
@@ -23,14 +25,27 @@ export async function GET() {
 	try {
 		await connectDB();
 		const bookings = await Booking.find().sort({ createdAt: -1 }).limit(200).lean();
+		const bookingIds = bookings.map((b) => b._id);
+		const syncedIncomes = await Income.find({ bookingId: { $in: bookingIds } })
+			.select("bookingId amount sourceType")
+			.lean<Array<{ bookingId?: unknown; amount?: number; sourceType?: string }>>();
+		const incomeByBookingId = new Map(
+			syncedIncomes.map((inc) => [String(inc.bookingId), inc])
+		);
 
-		const sanitized = bookings.map((b) => ({
-			...b,
-			_id: String(b._id),
-			pinMasked: b.pinLastTwo ? `••••${b.pinLastTwo}` : "Pending",
-			pinCodeDecrypted: b.pinCodeEncrypted ? decryptPin(b.pinCodeEncrypted) : "",
-			pinCodeEncrypted: undefined,
-		}));
+		const sanitized = bookings.map((b) => {
+			const linkedIncome = incomeByBookingId.get(String(b._id));
+			return {
+				...b,
+				_id: String(b._id),
+				incomeSynced: Boolean(linkedIncome),
+				syncedIncomeAmount: linkedIncome?.amount ?? 0,
+				syncedIncomeSourceType: linkedIncome?.sourceType ?? "",
+				pinMasked: b.pinLastTwo ? `••••${b.pinLastTwo}` : "Pending",
+				pinCodeDecrypted: b.pinCodeEncrypted ? decryptPin(b.pinCodeEncrypted) : "",
+				pinCodeEncrypted: undefined,
+			};
+		});
 
 		return NextResponse.json({ bookings: sanitized });
 	} catch (error) {
@@ -55,7 +70,15 @@ export async function PATCH(request: Request) {
 			id,
 			{ $set: { status } },
 			{ new: true }
-		).lean();
+		).lean<SyncableBookingLike | null>();
+
+		if (updated) {
+			try {
+				await syncBookingIncome(updated);
+			} catch (incomeErr) {
+				console.error("[PATCH /api/admin/bookings] Income sync warning:", incomeErr);
+			}
+		}
 
 		return NextResponse.json({ booking: updated });
 	} catch (error) {

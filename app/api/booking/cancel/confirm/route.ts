@@ -9,6 +9,7 @@ import {
 	verifyCancellationToken,
 } from "@/lib/bookingCancellation";
 import { sendBookingCancelledEmails } from "@/lib/email";
+import { syncBookingIncome } from "@/lib/bookingIncomeSync";
 
 export async function POST(request: Request) {
 	try {
@@ -114,6 +115,12 @@ export async function POST(request: Request) {
 		booking.pinLastTwo = "";
 
 		await booking.save();
+
+		try {
+			await syncBookingIncome(booking);
+		} catch (incomeErr) {
+			console.error("[POST /api/booking/cancel/confirm] Failed syncing Income after cancellation:", incomeErr);
+		}
 
 		const pujariRecipients: Array<{ email: string; name: string }> = [];
 		if (booking.pujariId) {

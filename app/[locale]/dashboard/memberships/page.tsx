@@ -413,6 +413,7 @@ export default function MembershipsPage() {
 				body: JSON.stringify({
 					targetEmail: memberEmail,
 					isAdmin: true,
+					memberIdentifier: selectedMember.membershipId || selectedMember.personalNumber,
 				}),
 			});
 
@@ -473,6 +474,7 @@ export default function MembershipsPage() {
 				body: JSON.stringify({
 					targetEmail: memberEmail,
 					isAdmin: true,
+					memberIdentifier: member.membershipId || member.personalNumber,
 				}),
 			});
 

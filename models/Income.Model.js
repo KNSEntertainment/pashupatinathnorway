@@ -6,6 +6,10 @@ const IncomeSchema = new mongoose.Schema(
 			type: mongoose.Schema.Types.ObjectId,
 			ref: "Event",
 		},
+		bookingId: {
+			type: mongoose.Schema.Types.ObjectId,
+			ref: "Booking",
+		},
 		title: {
 			type: String,
 			required: true,
@@ -17,7 +21,7 @@ const IncomeSchema = new mongoose.Schema(
 		sourceType: {
 			type: String,
 			required: true,
-			enum: ["Government Grants Religious Communities Act", "Other Public Grants", "Internal Transfers", "Rental Income", "Donations From Abroad", "Donations From Norway", "Membership Fees", "Sales Income", "Financial Income", "Other Income"],
+			enum: ["Government Grants Religious Communities Act", "Other Public Grants", "Internal Transfers", "Rental Income", "Pujari & Ritual Services", "Donations From Abroad", "Donations From Norway", "Membership Fees", "Sales Income", "Financial Income", "Other Income"],
 		},
 		paymentMethod: {
 			type: String,
@@ -59,6 +63,14 @@ const IncomeSchema = new mongoose.Schema(
 	},
 	{
 		timestamps: true,
+	},
+);
+
+IncomeSchema.index(
+	{ bookingId: 1 },
+	{
+		unique: true,
+		partialFilterExpression: { bookingId: { $type: "objectId" } },
 	},
 );
 
