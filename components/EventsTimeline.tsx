@@ -3,7 +3,6 @@
 import { Calendar, MapPin, Clock, ArrowRight } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
-import SectionHeader from "./SectionHeader";
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "@/i18n/navigation";
 import LinkifiedText from "@/components/ui/LinkifiedText";
@@ -58,21 +57,11 @@ export default function EventsTimeline() {
 			// Sort past events by date (most recent first)
 			pastEvents.sort((a, b) => new Date(b.eventdate).getTime() - new Date(a.eventdate).getTime());
 
-			// Return the first future event if available, otherwise the most recent past event
-			return futureEvents.length > 0 ? [futureEvents[0]] : pastEvents.length > 0 ? [pastEvents[0]] : [];
+			// Return up to 3 events: prioritize closest upcoming events, then fill with most recent past events
+			return [...futureEvents, ...pastEvents].slice(0, 3);
 		},
 		[],
 	);
-
-	const getSectionTitle = () => {
-		if (events.length === 0) return t("title");
-
-		const today = new Date();
-		today.setHours(0, 0, 0, 0);
-		const eventDate = new Date(events[0].eventdate);
-
-		return eventDate >= today ? t("upcoming_event") : t("recent_event");
-	};
 
 	useEffect(() => {
 		const fetchEvents = async () => {
@@ -144,15 +133,20 @@ export default function EventsTimeline() {
 
 	if (loading) {
 		return (
-			<section className="py-20 bg-white w-full">
-				<div className="text-center mb-16 px-4">
-					<h2 className="text-3xl font-bold text-gray-900 mb-4">{t("title")}</h2>
-					<div className="grid grid-cols-1 md:grid-cols-2 gap-8 px-4">
-						{[...Array(4)].map((_, i) => (
-							<div key={i} className="bg-gray-100 rounded-xl p-6 animate-pulse">
-								<div className="h-4 bg-gray-300 rounded mb-4 w-3/4"></div>
-								<div className="h-3 bg-gray-300 rounded mb-2"></div>
-								<div className="h-3 bg-gray-300 rounded w-5/6"></div>
+			<section className="py-14 sm:py-16 bg-stone-50/70 border-b border-stone-200 w-full">
+				<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+					<div className="text-center max-w-2xl mx-auto mb-10">
+						<div className="h-4 w-28 bg-stone-200 rounded mx-auto mb-3 animate-pulse" />
+						<div className="h-8 w-56 bg-stone-200 rounded mx-auto mb-2 animate-pulse" />
+						<div className="h-4 w-72 max-w-full bg-stone-100 rounded mx-auto animate-pulse" />
+					</div>
+					<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+						{[0, 1, 2].map((i) => (
+							<div key={i} className="bg-white rounded-xl border border-stone-200 p-5 animate-pulse">
+								<div className="h-44 bg-stone-200 rounded-lg mb-4"></div>
+								<div className="h-5 bg-stone-200 rounded mb-3 w-3/4"></div>
+								<div className="h-3.5 bg-stone-100 rounded mb-2"></div>
+								<div className="h-3.5 bg-stone-100 rounded w-5/6"></div>
 							</div>
 						))}
 					</div>
@@ -162,88 +156,140 @@ export default function EventsTimeline() {
 	}
 
 	return (
-		<section className="py-12 md:py-20 bg-brand_primary/20 w-full">
-			{/* Section Header */}
-			<div className="text-center mb-16 px-4">
-				<SectionHeader heading={getSectionTitle()} />
-			</div>
+		<section
+			className="py-14 sm:py-16 bg-stone-50/70 border-b border-stone-200 w-full"
+			aria-labelledby="home-events-heading"
+		>
+			<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+				{/* Clean Minimal Header */}
+				<div className="text-center max-w-2xl mx-auto mb-10">
+					<p className="text-xs font-semibold uppercase tracking-widest text-brand_secondary mb-2">
+						{t("home_events_badge")}
+					</p>
+					<h2
+						id="home-events-heading"
+						className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight mb-2"
+					>
+						{t("home_events_title")}
+					</h2>
+					<p className="text-sm sm:text-base text-gray-500">
+						{t("subtitle")}
+					</p>
+				</div>
 
-			{events.length > 0 ? (
-				<div className="w-full md:max-w-4xl mx-auto">
-					{/* Single Event Display */}
-					<div className="container mx-auto px-4">
-						{events.slice(0, 1).map((event) => (
-							<div key={event._id}>
-								<div className="flex flex-col md:flex-row bg-gray-50 transition-all duration-300 overflow-hidden h-full">
+				{events.length > 0 ? (
+					<div>
+						{/* 3 Events Grid */}
+					<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+						{events.slice(0, 3).map((event) => {
+							const upcoming = isEventTodayOrFuture(event.eventdate);
+							return (
+								<article
+									key={event._id}
+									className="bg-white rounded-xl border border-stone-200 shadow-sm hover:shadow-md transition-shadow duration-200 overflow-hidden flex flex-col"
+								>
 									{/* Event Poster */}
-									<div className="w-full md:w-2/3 relative h-64 md:h-auto">
-										<Image src={event.eventposterUrl || "/pashupatinath.png"} alt={getLocalizedTitle(event)} fill className="object-cover bg-gray-50 transition-transform duration-700" loading="lazy" placeholder="blur" blurDataURL="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k=" sizes="(max-width: 768px) 100vw, 66vw" quality={75} />
-										{/* Gradient Overlay */}
-										<div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
-									</div>
+									<Link href={`/events/${event._id}`} className="relative h-48 w-full bg-stone-100 block overflow-hidden group">
+										<Image
+											src={event.eventposterUrl || "/pashupatinath.png"}
+											alt={getLocalizedTitle(event)}
+											fill
+											className="object-cover transition-transform duration-500 group-hover:scale-105"
+											loading="lazy"
+											sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+											quality={75}
+										/>
+										<span
+											className={`absolute top-3 right-3 px-2.5 py-1 rounded-md text-xs font-medium border ${
+												upcoming
+													? "bg-amber-50 border-amber-200/80 text-amber-900"
+													: "bg-stone-100/95 border-stone-200 text-stone-700"
+											}`}
+										>
+											{upcoming ? t("upcoming_event") : t("event_completed")}
+										</span>
+									</Link>
 
 									{/* Event Information */}
-									<div className="w-full md:w-1/2 p-6 flex flex-col space-y-3 justify-center">
-										{/* Event Title */}
-										<a href={`/${locale}/events/${event._id}`} className="text-2xl md:text-3xl font-bold text-gray-900 md:mb-4 hover:text-brand_secondary transition-colors duration-300 inline-block">
-											{getLocalizedTitle(event)}
-										</a>
+									<div className="p-5 flex flex-col flex-1 justify-between">
+										<div>
+											<Link href={`/events/${event._id}`} className="block mb-2.5">
+												<h3 className="text-lg sm:text-xl font-semibold text-stone-900 hover:text-brand_secondary transition-colors line-clamp-2 leading-snug">
+													{getLocalizedTitle(event)}
+												</h3>
+											</Link>
 
-										{/* Event Description */}
-										<p className="text-gray-600 mb-6 line-clamp-3 text-base leading-relaxed">
-											<LinkifiedText text={getLocalizedDescription(event)} />
-										</p>
+											{getLocalizedDescription(event) && (
+												<p className="text-stone-600 mb-4 line-clamp-3 text-sm leading-relaxed">
+													<LinkifiedText text={getLocalizedDescription(event)} />
+												</p>
+											)}
 
-										{/* Event Details Grid */}
-										<div className="grid grid-cols-1 gap-4 mb-6">
-											<div className="flex items-center text-gray-500">
-												<Calendar className="w-5 h-5 mr-3 text-brand_primary" />
-												<span className="font-medium">{formatFullDate(event.eventdate)}</span>
-											</div>
-											<div className="flex items-center text-gray-500">
-												<Clock className="w-5 h-5 mr-3 text-brand_primary" />
-												<span className="font-medium">{event.eventtime}</span>
-											</div>
-											<div className="flex items-center text-gray-500">
-												<MapPin className="w-5 h-5 mr-3 text-brand_primary" />
-												<span className="font-medium">{event.eventvenue}</span>
+											{/* Event Details */}
+											<div className="space-y-2 mb-5 text-sm text-stone-600">
+												<div className="flex items-center gap-2.5">
+													<Calendar className="w-4 h-4 text-brand_secondary shrink-0" />
+													<span className="tabular-nums">{formatFullDate(event.eventdate)}</span>
+												</div>
+												{event.eventtime && (
+													<div className="flex items-center gap-2.5">
+														<Clock className="w-4 h-4 text-brand_secondary shrink-0" />
+														<span className="tabular-nums">{event.eventtime}</span>
+													</div>
+												)}
+												{event.eventvenue && (
+													<div className="flex items-center gap-2.5">
+														<MapPin className="w-4 h-4 text-brand_secondary shrink-0" />
+														<span className="line-clamp-1">{event.eventvenue}</span>
+													</div>
+												)}
 											</div>
 										</div>
 
 										{/* Action Buttons */}
-										<div className="flex justify-between gap-3">
-											{isEventTodayOrFuture(event.eventdate) ? (
-												<Link href={`/register?eventId=${event._id}`} className="inline-flex flex-1 justify-center items-center gap-2 bg-brand_primary text-gray-700 hover:bg-brand_primary/90 px-4 py-2 rounded-lg font-medium text-sm transition-colors">
+										<div className="pt-4 border-t border-stone-200 flex items-center justify-between gap-3">
+											{upcoming ? (
+												<Link
+													href={`/register?eventId=${event._id}`}
+													className="inline-flex flex-1 justify-center items-center gap-2 bg-brand_secondary text-white hover:bg-red-800 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+												>
 													{t("register") || "Register"}
 												</Link>
-											) : (
-												<div className="inline-flex justify-center items-center gap-2 bg-gray-300 text-gray-600 px-4 py-2 rounded-lg font-medium text-sm cursor-not-allowed">{t("event_completed") || "Event Completed"}</div>
-											)}
+											) : null}
 
-											<Link href={`/events/${event._id}`} className="inline-flex items-center gap-2 text-brand_secondary/80 hover:text-brand_secondary font-medium text-sm transition-colors">
+											<Link
+												href={`/events/${event._id}`}
+												className="inline-flex items-center gap-1.5 text-brand_secondary hover:text-red-800 font-medium text-sm transition-colors ml-auto"
+											>
 												{t("view_details") || "View Details"}
 												<ArrowRight className="w-4 h-4" />
 											</Link>
 										</div>
 									</div>
-								</div>
-							</div>
-						))}
-						{/* View All Events Button */}
-						<div className="text-center mt-8">
-							<a href={`/${locale}/events`} className="inline-flex items-center gap-2 px-6 py-3 bg-brand_primary text-gray-700 rounded-lg font-medium hover:bg-brand_primary/90 transition-colors">
-								{t("see_all")}
-							</a>
-						</div>
+								</article>
+							);
+						})}
+					</div>
+
+					{/* View All Events Button */}
+					<div className="text-center mt-10">
+						<Link
+							href="/events"
+							className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-stone-900 hover:bg-brand_secondary text-white text-sm font-medium shadow-sm transition-colors"
+						>
+							<span>{t("see_all")}</span>
+							<ArrowRight className="w-4 h-4" />
+						</Link>
 					</div>
 				</div>
-			) : (
-				<div className="text-center py-12 px-4">
-					<Calendar className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-					<h3 className="text-xl font-semibold text-gray-600 mb-2">{t("no_events")}</h3>
-					<p className="text-gray-500">{t("no_events_desc")}</p>
-				</div>
-			)}
+				) : (
+					<div className="text-center py-12 px-4">
+						<Calendar className="w-16 h-16 text-stone-300 mx-auto mb-4" />
+						<h3 className="text-xl font-semibold text-stone-700 mb-2">{t("no_events")}</h3>
+						<p className="text-stone-600">{t("no_events_desc")}</p>
+					</div>
+				)}
+			</div>
 		</section>
 	);
 }

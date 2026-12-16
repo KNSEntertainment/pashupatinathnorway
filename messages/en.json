@@ -758,6 +758,8 @@
 	},
 	"events": {
 		"title": "Events",
+		"home_events_badge": "Upcoming & Recent",
+		"home_events_title": "Events",
 		"upcoming_event": "Upcoming Event",
 		"recent_event": "Recent Event",
 		"subtitle": "Join us for spiritual gatherings, cultural celebrations, and community events",
@@ -846,6 +848,7 @@
 		"about_description_3": "Through regular prayers, cultural events, and community service, we strive to maintain our spiritual connection while building a strong foundation for future generations in Norway.",
 		"stat_members": "Active Members",
 		"months_active": "Months Active",
+		"total_donations": "Total Donations",
 		"mission_title": "Our Mission",
 		"mission_description": "To serve the Nepali Hindu community in Norway by providing a sacred space for worship, preserving our cultural heritage, and fostering spiritual growth through religious ceremonies and cultural events.",
 		"vision_title": "Our Vision",

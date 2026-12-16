@@ -1,10 +1,11 @@
 "use client";
 import React, { useEffect, useState, useMemo } from "react";
-import { Users, RefreshCcw, Sparkles } from "lucide-react";
+import { Users, RefreshCcw, Sparkles, Heart } from "lucide-react";
 import Image from "next/image";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import ViewAllButton from "@/components/ViewAllButton";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { formatNorwegianAmount } from "@/lib/norwegianCurrency";
 
 interface AboutUsData {
 	title: string;
@@ -23,8 +24,10 @@ interface AboutUsData {
 
 export default function AboutPreview() {
 	const locale = useLocale();
+	const t = useTranslations("about-us");
 	const [aboutData, setAboutData] = useState<AboutUsData | null>(null);
 	const [memberCount, setMemberCount] = useState<number>(0);
+	const [donationTotal, setDonationTotal] = useState<number>(0);
 	const [establishmentDate, setEstablishmentDate] = useState<Date | null>(null);
 	const [loading, setLoading] = useState(true);
 
@@ -40,9 +43,10 @@ export default function AboutPreview() {
 	useEffect(() => {
 		const fetchData = async () => {
 			try {
-				const [aboutUsResponse, membersResponse, settingsResponse] = await Promise.all([
+				const [aboutUsResponse, membersResponse, donationsResponse, settingsResponse] = await Promise.all([
 					fetch(`/api/about-us?locale=${locale}`),
-					fetch(`/api/members/count`),
+					fetch(`/api/members/count`, { cache: "no-store" }),
+					fetch(`/api/donations/total`, { cache: "no-store" }),
 					fetch(`/api/settings`)
 				]);
 
@@ -54,6 +58,11 @@ export default function AboutPreview() {
 				if (membersResponse.ok) {
 					const data = await membersResponse.json();
 					setMemberCount(data.count || 0);
+				}
+
+				if (donationsResponse.ok) {
+					const data = await donationsResponse.json();
+					setDonationTotal(Number(data.totalAmount) || 0);
 				}
 
 				if (settingsResponse.ok) {
@@ -145,10 +154,10 @@ export default function AboutPreview() {
 				</div>
 
 				{/* Main Content Layout */}
-				<div className="grid lg:grid-cols-2 gap-8 sm:gap-12 lg:gap-20 items-center mb-16 lg:mb-20">
+				<div className="grid lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-center mb-16 lg:mb-20">
 					{/* Enhanced Text Content */}
 					<div 
-						className="space-y-6 sm:space-y-8 lg:space-y-10"
+						className="lg:col-span-8 space-y-6 sm:space-y-8 lg:space-y-10"
 					>
 						{/* Mission Cards */}
 						<div className="space-y-4">
@@ -173,7 +182,7 @@ export default function AboutPreview() {
 
 						{/* Enhanced Statistics */}
 						<div 
-							className="grid grid-cols-2 gap-4 sm:gap-6"
+							className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5"
 							role="list"
 							aria-label="Organization statistics"
 						>
@@ -197,7 +206,7 @@ export default function AboutPreview() {
 								<div
 									className="space-y-1"
 								>
-									<p className="text-2xl sm:text-3xl font-bold text-white">{memberCount}+</p>
+									<p className="text-xl sm:text-2xl xl:text-[26px] font-bold text-white tabular-nums whitespace-nowrap">{memberCount}+</p>
 									<p className="text-orange-100 text-xs sm:text-sm font-medium">{aboutData.stats.active_members_label}</p>
 								</div>
 							</div>
@@ -222,8 +231,25 @@ export default function AboutPreview() {
 								<div
 									className="space-y-1"
 								>
-									<p className="text-2xl sm:text-3xl font-bold text-white">{calculateMonthsActive}+</p>
+									<p className="text-xl sm:text-2xl xl:text-[26px] font-bold text-white tabular-nums whitespace-nowrap">{calculateMonthsActive}+</p>
 									<p className="text-red-100 text-xs sm:text-sm font-medium">{aboutData.stats.months_active_label}</p>
+								</div>
+							</div>
+
+							<div 
+								className="group bg-gradient-to-br from-amber-500 to-amber-600 p-4 sm:p-6 rounded-xl sm:rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-300"
+								role="listitem"
+							>
+								<div className="flex items-center justify-between mb-3 sm:mb-4">
+									<div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+										<Heart className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
+									</div>
+								</div>
+								<div className="space-y-1">
+									<p className="text-xl sm:text-2xl xl:text-[26px] font-bold text-white tabular-nums whitespace-nowrap">
+										{formatNorwegianAmount(donationTotal, { locale: locale === "en" ? "en" : "nb", showCents: false })}
+									</p>
+									<p className="text-amber-100 text-xs sm:text-sm font-medium">{t("total_donations")}</p>
 								</div>
 							</div>
 						</div>
@@ -231,7 +257,7 @@ export default function AboutPreview() {
 
 					{/* Enhanced Image Section */}
 					<div
-						className="relative order-first lg:order-last mb-8 lg:mb-0"
+						className="lg:col-span-4 relative order-first lg:order-last mb-8 lg:mb-0 max-w-md mx-auto lg:max-w-none w-full"
 					>
 						{/* Floating Card Design */}
 						<div className="relative group">

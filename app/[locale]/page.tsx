@@ -1,24 +1,40 @@
 import { Metadata } from "next";
 import dynamic from "next/dynamic";
 import Hero from "@/components/Hero";
-import DemoBookingSection from "@/components/DemoBookingSection";
+// import DemoBookingSection from "@/components/DemoBookingSection";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 
 // Dynamic imports for non-critical components with loading states
 const NoticesPreview = dynamic(() => import("@/components/NoticesPreview"), {
-  loading: () => <div className="py-14 flex items-center justify-center"><UniversalLoader size="md" variant="pulse" text="Loading notices..." /></div>
+	loading: () => (
+		<div className="py-14 flex items-center justify-center">
+			<UniversalLoader size="md" variant="pulse" text="Loading notices..." />
+		</div>
+	),
 });
 
 const AboutPreview = dynamic(() => import("@/components/AboutPreview"), {
-  loading: () => <div className="min-h-screen py-20 flex items-center justify-center"><UniversalLoader size="md" variant="pulse" text="Loading about section..." /></div>
+	loading: () => (
+		<div className="min-h-screen py-20 flex items-center justify-center">
+			<UniversalLoader size="md" variant="pulse" text="Loading about section..." />
+		</div>
+	),
 });
 
 const EventsTimeline = dynamic(() => import("@/components/EventsTimeline"), {
-  loading: () => <div className="py-20 flex items-center justify-center"><UniversalLoader size="md" variant="dots" text="Loading events..." /></div>
+	loading: () => (
+		<div className="py-20 flex items-center justify-center">
+			<UniversalLoader size="md" variant="dots" text="Loading events..." />
+		</div>
+	),
 });
 
 const NewsletterSection = dynamic(() => import("@/components/NewsletterSection"), {
-  loading: () => <div className="py-20 flex items-center justify-center"><UniversalLoader size="md" variant="pulse" text="Loading newsletter..." /></div>
+	loading: () => (
+		<div className="py-20 flex items-center justify-center">
+			<UniversalLoader size="md" variant="pulse" text="Loading newsletter..." />
+		</div>
+	),
 });
 
 export const metadata: Metadata = {
@@ -39,8 +55,10 @@ export default function LandingPage() {
 			{/* Hero Section - Critical, loaded immediately */}
 			<Hero />
 
+			{/* Events Timeline Section */}
+			<EventsTimeline />
 			{/* Demo Pujari & Hall Booking Form */}
-			<DemoBookingSection />
+			{/* <DemoBookingSection /> */}
 
 			{/* Latest 3 Notices Section */}
 			<NoticesPreview />
@@ -53,9 +71,6 @@ export default function LandingPage() {
 
 			{/* Featured News/Updates Section */}
 			{/* <Blogs /> */}
-
-			{/* Events Timeline Section */}
-			<EventsTimeline />
 
 			{/* Newsletter Subscription Section */}
 			<NewsletterSection />

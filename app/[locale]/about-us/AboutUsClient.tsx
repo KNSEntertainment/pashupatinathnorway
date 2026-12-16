@@ -1,9 +1,10 @@
 "use client";
 
-import { Globe, Landmark, MessageCirclePlusIcon, Target, Users } from "lucide-react";
+import { Globe, Heart, Landmark, MessageCirclePlusIcon, Target, Users } from "lucide-react";
 import Image from "next/image";
 import { useTranslations, useLocale } from "next-intl";
 import SectionHeader from "@/components/SectionHeader";
+import { formatNorwegianAmount } from "@/lib/norwegianCurrency";
 import { useState, useEffect, useRef } from "react";
 
 interface AboutUsData {
@@ -54,6 +55,7 @@ export default function AboutUsClient() {
 	const [missionVisionData, setMissionVisionData] = useState<MissionVisionData | null>(null);
 	const [valuesData, setValuesData] = useState<ValuesData | null>(null);
 	const [memberCount, setMemberCount] = useState<number>(0);
+	const [donationTotal, setDonationTotal] = useState<number>(0);
 	const [establishmentDate, setEstablishmentDate] = useState<Date | null>(null);
 
 	// Calculate months active from establishment date to current date
@@ -68,7 +70,14 @@ export default function AboutUsClient() {
 	useEffect(() => {
 		const fetchData = async () => {
 			try {
-				const [aboutUsResponse, missionVisionResponse, valuesResponse, membersResponse, settingsResponse] = await Promise.all([fetch(`/api/about-us?locale=${locale}`), fetch(`/api/mission-vision?locale=${locale}`), fetch(`/api/values?locale=${locale}`), fetch(`/api/members/count`), fetch(`/api/settings`)]);
+				const [aboutUsResponse, missionVisionResponse, valuesResponse, membersResponse, donationsResponse, settingsResponse] = await Promise.all([
+					fetch(`/api/about-us?locale=${locale}`),
+					fetch(`/api/mission-vision?locale=${locale}`),
+					fetch(`/api/values?locale=${locale}`),
+					fetch(`/api/members/count`, { cache: "no-store" }),
+					fetch(`/api/donations/total`, { cache: "no-store" }),
+					fetch(`/api/settings`),
+				]);
 
 				if (aboutUsResponse.ok) {
 					const data = await aboutUsResponse.json();
@@ -88,6 +97,11 @@ export default function AboutUsClient() {
 				if (membersResponse.ok) {
 					const data = await membersResponse.json();
 					setMemberCount(data.count || 0);
+				}
+
+				if (donationsResponse.ok) {
+					const data = await donationsResponse.json();
+					setDonationTotal(Number(data.totalAmount) || 0);
 				}
 
 				if (settingsResponse.ok) {
@@ -180,9 +194,9 @@ export default function AboutUsClient() {
 			<SectionHeader heading={aboutUsData?.title || t("title")} subtitle={aboutUsData?.subtitle || t("subtitle")} />
 
 			<div className="relative">
-				<div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-start">
-					{/* Image Column — spans 5 cols, sits left */}
-					<div className="lg:col-span-5 relative">
+				<div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+					{/* Image Column — spans 4 cols, sits left */}
+					<div className="lg:col-span-4 relative">
 						{/* Clean photo frame */}
 						<div className="relative rounded-2xl overflow-hidden aspect-[4/5] bg-gray-100 shadow-lg">
 							<Image src={aboutUsData?.image || "/pashupatinath.png"} alt="Event Experience" width={600} height={750} className="w-full h-full object-cover" />
@@ -190,28 +204,37 @@ export default function AboutUsClient() {
 							<div className="absolute inset-0 bg-gradient-to-t from-brand_primary/80 via-transparent to-transparent" />
 						</div>
 
-						{/* Floating stat cards — anchored to the image */}
-						<div className="md:hidden absolute -bottom-6 -right-4 flex flex-col gap-3">
-							<div className="bg-white rounded-xl shadow-lg px-4 py-3 flex items-center gap-3">
-								<div className="w-8 h-8 rounded-full bg-brand_primary/10 flex items-center justify-center shrink-0">
-									<svg className="w-4 h-4 text-brand_primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-										<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-									</svg>
+						{/* Stat cards — mobile only, placed cleanly below the image */}
+						<div className="md:hidden grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+							<div className="bg-stone-50/70 border border-stone-200 rounded-xl shadow-sm px-4 py-3 flex items-center gap-3">
+								<div className="w-8 h-8 rounded-full bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+									<Users className="w-4 h-4 text-amber-900" />
 								</div>
 								<div>
-									<p className="text-lg font-bold text-gray-900 leading-none">{memberCount}+</p>
-									<p className="text-xs text-gray-500 mt-0.5">{aboutUsData?.stats?.active_members_label || "Members"}</p>
+									<p className="text-lg font-bold text-stone-900 leading-none tabular-nums">{memberCount}+</p>
+									<p className="text-sm text-stone-600 mt-1">{aboutUsData?.stats?.active_members_label || t("stat_members") || "Members"}</p>
 								</div>
 							</div>
-							<div className="bg-white rounded-xl shadow-lg px-4 py-3 flex items-center gap-3">
-								<div className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
-									<svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<div className="bg-stone-50/70 border border-stone-200 rounded-xl shadow-sm px-4 py-3 flex items-center gap-3">
+								<div className="w-8 h-8 rounded-full bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+									<svg className="w-4 h-4 text-amber-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 										<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
 									</svg>
 								</div>
 								<div>
-									<p className="text-lg font-bold text-gray-900 leading-none">{calculateMonthsActive()}+</p>
-									<p className="text-xs text-gray-500 mt-0.5">{aboutUsData?.stats?.months_active_label || "Months Active"}</p>
+									<p className="text-lg font-bold text-stone-900 leading-none tabular-nums">{calculateMonthsActive()}+</p>
+									<p className="text-sm text-stone-600 mt-1">{aboutUsData?.stats?.months_active_label || t("months_active") || "Months Active"}</p>
+								</div>
+							</div>
+							<div className="bg-stone-50/70 border border-stone-200 rounded-xl shadow-sm px-4 py-3 flex items-center gap-3">
+								<div className="w-8 h-8 rounded-full bg-red-50 border border-red-200/80 flex items-center justify-center shrink-0">
+									<Heart className="w-4 h-4 text-brand_secondary" />
+								</div>
+								<div>
+									<p className="text-lg font-bold text-brand_secondary leading-none tabular-nums">
+										{formatNorwegianAmount(donationTotal, { locale: locale === "en" ? "en" : "nb", showCents: false })}
+									</p>
+									<p className="text-sm text-stone-600 mt-1">{t("total_donations")}</p>
 								</div>
 							</div>
 						</div>
@@ -230,8 +253,8 @@ export default function AboutUsClient() {
 						</div>
 					</div>
 
-					{/* Text Column — spans 7 cols, sits right */}
-					<div className="lg:col-span-7 lg:pt-6 space-y-8">
+					{/* Text Column — spans 8 cols, sits right */}
+					<div className="lg:col-span-8 lg:pt-4 space-y-8">
 						{/* Large decorative quote mark */}
 						<svg className="w-16 h-16 text-brand_secondary/40" fill="currentColor" viewBox="0 0 32 32">
 							<path d="M10 8c-3.3 0-6 2.7-6 6v10h10V14H8c0-1.1.9-2 2-2V8zm14 0c-3.3 0-6 2.7-6 6v10h10V14h-6c0-1.1.9-2 2-2V8z" />
@@ -255,16 +278,21 @@ export default function AboutUsClient() {
 						{/* Thin divider */}
 						<div className="h-px bg-gray-200" />
 
-						{/* Stats row — desktop only, placed at natural bottom of text */}
-						<div className="hidden md:flex items-center gap-10">
-							<div>
-								<p className="text-3xl font-bold text-gray-900">{memberCount}+</p>
-								<p className="text-sm text-gray-500 mt-0.5">{t("stat_members") || "Members"}</p>
+						{/* Stats boxes — desktop only, placed at natural bottom of text */}
+						<div className="hidden md:grid grid-cols-3 gap-4">
+							<div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4 shadow-sm">
+								<p className="text-xl lg:text-2xl font-bold text-stone-900 tabular-nums whitespace-nowrap">{memberCount}+</p>
+								<p className="text-sm text-stone-600 mt-1">{t("stat_members") || "Members"}</p>
 							</div>
-							<div className="h-10 w-px bg-gray-200" />
-							<div>
-								<p className="text-3xl font-bold text-gray-900">{calculateMonthsActive()}+</p>
-								<p className="text-sm text-gray-500 mt-0.5">{t("months_active") || "Months Active"}</p>
+							<div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4 shadow-sm">
+								<p className="text-xl lg:text-2xl font-bold text-stone-900 tabular-nums whitespace-nowrap">{calculateMonthsActive()}+</p>
+								<p className="text-sm text-stone-600 mt-1">{t("months_active") || "Months Active"}</p>
+							</div>
+							<div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4 shadow-sm">
+								<p className="text-xl lg:text-2xl font-bold text-brand_secondary tabular-nums whitespace-nowrap">
+									{formatNorwegianAmount(donationTotal, { locale: locale === "en" ? "en" : "nb", showCents: false })}
+								</p>
+								<p className="text-sm text-stone-600 mt-1">{t("total_donations")}</p>
 							</div>
 						</div>
 					</div>
