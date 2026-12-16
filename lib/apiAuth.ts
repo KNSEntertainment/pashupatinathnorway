@@ -4,6 +4,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import {
+	canAccessAttendance,
 	canAccessBookingsAndPujaris,
 	canAccessCommunication,
 	canAccessFinancials,
@@ -57,6 +58,10 @@ export function requireWebContentAccess() {
 
 export function requireDashboardStaff() {
 	return requireRoleCheck(isDashboardStaff, "Unauthorized. Dashboard staff access required.");
+}
+
+export function requireAttendanceAccess() {
+	return requireRoleCheck(canAccessAttendance, "Unauthorized. Attendance access required.");
 }
 
 export async function requireMembershipAdmin() {

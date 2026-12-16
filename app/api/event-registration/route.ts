@@ -6,19 +6,20 @@ import Membership from "@/models/Membership.Model";
 import Donation from "@/models/Donation.Model";
 import Income from "@/models/Income.Model";
 import mongoose from "mongoose";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAdmin, requireAttendanceAccess } from "@/lib/apiAuth";
 import { generateCheckInToken, generateRegistrationCode } from "@/lib/eventPass";
 import { sendEventRegistrationConfirmationEmail } from "@/lib/email";
 
 export async function GET(request: Request) {
 	try {
-		const auth = await requireAdmin();
-		if (auth.response) return auth.response;
-
-		await connectDB();
 		const { searchParams } = new URL(request.url);
 		const eventId = searchParams.get('eventId');
 		const registrationType = searchParams.get('registrationType');
+
+		const auth = eventId ? await requireAttendanceAccess() : await requireAdmin();
+		if (auth.response) return auth.response;
+
+		await connectDB();
 		
 		const query: Record<string, unknown> = {};
 		

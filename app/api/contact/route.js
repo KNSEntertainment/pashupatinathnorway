@@ -2,6 +2,22 @@ import { NextResponse } from "next/server";
 import { sendContactEmail } from "@/lib/email";
 import connectDB from "@/lib/mongodb";
 import Message from "@/models/Message.Model";
+import { requireCommunicationAccess } from "@/lib/apiAuth";
+
+export async function GET() {
+	try {
+		const auth = await requireCommunicationAccess();
+		if (auth.response) return auth.response;
+
+		await connectDB();
+		const messages = await Message.find({}).sort({ createdAt: -1 }).lean();
+
+		return NextResponse.json({ messages }, { status: 200 });
+	} catch (error) {
+		console.error("Error fetching contact messages:", error);
+		return NextResponse.json({ error: "Failed to fetch contact messages." }, { status: 500 });
+	}
+}
 
 export async function POST(req) {
 	let messageSaved = false;

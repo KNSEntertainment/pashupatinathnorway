@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAttendanceAccess } from "@/lib/apiAuth";
 import { performEventCheckIn } from "@/lib/attendanceCheckin";
 
 export async function POST(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireAttendanceAccess();
 		if (auth.response) return auth.response;
 
 		const body = await request.json();

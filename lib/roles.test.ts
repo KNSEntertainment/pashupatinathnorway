@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
 	USER_ROLES,
 	USER_ROLE_OPTIONS,
+	canAccessAttendance,
 	canAccessBookingsAndPujaris,
 	canAccessCommunication,
 	canAccessDashboard,
@@ -79,6 +80,13 @@ export function runRoleUnitTests(): void {
 	assert.equal(canAccessBookingsAndPujaris("web_update"), false);
 	assert.equal(canAccessCommunication("web_update"), false);
 
+	assert.equal(canAccessAttendance("admin"), true);
+	assert.equal(canAccessAttendance("post"), true);
+	assert.equal(canAccessAttendance("treasurer"), true);
+	assert.equal(canAccessAttendance("web_update"), true);
+	assert.equal(canAccessAttendance("user"), false);
+	assert.equal(canAccessAttendance("member"), false);
+
 	// Only full admin can access /dashboard/memberships
 	assert.equal(canAccessMemberships("admin"), true);
 	assert.equal(canAccessMemberships("post"), false);
@@ -115,12 +123,15 @@ export function runRoleUnitTests(): void {
 	assert.equal(canAccessDashboardMenuItem("treasurer", { categoryId: "communication", itemId: "messages", menuRole: "member" }), false);
 	assert.equal(canAccessDashboardMenuItem("treasurer", { categoryId: "system", itemId: "settings" }), false);
 	assert.equal(canAccessDashboardMenuItem("treasurer", { categoryId: "content" }), false);
-	assert.equal(canAccessDashboardMenuItem("treasurer", { categoryId: "events" }), false);
+	assert.equal(canAccessDashboardMenuItem("treasurer", { categoryId: "events" }), true);
+	assert.equal(canAccessDashboardMenuItem("treasurer", { categoryId: "events", itemId: "attendance" }), true);
+	assert.equal(canAccessDashboardMenuItem("treasurer", { categoryId: "events", itemId: "events" }), false);
 	assert.equal(canAccessDashboardMenuItem("treasurer", { categoryId: "membership" }), false);
 
 	// Web Update menu visibility
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "content", itemId: "hero" }), true);
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "events", itemId: "festivals" }), true);
+	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "events", itemId: "attendance" }), true);
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "system", itemId: "settings" }), true);
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "system", itemId: "audit-logs" }), false);
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "financials" }), false);
@@ -140,6 +151,7 @@ export function runRoleUnitTests(): void {
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/financial-dashboard", "treasurer"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/donations/bulk-upload", "treasurer"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/bookings", "treasurer"), false);
+	assert.equal(isRestrictedDashboardPath("/en/dashboard/attendance", "treasurer"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/broadcast/123", "treasurer"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/settings", "treasurer"), true);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/users", "treasurer"), true);
@@ -147,6 +159,7 @@ export function runRoleUnitTests(): void {
 
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/hero", "web_update"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/events", "web_update"), false);
+	assert.equal(isRestrictedDashboardPath("/en/dashboard/attendance", "web_update"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/settings", "web_update"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/audit-logs", "web_update"), true);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/income", "web_update"), true);

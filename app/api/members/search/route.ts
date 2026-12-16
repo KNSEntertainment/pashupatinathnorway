@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectMongoDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAttendanceAccess } from "@/lib/apiAuth";
 
 export async function GET(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireAttendanceAccess();
 		if (auth.response) return auth.response;
 
 		const { searchParams } = new URL(request.url);

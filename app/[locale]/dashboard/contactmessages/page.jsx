@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { MessageCircleReply, Trash2 } from "lucide-react";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 
-export default function EventsPage() {
-	const { data: messages, error, loading, mutate } = useFetchData("/api/messages", "messages");
+export default function ContactMessagesPage() {
+	const { data: messages, error, loading, mutate } = useFetchData("/api/contact", "messages");
 
 	if (loading) return (
 		<div className="flex items-center justify-center min-h-[60vh]">
@@ -20,7 +20,7 @@ export default function EventsPage() {
 
 	const handleDelete = async (id) => {
 		try {
-			const response = await fetch(`/api/messages/${id}`, {
+			const response = await fetch(`/api/contact/${id}`, {
 				method: "DELETE",
 			});
 			if (!response.ok) {
@@ -57,7 +57,7 @@ export default function EventsPage() {
 									<TableCell className="font-semibold">{message.name}</TableCell>
 									<TableCell>{message.email}</TableCell>
 
-									<TableCell>{message.phone}</TableCell>
+									<TableCell>{message.phone || "—"}</TableCell>
 									<TableCell className="w-96">{message.message}</TableCell>
 									<TableCell>
 										<div className="flex space-x-2">

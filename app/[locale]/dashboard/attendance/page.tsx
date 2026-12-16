@@ -29,6 +29,7 @@ import {
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import AttendanceScanner from "@/components/AttendanceScanner";
+import { hasAdminAccess } from "@/lib/roles";
 
 interface EventItem {
 	_id: string;
@@ -107,7 +108,8 @@ function escapeCsvCell(value: unknown): string {
 }
 
 export default function AttendanceDashboard() {
-	const { status } = useSession();
+	const { data: session, status } = useSession();
+	const canClearAttendance = hasAdminAccess(session?.user?.role);
 
 	const [events, setEvents] = useState<EventItem[]>([]);
 	const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
@@ -798,16 +800,18 @@ export default function AttendanceDashboard() {
 								<div className="flex items-center gap-2">
 									{attendanceRecords.length > 0 && (
 										<>
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => setShowClearRecordsDialog(true)}
-												disabled={updatingEvent === selectedEvent._id}
-												className="border-red-200 text-red-700 hover:bg-red-50 gap-1.5"
-											>
-												<Trash2 className="w-4 h-4" />
-												Clear
-											</Button>
+											{canClearAttendance && (
+												<Button
+													variant="outline"
+													size="sm"
+													onClick={() => setShowClearRecordsDialog(true)}
+													disabled={updatingEvent === selectedEvent._id}
+													className="border-red-200 text-red-700 hover:bg-red-50 gap-1.5"
+												>
+													<Trash2 className="w-4 h-4" />
+													Clear
+												</Button>
+											)}
 											<Button
 												variant="outline"
 												size="sm"

@@ -148,6 +148,13 @@ export function canAccessWebContent(role?: string | null): boolean {
 }
 
 /**
+ * All dashboard staff roles (admin, post, treasurer, web_update) can take event attendance.
+ */
+export function canAccessAttendance(role?: string | null): boolean {
+	return isDashboardStaff(role);
+}
+
+/**
  * Only full "admin" users can access /dashboard/memberships and membership management APIs.
  */
 export function canAccessMemberships(role?: string | null): boolean {
@@ -161,7 +168,7 @@ export function canAccessDashboard(role?: string | null, isExecutive: boolean = 
 	return isDashboardStaff(role) || isExecutive;
 }
 
-const TREASURER_ALLOWED_CATEGORY_IDS = new Set(["financials", "booking", "communication"]);
+const TREASURER_ALLOWED_CATEGORY_IDS = new Set(["financials", "events", "booking", "communication"]);
 const TREASURER_ALLOWED_ITEM_IDS = new Set([
 	"financial-dashboard",
 	"budget",
@@ -170,6 +177,7 @@ const TREASURER_ALLOWED_ITEM_IDS = new Set([
 	"donations",
 	"event-financial-dashboard",
 	"tax-document",
+	"attendance",
 	"booking-management",
 	"pujaris",
 	"bookings",
@@ -188,6 +196,7 @@ const WEB_UPDATE_ALLOWED_ITEM_IDS = new Set([
 	"publications",
 	"products",
 	"events",
+	"attendance",
 	"festivals",
 	"rituals",
 	"causes",
@@ -255,6 +264,7 @@ const TREASURER_ALLOWED_DASHBOARD_PREFIXES = [
 	"/dashboard/donations",
 	"/dashboard/event-financial-dashboard",
 	"/dashboard/tax-document",
+	"/dashboard/attendance",
 	"/dashboard/booking-management",
 	"/dashboard/pujaris",
 	"/dashboard/bookings",
@@ -272,6 +282,7 @@ const WEB_UPDATE_ALLOWED_DASHBOARD_PREFIXES = [
 	"/dashboard/publications",
 	"/dashboard/products",
 	"/dashboard/events",
+	"/dashboard/attendance",
 	"/dashboard/festivals",
 	"/dashboard/rituals",
 	"/dashboard/causes",

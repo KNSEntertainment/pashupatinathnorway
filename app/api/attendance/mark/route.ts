@@ -3,12 +3,12 @@ import mongoose from "mongoose";
 import connectDB from "@/lib/mongodb";
 import Event from "@/models/Event.Model";
 import Attendance from "@/models/Attendance.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireAttendanceAccess } from "@/lib/apiAuth";
 import { performEventCheckIn } from "@/lib/attendanceCheckin";
 
 export async function POST(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireAttendanceAccess();
 		if (auth.response) return auth.response;
 
 		const { personalNumber, memberId, membershipId, registrationId, qrData, eventId, markedBy, notes, scannerName, scannerRole } =
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireAttendanceAccess();
 		if (auth.response) return auth.response;
 
 		const { searchParams } = new URL(request.url);

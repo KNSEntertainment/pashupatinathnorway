@@ -26,7 +26,6 @@ export const menuCategories: MenuCategory[] = [
 		items: [
 			{ id: "memberships", label: "Memberships", icon: Users, color: "bg-purple-600", href: "/en/dashboard/memberships", role: "admin_only" },
 			{ id: "users", label: "Users", icon: User, color: "bg-success", href: "/en/dashboard/users", role: "admin" },
-			{ id: "attendance", label: "Attendance", icon: QrCode, color: "bg-blue-600", href: "/en/dashboard/attendance", role: "admin" },
 			{ id: "birthdays", label: "Birthdays", icon: Gift, color: "bg-pink-500", href: "/en/dashboard/birthdays", role: "admin" },
 		],
 		role: "admin"
@@ -67,6 +66,7 @@ export const menuCategories: MenuCategory[] = [
 		items: [
 			{ id: "events", label: "Events", icon: BookImage, color: "bg-pink-600", href: "/en/dashboard/events", role: "admin" },
 			{ id: "event-registrations", label: "Event Registrations", icon: ClipboardList, color: "bg-amber-600", href: "/en/dashboard/event-registrations", role: "admin" },
+			{ id: "attendance", label: "Attendance", icon: QrCode, color: "bg-blue-600", href: "/en/dashboard/attendance", role: "admin" },
 			{ id: "festivals", label: "Festivals", icon: PartyPopper, color: "bg-pink-600", href: "/en/dashboard/festivals", role: "admin" },
 			{ id: "rituals", label: "Rituals", icon: Flame, color: "bg-orange-600", href: "/en/dashboard/rituals", role: "admin" },
 			{ id: "causes", label: "Causes", icon: Heart, color: "bg-blue-600", href: "/en/dashboard/causes", role: "admin" },
