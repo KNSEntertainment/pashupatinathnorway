@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {
 	ADULT_MINIMUM_AGE,
 	MEMBERSHIP_TYPES,
+	BRREG_MINSIDE_URL,
+	buildGeneralMemberWelcomeEmailContent,
 	buildBirthdayEligibleMemberQuery,
 	buildMemberExportMongoQuery,
 	calculateAgeFromPersonalNumber,
@@ -631,4 +633,28 @@ export function runMembershipUnitTests(): void {
 		assert.equal(childMatchesMain.conflictScope, "family");
 		assert.equal(childMatchesMain.familyIndex, 0);
 	}
+
+	// 12. Bilingual General Member welcome email content (Devanagari Nepali + English + BRREG notice)
+	const welcomeEmail = buildGeneralMemberWelcomeEmailContent({
+		name: "Sita <Sharma>",
+		membershipId: "PNT-2026-0042",
+		familyMembers: ["Aarav & Sharma"],
+		baseUrl: "https://nepalihindu.no",
+	});
+	assert.ok(welcomeEmail.subject.includes("पशुपतिनाथ नर्वे मन्दिर"));
+	assert.ok(welcomeEmail.subject.includes("Welcome to Pashupatinath Norway Temple"));
+	assert.ok(welcomeEmail.text.includes("नमस्ते Sita <Sharma> जी"));
+	assert.ok(welcomeEmail.text.includes("Hello Sita <Sharma>"));
+	assert.ok(welcomeEmail.text.includes("PNT-2026-0042"));
+	assert.ok(welcomeEmail.text.includes("Aarav & Sharma"));
+	assert.ok(welcomeEmail.text.includes("अनुदान-योग्य"));
+	assert.ok(welcomeEmail.text.includes("grant-eligible member next year"));
+	assert.ok(welcomeEmail.text.includes("डिसेम्बर"));
+	assert.ok(welcomeEmail.text.includes("within December"));
+	assert.ok(welcomeEmail.text.includes(BRREG_MINSIDE_URL));
+	assert.ok(welcomeEmail.text.includes("https://nepalihindu.no/utmeldingsblankett-juli2006.pdf"));
+	assert.ok(welcomeEmail.html.includes(`href="${BRREG_MINSIDE_URL}"`));
+	assert.ok(welcomeEmail.html.includes("Sita &lt;Sharma&gt;"));
+	assert.ok(welcomeEmail.html.includes("Aarav &amp; Sharma"));
+	assert.ok(!welcomeEmail.html.includes("Sita <Sharma>"));
 }

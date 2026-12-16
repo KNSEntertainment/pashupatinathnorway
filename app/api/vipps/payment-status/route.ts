@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAccessToken, getVippsPaymentStatus, captureVippsPayment } from "@/lib/vipps";
+import { syncVippsPaymentStatus } from "@/lib/vippsDonation";
 
 export async function GET(request: NextRequest) {
 	try {
@@ -10,23 +10,8 @@ export async function GET(request: NextRequest) {
 			return NextResponse.json({ error: "reference query param is required" }, { status: 400 });
 		}
 
-		const accessToken = await getAccessToken();
-		const status = await getVippsPaymentStatus(accessToken, reference);
-
-		if (status.state === "AUTHORIZED") {
-			try {
-				await captureVippsPayment(accessToken, reference, status.amount.value);
-				console.log(`[Vipps] Captured payment ${reference} (${status.amount.value} øre)`);
-			} catch (captureErr) {
-				console.warn("[Vipps] Capture warning (may already be captured):", captureErr);
-			}
-		}
-
-		return NextResponse.json({
-			reference: status.reference,
-			state: status.state,
-			amount: status.amount,
-		});
+		const result = await syncVippsPaymentStatus(reference);
+		return NextResponse.json(result);
 	} catch (error) {
 		console.error("[Vipps] payment-status error:", error);
 		return NextResponse.json(

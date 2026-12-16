@@ -22,13 +22,35 @@ export async function POST(request: NextRequest) {
 		}
 
 		// ── Build payment reference & URLs ─────────────────────────
-		const reference = generateVippsReference("don");
-		const appUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+		const cleanName = typeof donorName === "string" ? donorName.replace(/\s+/g, " ").trim() : "";
+		const cleanPhone = normaliseMSISDN(donorPhone);
+		const reference = generateVippsReference("don", isAnonymous ? undefined : cleanName);
+		const appUrl = (process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
 
 		// IMPORTANT: returnUrl must be publicly reachable (use ngrok for local dev).
 		const returnUrl = `${appUrl}/en/payment-success?reference=${reference}`;
 
-		const paymentDescription = causeId ? `Donation – ${donationType === "cause_specific" ? "Cause" : "General"}` : "General Donation";
+		const baseLabel = causeId && donationType === "cause_specific" ? "Cause Donation" : "Donation";
+		const donorSummary = isAnonymous
+			? "Anonymous"
+			: [cleanName, cleanPhone ? `(${cleanPhone})` : ""].filter(Boolean).join(" ");
+		const paymentDescription = `${baseLabel} - ${donorSummary || cleanPhone}`.slice(0, 100);
+
+		const metadata: Record<string, string> = {
+			donorName: isAnonymous ? "Anonymous" : cleanName || "Donor",
+			donationType: donationType || "general",
+		};
+		if (!isAnonymous && typeof donorEmail === "string" && donorEmail.trim()) {
+			metadata.donorEmail = donorEmail.trim();
+		}
+		if (membershipId && typeof membershipId === "string") {
+			metadata.membershipId = membershipId.trim();
+		} else if (causeId && typeof causeId === "string") {
+			metadata.causeId = causeId.trim();
+		}
+		if (typeof message === "string" && message.trim()) {
+			metadata.message = message.trim();
+		}
 
 		// ── Get Vipps access token ─────────────────────────────────
 		const accessToken = await getAccessToken();
@@ -40,6 +62,7 @@ export async function POST(request: NextRequest) {
 			reference,
 			paymentDescription,
 			returnUrl,
+			metadata,
 		});
 
 		// ── Create pending donation record in database ─────────────

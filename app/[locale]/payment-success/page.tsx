@@ -80,46 +80,57 @@ function PaymentSuccessContent() {
 					case "AUTHORIZED":
 						if (!cancelled) {
 							console.log("[Payment Success] Payment authorized, confirming donation...");
-							let storedDonationData = donationData;
-							if (!storedDonationData) {
+							let storedDonationData: DonationData | null = null;
+							try {
 								const raw = sessionStorage.getItem(`donation_${reference}`);
 								if (raw) storedDonationData = JSON.parse(raw);
+							} catch {
+								// sessionStorage may be unavailable across mobile app switches
 							}
 
-							console.log("[Payment Success] Donation data from sessionStorage:", { hasData: !!storedDonationData, reference });
+							console.log("[Payment Success] Calling confirm-payment API...", { hasData: !!storedDonationData, reference });
+							const confirmRes = await fetch("/api/vipps/confirm-payment", {
+								method: "POST",
+								headers: {
+									"Content-Type": "application/json",
+								},
+								body: JSON.stringify({
+									orderId: reference,
+									reference,
+									donationData: storedDonationData || undefined,
+								}),
+							});
 
-							if (storedDonationData) {
-								console.log("[Payment Success] Calling confirm-payment API...");
-								const confirmRes = await fetch("/api/vipps/confirm-payment", {
-									method: "POST",
-									headers: {
-										"Content-Type": "application/json",
-									},
-									body: JSON.stringify({
-										orderId: reference,
-										reference,
-										donationData: storedDonationData,
-									}),
+							console.log("[Payment Success] Confirm-payment response:", { status: confirmRes.status, ok: confirmRes.ok });
+
+							if (!confirmRes.ok && confirmRes.status !== 409) {
+								const errorData = await confirmRes.json().catch(() => ({}));
+								console.error("[Payment Success] Failed to confirm donation:", errorData);
+								throw new Error("Failed to confirm donation");
+							}
+
+							const confirmData = await confirmRes.json().catch(() => ({}));
+							console.log("[Payment Success] Confirm-payment response data:", confirmData);
+
+							if (!storedDonationData && confirmData?.donation) {
+								setDonationData({
+									amount: confirmData.donation.amount,
+									donorName: confirmData.donation.donorName || "",
+									donorEmail: "",
+									causeId: null,
+									donationType: "general",
+									reference: reference!,
 								});
-
-								console.log("[Payment Success] Confirm-payment response:", { status: confirmRes.status, ok: confirmRes.ok });
-
-								if (!confirmRes.ok && confirmRes.status !== 409) {
-									const errorData = await confirmRes.json().catch(() => ({}));
-									console.error("[Payment Success] Failed to confirm donation:", errorData);
-									throw new Error("Failed to confirm donation");
-								}
-
-								const confirmData = await confirmRes.json().catch(() => ({}));
-								console.log("[Payment Success] Confirm-payment response data:", confirmData);
-							} else {
-								console.error("[Payment Success] No donation data found in sessionStorage for reference:", reference);
 							}
 
 							setAmount(data.amount);
 							setState("authorized");
 							// Clean up sessionStorage after success
-							sessionStorage.removeItem(`donation_${reference}`);
+							try {
+								sessionStorage.removeItem(`donation_${reference}`);
+							} catch {
+								// ignore storage errors
+							}
 						}
 						return;
 					case "ABORTED":
@@ -154,7 +165,7 @@ function PaymentSuccessContent() {
 			cancelled = true;
 			clearTimeout(timer);
 		};
-	}, [reference, donationData]);
+	}, [reference]);
 
 	// ── Loading ────────────────────────────────────────────────
 	if (state === "loading") {

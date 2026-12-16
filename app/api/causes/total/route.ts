@@ -3,6 +3,8 @@ import connectDB from "@/lib/mongodb";
 import Cause from "@/models/Cause.Model";
 import Donation from "@/models/Donation.Model";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     await connectDB();
@@ -45,7 +47,10 @@ export async function GET() {
       totalGoalAmount,
       totalDonatedAmount,
       totalDonations
-    }, { status: 200 });
+    }, {
+      status: 200,
+      headers: { "Cache-Control": "no-store" }
+    });
     
   } catch (error) {
     console.error("Error fetching total goals and donations:", error);

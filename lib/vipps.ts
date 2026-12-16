@@ -396,6 +396,8 @@ export interface VippsCreatePaymentParams {
 	paymentDescription: string;
 	/** Publicly accessible URL Vipps redirects back to */
 	returnUrl: string;
+	/** Optional metadata (max 5 key-value pairs, values max 500 chars) */
+	metadata?: Record<string, string>;
 }
 
 export interface VippsCreatePaymentResult {
@@ -405,7 +407,16 @@ export interface VippsCreatePaymentResult {
 }
 
 export async function createVippsPayment(accessToken: string, params: VippsCreatePaymentParams): Promise<VippsCreatePaymentResult> {
-	const { amountNOK, phoneNumber, reference, paymentDescription, returnUrl } = params;
+	const { amountNOK, phoneNumber, reference, paymentDescription, returnUrl, metadata } = params;
+
+	const sanitizedMetadata = metadata
+		? Object.fromEntries(
+				Object.entries(metadata)
+					.filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+					.slice(0, 5)
+					.map(([key, value]) => [key.slice(0, 100), value.trim().slice(0, 500)]),
+			)
+		: undefined;
 
 	const body = {
 		amount: {
@@ -417,7 +428,8 @@ export async function createVippsPayment(accessToken: string, params: VippsCreat
 		reference,
 		returnUrl,
 		userFlow: "WEB_REDIRECT",
-		paymentDescription,
+		paymentDescription: paymentDescription.trim().slice(0, 100),
+		...(sanitizedMetadata && Object.keys(sanitizedMetadata).length > 0 ? { metadata: sanitizedMetadata } : {}),
 	};
 
 	const response = await fetch(`${VIPPS_BASE_URL}/epayment/v1/payments`, {
@@ -525,7 +537,25 @@ export function normaliseMSISDN(phone: string): string {
 	return digits;
 }
 
-/** Generate a unique payment reference (max 50 chars) */
-export function generateVippsReference(prefix = "don"): string {
-	return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`.slice(0, 50);
+/** Generate a unique payment reference (max 50 chars, alphanumeric + dashes) */
+export function generateVippsReference(prefix = "don", label?: string): string {
+	const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+	const cleanSlug = (label || "")
+		.normalize("NFKD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 20)
+		.replace(/-+$/g, "");
+
+	if (cleanSlug) {
+		const maxSlugLen = Math.max(0, 50 - prefix.length - 1 - uniqueSuffix.length - 1);
+		const boundedSlug = cleanSlug.slice(0, maxSlugLen).replace(/-+$/g, "");
+		if (boundedSlug) {
+			return `${prefix}-${boundedSlug}-${uniqueSuffix}`;
+		}
+	}
+
+	return `${prefix}-${uniqueSuffix}`.slice(0, 50);
 }

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Donation from "@/models/Donation.Model";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
 	try {
 		await connectDB();
@@ -83,7 +85,10 @@ export async function GET(request: Request) {
 				hasNextPage,
 				hasPrevPage
 			}
-		}, { status: 200 });
+		}, {
+			status: 200,
+			headers: { "Cache-Control": "no-store" }
+		});
 	} catch (error) {
 		console.error("Error fetching donor list:", error);
 		return NextResponse.json({ error: "Failed to fetch donor list" }, { status: 500 });

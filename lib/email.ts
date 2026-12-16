@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { addEmailFooter } from "./emailUtils";
+import { buildGeneralMemberWelcomeEmailContent } from "./membership/welcomeEmailContent";
 
 // Create Resend client
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -57,109 +58,7 @@ type sendGeneralMemberWelcomeEmail = {
 	familyMembers?: string[]; // Array of family member names
 };
 export async function sendGeneralMemberWelcomeEmail({ name, email, membershipId, familyMembers }: sendGeneralMemberWelcomeEmail) {
-	const familyMembersText = familyMembers && familyMembers.length > 0 ? `\n\nFamily Members Registered: ${familyMembers.join(", ")}` : "";
-
-	const mailOptions = {
-		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER}>`,
-		to: email,
-		subject: "Welcome to Pashupatinath Norway Temple - General Member Registration Received",
-		text: `Hello ${name},\n\nThank you for registering as a General Member with Pashupatinath Norway Temple! Your membership application has been successfully received.${familyMembersText}\n\nYour Membership ID: ${membershipId}\nPlease save this ID for your records. You'll need it for tax document generation and membership verification.\n\nYou are now part of our sacred mission to build the first Nepali Hindu temple in Norway and unite our community. Together, we are creating a spiritual home where our cultural heritage and religious traditions can thrive for generations to come.\n\nWhat happens next:\n• Your application is currently under review by our admin team\n• Once approved, you will become an Active Member with full access to member benefits\n• If you are 15 years or older, you will be eligible for Active Member status upon approval\n• Members under 15 are registered as Children Members until they turn 15\n\nAs a General Member, you are already part of our community and will receive updates about temple events and activities.\n\nBest regards,\nPashupatinath Temple Norway Team`,
-		html: `
-			<!DOCTYPE html>
-			<html>
-			<head>
-				<style>
-					body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-					.container { max-width: 600px; margin: 0 auto; padding: 20px; }
-					.header { background: linear-gradient(135deg, #ffc445 0%, #FF7722 100%); color: #000000; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
-					.content { background: #ffffff; padding: 30px; border-radius: 0 0 10px 10px; }
-					.status-box { background: #ffffff; border-left: 4px solid #ffc445; padding: 20px; margin: 20px 0; border-radius: 5px; }
-					.next-steps { background: #ffffff; padding: 20px; margin: 20px 0; border-radius: 5px; }
-					.step-item { display: flex; align-items: center; margin: 15px 0; }
-					.step-icon { width: 30px; height: 30px; background: #ffc445; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #000000; margin-right: 15px; flex-shrink: 0; font-weight: bold; }
-					.footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
-				</style>
-			</head>
-			<body>
-				<div class="container">
-					<div class="header">
-						<h1>Welcome to Pashupatinath Norway Temple!</h1>
-						<p style="margin: 10px 0 0 0; font-size: 18px;">Your General Member Registration Received</p>
-					</div>
-					<div class="content">
-						<p>Hello <strong>${name}</strong>,</p>
-						<p>Thank you for registering as a <strong>General Member</strong> with Pashupatinath Norway Temple! Your membership application has been successfully received and you are now part of our sacred community.</p>
-						
-						<div style="background: #f0f9ff; border-left: 4px solid #0ea5e9; padding: 20px; margin: 20px 0; border-radius: 5px;">
-							<h3 style="margin: 0 0 10px 0; color: #0ea5e9; font-weight: bold;">🎫 Your Membership ID</h3>
-							<p style="margin: 0; font-size: 18px; font-weight: bold; font-family: monospace;">${membershipId}</p>
-							<p style="margin: 10px 0 0 0; color: #666; font-size: 14px;">Please save this ID for your records. You'll need it for tax document generation and membership verification.</p>
-						</div>
-						
-						${
-							familyMembers && familyMembers.length > 0
-								? `
-						<div style="background: #ffffff; border-left: 4px solid #ffc445; padding: 20px; margin: 20px 0; border-radius: 5px;">
-							<h3 style="margin: 0 0 10px 0; color: #ffc445; font-weight: bold;">Family Members Registered</h3>
-							<p style="margin: 0; font-weight: bold;">${familyMembers.join(", ")}</p>
-						</div>
-						`
-								: ""
-						}
-				
-						<div class="next-steps">
-							<h3 style="margin: 0 0 15px 0;">What Happens Next:</h3>
-							<div style="margin: 20px 0;">
-								<p><strong>1. Application Review</strong><br>
-								<span style="color: #666;">Your application is under review by our admin team</span></p>
-							</div>
-							<div style="margin: 20px 0;">
-								<p><strong>2. Active Member Approval</strong><br>
-								<span style="color: #666;">Once approved, you'll become an Active Member with full benefits</span></p>
-							</div>
-							<div style="margin: 20px 0;">
-								<p><strong>3. Age-Based Eligibility</strong><br>
-								<span style="color: #666;">Members 15+ become Active Members upon approval; members under 15 are registered as Children Members until they turn 15</span></p>
-							</div>
-						</div>
-						
-						<p>As a General Member, you are already an important part of our community and will stay connected with our temple activities and cultural programs.</p>
-						
-						<p>If you have any questions, feel free to reach out to us.</p>
-						<p>Best regards,<br><strong>Pashupatinath Norway Temple Team</strong></p>
-					</div>
-					<div class="footer">
-						<p>This is an automated email. Please do not reply to this message.</p>
-					</div>
-				</div>
-			</body>
-			</html>
-		`,
-	};
-
-	try {
-		// Add unsubscribe footer if user is subscribed
-		const htmlContentWithFooter = await addEmailFooter(email, mailOptions.html);
-		mailOptions.html = htmlContentWithFooter;
-
-		const { error } = await resend.emails.send({
-			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER!}>`,
-			to: [email],
-			subject: mailOptions.subject,
-			text: mailOptions.text,
-			html: mailOptions.html,
-		});
-
-		if (error) {
-			console.error("Error sending General Member welcome email:", error);
-			throw new Error("Failed to send General Member welcome email");
-		}
-
-		console.log("General Member welcome email sent to:", email);
-	} catch (error) {
-		console.error("Error sending General Member welcome email:", error);
-		throw new Error("Failed to send General Member welcome email");
-	}
+	return sendGeneralMemberWelcomeEmailNepali({ name, email, membershipId, familyMembers });
 }
 
 // Children Member welcome email (under 15)
@@ -322,7 +221,7 @@ export async function sendAge15PromotionEmail({ name, email, membershipId, promo
 	}
 }
 
-// Nepali General Member welcome email (sent immediately on form submission)
+// Bilingual (Devanagari Nepali + English) General Member welcome email (sent immediately on form submission)
 type sendGeneralMemberWelcomeEmailNepali = {
 	name: string;
 	email: string;
@@ -330,100 +229,33 @@ type sendGeneralMemberWelcomeEmailNepali = {
 	familyMembers?: string[]; // Array of family member names
 };
 export async function sendGeneralMemberWelcomeEmailNepali({ name, email, membershipId, familyMembers }: sendGeneralMemberWelcomeEmailNepali) {
-	const familyMembersText = familyMembers && familyMembers.length > 0 ? `\n\nपरिवारका सदस्यहरू दर्ता: ${familyMembers.join(", ")}` : "";
-
-	const mailOptions = {
-		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
-		to: email,
-		subject: "पशुपतिनाथ नर्वे मन्दिरमा स्वागत - सदस्यता दर्ता सफल",
-		text: `नमस्ते ${name} जी,\n\nपशुपतिनाथ नर्वे मन्दिरमा तपाईंलाई स्वागत छ। तपाईं हाम्रो साधारण सदस्य बन्नुभएको छ।${familyMembersText}\n\nतपाईंको सदस्यता आईडी: ${membershipId}\nकृपया यो आईडी आफ्नो रेकर्डका लागि सुरक्षित राख्नुहोस्।\n\nतपाईंको खाता प्रमाणीकरण भएपछि, मन्दिरसँग सम्बन्धित धेरै कुराहरू आफ्नो सदस्यता पोर्टलमा हेर्न पाउनुहुनेछ।\n\nआउने चरणहरू:\n• तपाईंको आवेदन हालै हाम्रो प्रशासन टोलीद्वारा समीक्षा गरिँदै छ\n• प्रमाणीकरण गरेपछि तपाईंले नयाँ इमेल पाउनुहुनेछ जसमा तपाईंको सदस्य पोर्टलमा कसरी पहुँच गर्ने भन्ने जानकारी हुनेछ\n• एकचोटि स्वीकृत भएपछि तपाईं सक्रिय सदस्य बन्नुहुनेछ र सदस्य सुविधाहरूको पूर्ण पहुँच पाउनुहुनेछ\n\nसाधारण सदस्यको रूपमा, तपाईं पहिल्यै हाम्रो समुदायको भाग हुनुहुन्छ र मन्दिर कार्यक्रमहरू र गतिविधिहरूको बारेमा अपडेटहरू पाउनुहुनेछ।\n\nधन्यवाद,\nपशुपतिनाथ नर्वे मन्दिर टोली`,
-		html: `
-			<!DOCTYPE html>
-			<html>
-			<head>
-				<meta charset="UTF-8">
-				<style>
-					body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; direction: ltr; }
-					.container { max-width: 600px; margin: 0 auto; padding: 20px; }
-					.header { background: linear-gradient(135deg, #ffc445 0%, #FF7722 100%); color: #000000; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
-					.content { background: #ffffff; padding: 30px; border-radius: 0 0 10px 10px; }
-					.status-box { background: #ffffff; border-left: 4px solid #ffc445; padding: 20px; margin: 20px 0; border-radius: 5px; }
-					.footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
-				</style>
-			</head>
-			<body>
-				<div class="container">
-					<div class="header">
-						<h1>पशुपतिनाथ नर्वे मन्दिरमा स्वागत</h1>
-						<p style="margin: 10px 0 0 0; font-size: 18px;">सदस्यता दर्ता सफल</p>
-					</div>
-					<div class="content">
-						<p>नमस्ते <strong>${name}</strong> जी,</p>
-						<p>पशुपतिनाथ नर्वे मन्दिरमा तपाईंलाई स्वागत छ। तपाईं हाम्रो <strong>साधारण सदस्य</strong> बन्नुभएको छ।</p>
-						
-						${
-							familyMembers && familyMembers.length > 0
-								? `
-						<div style="background: #ffffff; border-left: 4px solid #ffc445; padding: 20px; margin: 20px 0; border-radius: 5px;">
-							<h3 style="margin: 0 0 10px 0; color: #ffc445; font-weight: bold;">परिवारका सदस्यहरू दर्ता</h3>
-							<p style="margin: 0; font-weight: bold;">${familyMembers.join(", ")}</p>
-						</div>
-						`
-								: ""
-						}
-						
-						<div style="background: #f0f9ff; border-left: 4px solid #0ea5e9; padding: 20px; margin: 20px 0; border-radius: 5px;">
-							<h3 style="margin: 0 0 10px 0; color: #0ea5e9; font-weight: bold;">तपाईंको सदस्यता आईडी</h3>
-							<p style="margin: 0; font-size: 18px; font-weight: bold; font-family: monospace;">${membershipId}</p>
-							<p style="margin: 10px 0 0 0; color: #666; font-size: 14px;">कृपया यो आईडी आफ्नो रेकर्डका लागि सुरक्षित राख्नुहोस्।</p>
-						</div>
-						
-						<p><strong>तपाईंको खाता प्रमाणीकरण भएपछि, मन्दिरसँग सम्बन्धित धेरै कुराहरू आफ्नो सदस्यता पोर्टलमा हेर्न पाउनुहुनेछ।</strong></p>
-						
-						<div style="background: #ffffff; padding: 20px; margin: 20px 0; border-radius: 5px; border-left: 4px solid #ffc445;">
-							<h4 style="margin: 0 0 15px 0;">आउने चरणहरू:</h4>
-							<ul style="margin: 0; padding-left: 20px; color: #333;">
-								<li style="margin: 10px 0;">तपाईंको आवेदन हालै हाम्रो प्रशासन टोलीद्वारा समीक्षा गरिँदै छ</li>
-								<li style="margin: 10px 0;">प्रमाणीकरण गरेपछि तपाईंले नयाँ इमेल पाउनुहुनेछ जसमा तपाईंको सदस्य पोर्टलमा कसरी पहुँच गर्ने भन्ने जानकारी हुनेछ</li>
-								<li style="margin: 10px 0;">एकचोटि स्वीकृत भएपछि तपाईं सक्रिय सदस्य बन्नुहुनेछ र सदस्य सुविधाहरूको पूर्ण पहुँच पाउनुहुनेछ</li>
-							</ul>
-						</div>
-						
-						<p>साधारण सदस्यको रूपमा, तपाईं पहिल्यै हाम्रो समुदायको भाग हुनुहुन्छ र मन्दिर कार्यक्रमहरू र गतिविधिहरूको बारेमा अपडेटहरू पाउनुहुनेछ।</p>
-						
-						<p>धन्यवाद,<br><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>
-					</div>
-					<div class="footer">
-						<p>यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ दिनुहुँदैन।</p>
-					</div>
-				</div>
-			</body>
-			</html>
-		`,
-	};
+	const { subject, text, html } = buildGeneralMemberWelcomeEmailContent({
+		name,
+		membershipId,
+		familyMembers,
+	});
 
 	try {
 		// Add unsubscribe footer if user is subscribed
-		const htmlContentWithFooter = await addEmailFooter(email, mailOptions.html);
-		mailOptions.html = htmlContentWithFooter;
+		const htmlContentWithFooter = await addEmailFooter(email, html);
 
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
 			to: [email],
-			subject: mailOptions.subject,
-			text: mailOptions.text,
-			html: mailOptions.html,
+			subject,
+			text,
+			html: htmlContentWithFooter,
 		});
 
 		if (error) {
-			console.error("Error sending Nepali General Member welcome email:", error);
-			throw new Error("Failed to send Nepali General Member welcome email");
+			console.error("Error sending General Member welcome email:", error);
+			throw new Error("Failed to send General Member welcome email");
 		}
 
-		console.log("Nepali General Member welcome email sent to:", email);
+		console.log("Bilingual General Member welcome email sent to:", email);
 	} catch (error) {
-		console.error("Error sending Nepali General Member welcome email:", error);
-		throw new Error("Failed to send Nepali General Member welcome email");
+		console.error("Error sending General Member welcome email:", error);
+		throw new Error("Failed to send General Member welcome email");
 	}
 }
 
@@ -723,6 +555,24 @@ type sendDonationThankYouEmail = {
 	membershipId?: string; // Optional - for members
 };
 
+export type DonationAccountingNotificationPayload = {
+	donorName: string;
+	donorEmail?: string;
+	donorPhone?: string;
+	address?: string;
+	amount: number;
+	currency?: string;
+	transactionId: string;
+	paymentMethod: string;
+	date: string;
+	message?: string;
+	membershipId?: string;
+	taxId?: string;
+	isAnonymous?: boolean;
+	donationType?: string;
+	donationPurpose?: string;
+};
+
 // Generic email sender function for broadcast and other purposes
 type sendEmail = {
 	to: string;
@@ -953,6 +803,115 @@ export async function sendDonationThankYouEmail({ name, email, amount, currency 
 	} catch (error) {
 		console.error("Error sending donation thank you email:", error);
 		throw new Error("Failed to send donation thank you email");
+	}
+}
+
+export async function sendDonationAccountingNotificationEmail(payload: DonationAccountingNotificationPayload) {
+	const accountingEmail = process.env.DONATION_ACCOUNTING_EMAIL || "regnskap@nepalihindu.no";
+	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+	const currency = payload.currency || "NOK";
+	const formattedDate = new Date(payload.date).toLocaleString("nb-NO", {
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+	const displayDonorName = payload.isAnonymous ? "Anonymous Donor" : payload.donorName || "Unknown Donor";
+	const validDonorEmail =
+		payload.donorEmail && payload.donorEmail !== "anonymous@rspnorway.org" ? payload.donorEmail : undefined;
+
+	const detailRows: Array<[string, string]> = [
+		["Donor Name", payload.isAnonymous ? `${displayDonorName} (Anonymous on website)` : displayDonorName],
+		["Amount", `${payload.amount} ${currency}`],
+		["Payment Method", payload.paymentMethod],
+		["Date", formattedDate],
+		["Transaction ID", payload.transactionId],
+	];
+
+	if (validDonorEmail) detailRows.push(["Donor Email", validDonorEmail]);
+	if (payload.donorPhone) detailRows.push(["Phone", payload.donorPhone]);
+	if (payload.address) detailRows.push(["Address", payload.address]);
+	if (payload.membershipId) detailRows.push(["Membership ID", payload.membershipId]);
+	if (payload.taxId) detailRows.push(["Tax ID", payload.taxId]);
+	if (payload.donationType) detailRows.push(["Donation Type", payload.donationType]);
+	if (payload.donationPurpose) detailRows.push(["Purpose", payload.donationPurpose]);
+	if (payload.message) detailRows.push(["Message", payload.message]);
+
+	const textLines = [
+		"New successful donation received at Pashupatinath Norway Temple.",
+		"",
+		...detailRows.map(([label, value]) => `${label}: ${value}`),
+	];
+
+	const htmlRows = detailRows
+		.map(
+			([label, value]) =>
+				`<tr><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#4b5563;font-weight:600;width:160px;">${escapeHtml(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#111827;">${escapeHtml(value)}</td></tr>`,
+		)
+		.join("");
+
+	const html = `
+		<!DOCTYPE html>
+		<html>
+		<head><meta charset="utf-8" /></head>
+		<body style="font-family:Arial,sans-serif;color:#1f2937;background:#f9fafb;padding:20px;">
+			<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;">
+				<div style="background:#059669;color:#ffffff;padding:20px 24px;">
+					<h2 style="margin:0;font-size:18px;">New Donation Received (${escapeHtml(String(payload.amount))} ${escapeHtml(currency)})</h2>
+					<p style="margin:4px 0 0;font-size:13px;opacity:0.9;">Pashupatinath Norway Temple — Accounting Copy</p>
+				</div>
+				<div style="padding:20px 24px;">
+					<table style="width:100%;border-collapse:collapse;font-size:14px;">
+						${htmlRows}
+					</table>
+				</div>
+			</div>
+		</body>
+		</html>
+	`;
+
+	const { error } = await resend.emails.send({
+		from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+		to: [accountingEmail],
+		subject: `New Donation: ${payload.amount} ${currency} - ${displayDonorName} (${payload.paymentMethod})`,
+		text: textLines.join("\n"),
+		html,
+	});
+
+	if (error) {
+		console.error("Error sending donation accounting notification email:", error);
+		throw new Error("Failed to send donation accounting notification email");
+	}
+
+	console.log("Donation accounting notification email sent to:", accountingEmail);
+}
+
+export async function sendDonationSuccessEmails(payload: DonationAccountingNotificationPayload) {
+	const validDonorEmail =
+		payload.donorEmail && payload.donorEmail !== "anonymous@rspnorway.org" ? payload.donorEmail : undefined;
+
+	if (validDonorEmail) {
+		try {
+			await sendDonationThankYouEmail({
+				name: payload.donorName || "Valued Supporter",
+				email: validDonorEmail,
+				amount: payload.amount,
+				currency: payload.currency || "NOK",
+				transactionId: payload.transactionId,
+				date: payload.date,
+				message: payload.message,
+				membershipId: payload.membershipId,
+			});
+		} catch (emailError) {
+			console.error("[DonationEmail] Error sending donor thank you email:", emailError);
+		}
+	}
+
+	try {
+		await sendDonationAccountingNotificationEmail(payload);
+	} catch (emailError) {
+		console.error("[DonationEmail] Error sending accounting notification email:", emailError);
 	}
 }
 
