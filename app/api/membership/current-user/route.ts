@@ -30,17 +30,29 @@ export async function GET() {
       return NextResponse.json({ membership: null }, { status: 200 });
     }
 
-    // Return the full membership data
+    // Return the membership profile fields needed for auto-fill and registration
     return NextResponse.json({ 
       membership: {
         firstName: membership.firstName,
+        middleName: membership.middleName || "",
         lastName: membership.lastName,
         email: membership.email,
         phone: membership.phone,
         address: membership.address,
+        city: membership.city,
+        postalCode: membership.postalCode,
+        membershipId: membership.membershipId,
         personalNumber: membership.personalNumber,
         membershipStatus: membership.membershipStatus,
-        membershipType: membership.membershipType
+        membershipType: membership.membershipType,
+        familyMembers: Array.isArray(membership.familyMembers)
+          ? membership.familyMembers.map((fm: { firstName?: string; middleName?: string; lastName?: string; relationship?: string }) => ({
+              firstName: fm.firstName || "",
+              middleName: fm.middleName || "",
+              lastName: fm.lastName || "",
+              relationship: fm.relationship || "Family Member",
+            }))
+          : [],
       }
     }, { status: 200 });
 

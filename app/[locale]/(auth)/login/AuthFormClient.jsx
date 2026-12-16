@@ -22,6 +22,32 @@ const InputField = memo(({ id, icon: Icon, name, value, onChange, ...props }) =>
 
 InputField.displayName = "Input_Fields_User_Auth_Form";
 
+function getSafeRedirectUrl(rawUrl) {
+	if (!rawUrl || typeof rawUrl !== "string") return null;
+	const trimmed = rawUrl.trim();
+	if (!trimmed) return null;
+
+	if (trimmed.startsWith("/")) {
+		if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+			return null;
+		}
+		return trimmed;
+	}
+
+	if (typeof window !== "undefined") {
+		try {
+			const parsed = new URL(trimmed, window.location.origin);
+			if (parsed.origin === window.location.origin) {
+				return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+			}
+		} catch {
+			return null;
+		}
+	}
+
+	return null;
+}
+
 export default function AuthFormContent() {
 	const router = useRouter();
 	const t = useTranslations("login");
@@ -30,6 +56,8 @@ export default function AuthFormContent() {
 	const searchParams = useSearchParams();
 	const initialEmail = searchParams.get("email") || "";
 	const initialToken = searchParams.get("token") || "";
+	const rawRedirect = searchParams.get("redirect") || searchParams.get("callbackUrl") || "";
+	const safeRedirect = getSafeRedirectUrl(rawRedirect);
 	const [formData, setFormData] = useState({
 		fullName: "",
 		email: initialEmail,
@@ -83,8 +111,10 @@ export default function AuthFormContent() {
 			const response = await fetch("/api/auth/session");
 			const session = await response.json();
 
-			// Redirect based on role using current locale
-			if (isDashboardStaff(session?.user?.role)) {
+			// Redirect back to requested internal path if present, otherwise based on role
+			if (safeRedirect) {
+				window.location.href = safeRedirect;
+			} else if (isDashboardStaff(session?.user?.role)) {
 				window.location.href = getDashboardLandingPath(session?.user?.role, locale);
 			} else {
 				window.location.href = `/${locale}/profile`;
@@ -103,8 +133,8 @@ export default function AuthFormContent() {
 			password: "",
 		});
 		setError("");
-		router.push("/");
-	}, [router]);
+		router.push(safeRedirect || "/");
+	}, [router, safeRedirect]);
 
 	// Password visibility toggle
 	const togglePasswordVisibility = useCallback(() => {

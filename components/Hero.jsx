@@ -1,10 +1,12 @@
 "use client";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import { useOptimizedFetch } from "@/hooks/useOptimizedFetch";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { Users, RefreshCcw, Heart, ArrowUpRight } from "lucide-react";
+import { formatNorwegianAmount } from "@/lib/norwegianCurrency";
 
 export default function FullWidthHero() {
 	const [currentSlide, setCurrentSlide] = useState(0);
@@ -23,9 +25,78 @@ export default function FullWidthHero() {
 	]);
 	const [loading] = useState(false);
 	const locale = useLocale();
+	const tAbout = useTranslations("about-us");
+
+	const [memberCount, setMemberCount] = useState(0);
+	const [donationTotal, setDonationTotal] = useState(0);
+	const [establishmentDate, setEstablishmentDate] = useState(null);
+	const [aboutStatsLabels, setAboutStatsLabels] = useState({
+		activeMembersLabel: "",
+		monthsActiveLabel: "",
+	});
+	const [statsLoaded, setStatsLoaded] = useState(false);
 
 	// Load real data in background without blocking render
 	const { data: heroData } = useOptimizedFetch(`/api/hero?locale=${locale}`);
+
+	// Fetch live community stats (non-blocking)
+	useEffect(() => {
+		let active = true;
+		const fetchHeroStats = async () => {
+			try {
+				const [aboutUsResponse, membersResponse, donationsResponse, settingsResponse] = await Promise.all([
+					fetch(`/api/about-us?locale=${locale}`),
+					fetch(`/api/members/count`, { cache: "no-store" }),
+					fetch(`/api/donations/total`, { cache: "no-store" }),
+					fetch(`/api/settings`),
+				]);
+
+				if (!active) return;
+
+				if (aboutUsResponse.ok) {
+					const aboutJson = await aboutUsResponse.json();
+					setAboutStatsLabels({
+						activeMembersLabel: aboutJson?.stats?.active_members_label || "",
+						monthsActiveLabel: aboutJson?.stats?.months_active_label || "",
+					});
+				}
+
+				if (membersResponse.ok) {
+					const membersJson = await membersResponse.json();
+					setMemberCount(membersJson.count || 0);
+				}
+
+				if (donationsResponse.ok) {
+					const donationsJson = await donationsResponse.json();
+					setDonationTotal(Number(donationsJson.totalAmount) || 0);
+				}
+
+				if (settingsResponse.ok) {
+					const settings = await settingsResponse.json();
+					const settingWithDate = Array.isArray(settings) ? settings.find((setting) => setting.dateOfEstablishment) : null;
+					if (settingWithDate?.dateOfEstablishment) {
+						setEstablishmentDate(new Date(settingWithDate.dateOfEstablishment));
+					}
+				}
+			} catch (error) {
+				console.error("Error fetching hero stats:", error);
+			} finally {
+				if (active) setStatsLoaded(true);
+			}
+		};
+
+		fetchHeroStats();
+		return () => {
+			active = false;
+		};
+	}, [locale]);
+
+	const monthsActive = useMemo(() => {
+		if (!establishmentDate) return 1;
+		const currentDate = new Date();
+		const monthsDiff = (currentDate.getFullYear() - establishmentDate.getFullYear()) * 12 + (currentDate.getMonth() - establishmentDate.getMonth());
+		return Math.max(1, monthsDiff + 1);
+	}, [establishmentDate]);
 
 	// Update slides when data arrives (non-blocking)
 	useEffect(() => {
@@ -52,11 +123,30 @@ export default function FullWidthHero() {
 		return () => clearInterval(interval);
 	}, [currentSlide, nextSlide, isAnimating, loading, slides.length]);
 
-	// Never show loading state - always render with fallback data
+	const heroStats = [
+		{
+			href: "/membership",
+			icon: Users,
+			value: `${memberCount}+`,
+			label: aboutStatsLabels.activeMembersLabel || tAbout("stat_members"),
+		},
+		{
+			href: "/about-us",
+			icon: RefreshCcw,
+			value: `${monthsActive}+`,
+			label: aboutStatsLabels.monthsActiveLabel || tAbout("months_active"),
+		},
+		{
+			href: "/donate",
+			icon: Heart,
+			value: formatNorwegianAmount(donationTotal, { locale: locale === "en" ? "en" : "nb", showCents: false }),
+			label: tAbout("total_donations"),
+		},
+	];
 
 	return (
 		<div className="relative w-screen left-1/2 right-1/2 -translate-x-1/2 overflow-hidden bg-white">
-			<section className="relative h-[82vh] w-full flex items-center">
+			<section className="relative min-h-[82vh] w-full flex items-center py-14 md:py-20">
 				{/* Background Layer */}
 				<div key={currentSlide} className="absolute inset-0 z-0">
 					<Image src={slides[currentSlide]?.image || "/pashupaticover.webp"} alt="Background" fill className="object-cover object-top" priority={currentSlide === 0} sizes="100vw" quality={80} loading={currentSlide === 0 ? "eager" : "lazy"} />
@@ -96,6 +186,43 @@ export default function FullWidthHero() {
 										{slides[currentSlide]?.secondaryButton || "Explore"}
 									</Button>
 								</Link>
+							</div>
+						</div>
+					</div>
+
+					{/* Community Impact Bar */}
+					<div className="mt-10 md:mt-14 max-w-4xl">
+						<div
+							className="relative rounded-2xl bg-stone-950/60 backdrop-blur-md border border-white/15 shadow-2xl overflow-hidden"
+							role="list"
+							aria-label="Temple community milestones"
+						>
+							<div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-transparent via-amber-400/75 to-transparent" />
+							<div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+								{heroStats.map((stat) => {
+									const Icon = stat.icon;
+									return (
+										<Link
+											key={stat.href}
+											href={stat.href}
+											role="listitem"
+											className="group flex items-center gap-3.5 px-5 py-4 sm:px-6 sm:py-5 hover:bg-white/[0.06] transition-colors"
+										>
+											<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 border border-amber-300/25 text-amber-300 group-hover:bg-amber-400/25 transition-colors">
+												<Icon className="h-5 w-5" />
+											</span>
+											<div className="min-w-0 flex-1">
+												{statsLoaded ? (
+													<p className="text-xl md:text-2xl font-bold text-white tabular-nums leading-tight truncate">{stat.value}</p>
+												) : (
+													<div className="h-7 w-20 rounded bg-white/15 animate-pulse mb-1" />
+												)}
+												<p className="text-xs sm:text-sm text-stone-300 font-medium truncate mt-0.5">{stat.label}</p>
+											</div>
+											<ArrowUpRight className="h-4 w-4 text-white/30 group-hover:text-amber-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0" aria-hidden="true" />
+										</Link>
+									);
+								})}
 							</div>
 						</div>
 					</div>

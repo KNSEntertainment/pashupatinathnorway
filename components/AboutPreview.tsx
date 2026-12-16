@@ -1,11 +1,10 @@
 "use client";
-import React, { useEffect, useState, useMemo } from "react";
-import { Users, RefreshCcw, Sparkles, Heart } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Sparkles } from "lucide-react";
 import Image from "next/image";
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import ViewAllButton from "@/components/ViewAllButton";
 import UniversalLoader from "@/components/ui/UniversalLoader";
-import { formatNorwegianAmount } from "@/lib/norwegianCurrency";
 
 interface AboutUsData {
 	title: string;
@@ -14,64 +13,20 @@ interface AboutUsData {
 	about_description_2: string;
 	more_about_us: string;
 	image: string;
-	stats: {
-		active_members: string;
-		months_active: string;
-		active_members_label: string;
-		months_active_label: string;
-	};
 }
 
 export default function AboutPreview() {
 	const locale = useLocale();
-	const t = useTranslations("about-us");
 	const [aboutData, setAboutData] = useState<AboutUsData | null>(null);
-	const [memberCount, setMemberCount] = useState<number>(0);
-	const [donationTotal, setDonationTotal] = useState<number>(0);
-	const [establishmentDate, setEstablishmentDate] = useState<Date | null>(null);
 	const [loading, setLoading] = useState(true);
-
-	// Calculate months active from establishment date to current date - memoized for performance
-	const calculateMonthsActive = useMemo(() => {
-		if (!establishmentDate) return 1; // Default to 1 if no date is set
-		const currentDate = new Date();
-		const monthsDiff = (currentDate.getFullYear() - establishmentDate.getFullYear()) * 12 + 
-							(currentDate.getMonth() - establishmentDate.getMonth());
-		return Math.max(1, monthsDiff + 1); // At least 1 month
-	}, [establishmentDate]);
 
 	useEffect(() => {
 		const fetchData = async () => {
 			try {
-				const [aboutUsResponse, membersResponse, donationsResponse, settingsResponse] = await Promise.all([
-					fetch(`/api/about-us?locale=${locale}`),
-					fetch(`/api/members/count`, { cache: "no-store" }),
-					fetch(`/api/donations/total`, { cache: "no-store" }),
-					fetch(`/api/settings`)
-				]);
-
+				const aboutUsResponse = await fetch(`/api/about-us?locale=${locale}`);
 				if (aboutUsResponse.ok) {
 					const data = await aboutUsResponse.json();
 					setAboutData(data);
-				}
-
-				if (membersResponse.ok) {
-					const data = await membersResponse.json();
-					setMemberCount(data.count || 0);
-				}
-
-				if (donationsResponse.ok) {
-					const data = await donationsResponse.json();
-					setDonationTotal(Number(data.totalAmount) || 0);
-				}
-
-				if (settingsResponse.ok) {
-					const settings = await settingsResponse.json();
-					// Get the first setting with dateOfEstablishment
-					const settingWithDate = settings.find((setting: { dateOfEstablishment?: string }) => setting.dateOfEstablishment);
-					if (settingWithDate && settingWithDate.dateOfEstablishment) {
-						setEstablishmentDate(new Date(settingWithDate.dateOfEstablishment));
-					}
 				}
 			} catch (error) {
 				console.error("Error fetching data:", error);
@@ -153,112 +108,24 @@ export default function AboutPreview() {
 					</div>
 				</div>
 
-				{/* Main Content Layout */}
-				<div className="grid lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-center mb-16 lg:mb-20">
-					{/* Enhanced Text Content */}
-					<div 
-						className="lg:col-span-8 space-y-6 sm:space-y-8 lg:space-y-10"
-					>
-						{/* Mission Cards */}
-						<div className="space-y-4">
-							<div 
-						
-								className="group relative bg-white/60 backdrop-blur-sm p-6 sm:p-8"
-							>
-								{/* <div className="absolute inset-0 bg-gradient-to-br from-orange-50/50 to-red-50/50 rounded-2xl sm:rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500" /> */}
-								<div className="relative z-10">
-								
-									<p className="text-gray-800 leading-relaxed text-base sm:text-lg font-medium">
-										{aboutData.about_description_1}
-									</p> <br/>
-									<p className="text-gray-800 leading-relaxed text-base sm:text-lg font-medium">
-										{aboutData.about_description_2}
-									</p>
-								</div>
-							</div>
-							
-					
-						</div>
-
-						{/* Enhanced Statistics */}
-						<div 
-							className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5"
-							role="list"
-							aria-label="Organization statistics"
-						>
-							<div 
-								
-								className="group bg-gradient-to-br from-orange-500 to-orange-600 p-4 sm:p-6 rounded-xl sm:rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-300"
-								role="listitem"
-							>
-								<div className="flex items-center justify-between mb-3 sm:mb-4">
-									<div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-										<Users className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-									</div>
-									<div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-white/10 flex items-center justify-center">
-										<div
-											
-										>
-											<Sparkles className="w-3 h-3 sm:w-4 sm:h-4 text-white/60" />
-										</div>
-									</div>
-								</div>
-								<div
-									className="space-y-1"
-								>
-									<p className="text-xl sm:text-2xl xl:text-[26px] font-bold text-white tabular-nums whitespace-nowrap">{memberCount}+</p>
-									<p className="text-orange-100 text-xs sm:text-sm font-medium">{aboutData.stats.active_members_label}</p>
-								</div>
-							</div>
-							
-							<div 
-								
-								className="group bg-gradient-to-br from-red-500 to-red-600 p-4 sm:p-6 rounded-xl sm:rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-300"
-								role="listitem"
-							>
-								<div className="flex items-center justify-between mb-3 sm:mb-4">
-									<div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-										<RefreshCcw className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-									</div>
-									<div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-white/10 flex items-center justify-center">
-										<div
-											
-										>
-											<Sparkles className="w-3 h-3 sm:w-4 sm:h-4 text-white/60" />
-										</div>
-									</div>
-								</div>
-								<div
-									className="space-y-1"
-								>
-									<p className="text-xl sm:text-2xl xl:text-[26px] font-bold text-white tabular-nums whitespace-nowrap">{calculateMonthsActive}+</p>
-									<p className="text-red-100 text-xs sm:text-sm font-medium">{aboutData.stats.months_active_label}</p>
-								</div>
-							</div>
-
-							<div 
-								className="group bg-gradient-to-br from-amber-500 to-amber-600 p-4 sm:p-6 rounded-xl sm:rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-300"
-								role="listitem"
-							>
-								<div className="flex items-center justify-between mb-3 sm:mb-4">
-									<div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-										<Heart className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-									</div>
-								</div>
-								<div className="space-y-1">
-									<p className="text-xl sm:text-2xl xl:text-[26px] font-bold text-white tabular-nums whitespace-nowrap">
-										{formatNorwegianAmount(donationTotal, { locale: locale === "en" ? "en" : "nb", showCents: false })}
-									</p>
-									<p className="text-amber-100 text-xs sm:text-sm font-medium">{t("total_donations")}</p>
-								</div>
+				{/* Main Content Layout - Two Equal Columns */}
+				<div className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-10 lg:gap-14 items-center mb-12 lg:mb-16">
+					{/* Text Content Column */}
+					<div className="space-y-6">
+						<div className="group relative bg-white/80 backdrop-blur-sm border border-stone-200/80 rounded-2xl p-6 sm:p-8 lg:p-10 shadow-sm">
+							<div className="relative z-10 space-y-5">
+								<p className="text-stone-800 leading-relaxed text-base sm:text-lg lg:text-xl font-normal">
+									{aboutData.about_description_1}
+								</p>
+								<p className="text-stone-800 leading-relaxed text-base sm:text-lg lg:text-xl font-normal">
+									{aboutData.about_description_2}
+								</p>
 							</div>
 						</div>
 					</div>
 
-					{/* Enhanced Image Section */}
-					<div
-						className="lg:col-span-4 relative order-first lg:order-last mb-8 lg:mb-0 max-w-md mx-auto lg:max-w-none w-full"
-					>
+					{/* Enhanced Image Column */}
+					<div className="relative order-first lg:order-last w-full">
 						{/* Floating Card Design */}
 						<div className="relative group">
 							{/* Background Glow */}
@@ -267,21 +134,21 @@ export default function AboutPreview() {
 							{/* Main Image Container */}
 							<div className="relative z-10">
 								{/* Decorative Frame */}
-								<div className="absolute inset-0 bg-gradient-to-br from-orange-200 via-white to-red-200 rounded-2xl sm:rounded-3xl transform rotate-2 sm:rotate-3 group-hover:rotate-4 sm:group-hover:rotate-6 transition-transform duration-700" />
+								<div className="absolute inset-0 bg-gradient-to-br from-orange-200 via-white to-red-200 rounded-2xl sm:rounded-3xl transform rotate-2 sm:rotate-3 group-hover:rotate-4 sm:group-hover:rotate-5 transition-transform duration-700" />
 								
 								{/* Image */}
 								<div className="relative rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl sm:shadow-2xl border-2 sm:border-4 border-white/80 backdrop-blur-sm">
 									<Image 
 										src={aboutData.image} 
 										alt="Pashupatinath Norway Temple - Community gathering and spiritual center" 
-										width={600} 
-										height={600} 
+										width={800} 
+										height={800} 
 										className="w-full h-auto object-cover transform group-hover:scale-105 transition-transform duration-700"
 										loading="lazy"
 										placeholder="blur"
 										blurDataURL="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k="
-										sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 600px"
-										quality={80}
+										sizes="(max-width: 1024px) 100vw, 50vw"
+										quality={85}
 									/>
 									
 									{/* Overlay Gradient */}
@@ -290,13 +157,11 @@ export default function AboutPreview() {
 							</div>
 
 							{/* Floating Decorative Elements */}
-							<div
-								
+							<div 
 								className="absolute -bottom-4 -right-4 sm:-bottom-6 sm:-right-6 w-12 h-12 sm:w-20 sm:h-20 bg-gradient-to-br from-orange-400 to-red-400 rounded-xl sm:rounded-2xl opacity-20 blur-lg sm:blur-xl"
 								aria-hidden="true"
 							/>
-							<div
-								
+							<div 
 								className="absolute top-1/3 -left-4 sm:-left-8 w-10 h-10 sm:w-16 sm:h-16 bg-gradient-to-br from-red-400 to-orange-400 rounded-xl sm:rounded-2xl opacity-20 blur-lg sm:blur-xl"
 								aria-hidden="true"
 							/>
