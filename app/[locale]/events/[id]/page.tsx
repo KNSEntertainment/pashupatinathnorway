@@ -7,6 +7,7 @@ import { Calendar, MapPin, Clock, Users, ArrowLeft, Share2 } from "lucide-react"
 import Image from "next/image";
 import { Link } from "@/i18n/navigation";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 
 interface Event {
 	_id: string;
@@ -198,7 +199,12 @@ export default function EventDetailPage() {
 								</div>
 								{event.eventdescription ? (
 									<div className="prose prose-lg text-gray-600">
-										<p className="whitespace-pre-wrap">{event.eventdescription}</p>
+										<p className="whitespace-pre-wrap">
+											<LinkifiedText
+												text={event.eventdescription}
+												linkClassName="text-brand_secondary hover:text-red-800 underline underline-offset-4 break-all font-medium transition-colors"
+											/>
+										</p>
 									</div>
 								) : (
 									<p className="text-gray-500">{t("no_description") || "No description available for this event."}</p>

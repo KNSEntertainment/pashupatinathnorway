@@ -7,6 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 
 interface Event {
 	_id: string;
@@ -277,7 +278,11 @@ export default function MemberEventsPage() {
 										)}
 									</div>
 
-									{event.eventdescription && <p className="text-gray-600 text-sm mb-4 line-clamp-2">{event.eventdescription}</p>}
+									{event.eventdescription && (
+										<p className="text-gray-600 text-sm mb-4 line-clamp-2">
+											<LinkifiedText text={event.eventdescription} />
+										</p>
+									)}
 
 									<Link href={`/register?eventId=${event._id}`} className="inline-flex items-center justify-center w-full gap-2 bg-purple-600 text-white hover:bg-purple-700 px-4 py-2 rounded-lg font-medium text-sm transition-colors">
 										<ArrowRight className="w-4 h-4" />

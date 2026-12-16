@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Pencil, Trash2, Plus, Search, Filter, Calendar, FileText, Bell, TrendingUp, Download, Image as ImageIcon } from "lucide-react";
 import Image from "next/image";
@@ -334,7 +335,9 @@ export default function NoticesPage() {
 														</Badge>
 													)}
 												</div>
-												<p className="text-gray-600 mb-3 line-clamp-2">{notice.notice}</p>
+												<p className="text-gray-600 mb-3 line-clamp-2">
+													<LinkifiedText text={notice.notice} />
+												</p>
 												<div className="flex items-center gap-4 text-sm text-gray-500">
 													<div className="flex items-center gap-1">
 														<Calendar className="w-4 h-4" />

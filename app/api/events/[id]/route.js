@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import mongoose from "mongoose";
 import connectDB from "@/lib/mongodb";
 import Event from "@/models/Event.Model";
+import { attachFestivalToEvent } from "@/lib/attachEventFestivals";
 import { uploadToCloudinary, deleteFromCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 import { requireWebContentAccess } from "@/lib/apiAuth";
 
@@ -68,9 +70,19 @@ export async function PUT(request, { params }) {
 		
 		// Handle festival linkage fields
 		if (formData.has("festivalId")) {
-			const festivalId = formData.get("festivalId");
-			eventData.festivalId = festivalId || null;
+			const rawFestivalId = formData.get("festivalId");
+			const normalizedFestivalId = typeof rawFestivalId === "string" ? rawFestivalId.trim() : "";
+			if (!normalizedFestivalId || normalizedFestivalId === "null" || normalizedFestivalId === "undefined") {
+				eventData.festivalId = null;
+			} else {
+				if (!mongoose.Types.ObjectId.isValid(normalizedFestivalId)) {
+					return NextResponse.json({ success: false, error: "Invalid festivalId" }, { status: 400 });
+				}
+				eventData.festivalId = new mongoose.Types.ObjectId(normalizedFestivalId);
+			}
 		}
+
+		eventData.updatedAt = new Date();
 
 		const handleUpload = async (formKey, urlField) => {
 			const file = formData.get(formKey);
@@ -87,7 +99,8 @@ export async function PUT(request, { params }) {
 		await handleUpload("eventposter", "eventposterUrl");
 
 
-		const updatedEvent = await Event.findByIdAndUpdate(eventId, eventData, { new: true });
+		const updatedEventDoc = await Event.findByIdAndUpdate(eventId, eventData, { new: true }).lean();
+		const updatedEvent = await attachFestivalToEvent(updatedEventDoc);
 
 		for (const url of urlsToDelete) {
 			try {

@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import AddToCalendarButton from "@/components/AddToCalendarButton";
 import NoticePhotoLightbox, { type LightboxImage } from "@/components/NoticePhotoLightbox";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 import {
 	formatNoticeDate,
 	formatNoticeDateBadge,
@@ -196,7 +197,7 @@ export default function NoticesPreview() {
 
 									{/* Excerpt */}
 									<p className="mt-3.5 text-sm text-gray-600 leading-relaxed line-clamp-3">
-										{excerpt}
+										<LinkifiedText text={excerpt} />
 									</p>
 								</div>
 

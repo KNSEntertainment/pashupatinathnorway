@@ -2,8 +2,17 @@ import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import { useState, useEffect } from "react";
 
+const toSafeString = (value) => (value === null || value === undefined ? "" : String(value));
+
+const extractFestivalId = (festivalId) => {
+	if (!festivalId) return "";
+	if (typeof festivalId === "object") {
+		return toSafeString(festivalId._id);
+	}
+	return toSafeString(festivalId);
+};
+
 export default function EventForm({ handleCloseEventModal, eventToEdit = null }) {
-	const toSafeString = (value) => (value === null || value === undefined ? "" : String(value));
 
 	const [formData, setFormData] = useState({
 		eventname: "",
@@ -72,7 +81,7 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 				registrationDeadline: registrationDeadlineValue,
 				maxAttendees: eventToEdit.maxAttendees ? String(eventToEdit.maxAttendees) : "",
 				// Festival linkage fields
-				festivalId: eventToEdit.festivalId || "",
+				festivalId: extractFestivalId(eventToEdit.festivalId),
 			}));
 		}
 	}, [eventToEdit]);
@@ -84,10 +93,13 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 
 		try {
 			const form = new FormData();
-			const payload = { ...formData };
+			const payload = {
+				...formData,
+				festivalId: extractFestivalId(formData.festivalId),
+			};
 			Object.keys(payload).forEach((key) => {
-					// Always include festivalId field, even if empty (to set it to null)
-					if (key === 'festivalId' || payload[key]) {
+				// Always include festivalId (even empty, to clear to null) and boolean allowGuestRegistration
+				if (key === "festivalId" || key === "allowGuestRegistration" || (payload[key] !== null && payload[key] !== undefined && payload[key] !== "")) {
 					form.append(key, payload[key]);
 				}
 			});
@@ -113,11 +125,6 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 					eventdate: "",
 					eventtime: "",
 					eventposter: null,
-					eventposter2: null,
-					eventposter3: null,
-					eventvideo: null,
-					removeEventPoster2: false,
-					removeEventPoster3: false,
 					// New pricing and registration fields
 					memberPrice: "",
 					guestPrice: "",
@@ -195,15 +202,13 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 						className="w-full p-2 border rounded"
 					>
 						<option value="">None (General Event)</option>
-						{festivals.map((festival) => {
-							console.log("Rendering festival option:", festival.title);
-							return (
-								<option key={festival._id} value={festival._id}>
-									{typeof festival.title === 'string' ? festival.title : 
-									 (festival.title?.en || festival.title?.no || festival.title?.ne || 'Unknown Festival')}
-								</option>
-							);
-						})}
+						{festivals.map((festival) => (
+							<option key={festival._id} value={String(festival._id)}>
+								{typeof festival.title === "string"
+									? festival.title
+									: festival.title?.en || festival.title?.no || festival.title?.ne || "Unknown Festival"}
+							</option>
+						))}
 					</select>
 					<p className="text-xs text-gray-500 mt-1">Select the festival this event belongs to (optional)</p>
 				</div>
@@ -307,7 +312,7 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 					<button type="submit" disabled={submitting} className={`w-full p-1.5 rounded ${submitting ? "bg-neutral-400 cursor-not-allowed" : "bg-red-600 text-gray-100 hover:bg-brand_primary"} hover:text-gray-700 font-bold`}>
 						{submitting ? `${eventToEdit ? "Updating" : "Creating"} Event...` : `${eventToEdit ? "Update" : "Create"} Event`}
 					</button>
-					<Button variant="outline" onClick={handleCloseEventModal}>
+					<Button type="button" variant="outline" onClick={handleCloseEventModal}>
 						Close
 					</Button>
 				</div>

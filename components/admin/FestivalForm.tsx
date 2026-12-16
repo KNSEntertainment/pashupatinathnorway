@@ -47,7 +47,7 @@ interface FestivalEvent {
   allowGuestRegistration: boolean;
   registrationDeadline?: Date;
   maxAttendees?: number;
-  festivalId?: string;
+  festivalId?: string | { _id: string; title?: MultilingualField | string } | null;
 }
 
 interface Festival {
@@ -105,9 +105,14 @@ export default function FestivalForm() {
               const eventsResponse = await fetch(`/api/events?locale=${locale}`);
               if (eventsResponse.ok) {
                 const eventsData = await eventsResponse.json();
-                const festivalEvents = eventsData.events?.filter((event: FestivalEvent) => 
-                  event.festivalId === festival._id
-                ) || [];
+                const festivalEvents =
+                  eventsData.events?.filter((event: FestivalEvent) => {
+                    const eventFestivalId =
+                      typeof event.festivalId === "object" && event.festivalId !== null
+                        ? event.festivalId._id
+                        : event.festivalId;
+                    return eventFestivalId === festival._id;
+                  }) || [];
                 
                 return {
                   ...festival,

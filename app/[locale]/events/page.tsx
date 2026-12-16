@@ -6,6 +6,7 @@ import { Calendar, MapPin, Clock, Users, ArrowRight, ChevronLeft, ChevronRight }
 import Image from "next/image";
 import { Link } from "@/i18n/navigation";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 
 interface Event {
 	_id: string;
@@ -166,7 +167,11 @@ export default function EventsPage() {
 											</div>
 										</div>
 
-										{event.eventdescription && <p className="text-gray-600 text-sm mb-4 line-clamp-3">{event.eventdescription}</p>}
+										{event.eventdescription && (
+											<p className="text-gray-600 text-sm mb-4 line-clamp-3">
+												<LinkifiedText text={event.eventdescription} />
+											</p>
+										)}
 
 										<div className="flex justify-between gap-3">
 											{isEventTodayOrFuture(event.eventdate) ? (

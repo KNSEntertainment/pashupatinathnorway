@@ -6,6 +6,7 @@ import Image from "next/image";
 import SectionHeader from "./SectionHeader";
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "@/i18n/navigation";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 
 interface Event {
 	_id: string;
@@ -189,7 +190,9 @@ export default function EventsTimeline() {
 										</a>
 
 										{/* Event Description */}
-										<p className="text-gray-600 mb-6 line-clamp-3 text-base leading-relaxed">{getLocalizedDescription(event)}</p>
+										<p className="text-gray-600 mb-6 line-clamp-3 text-base leading-relaxed">
+											<LinkifiedText text={getLocalizedDescription(event)} />
+										</p>
 
 										{/* Event Details Grid */}
 										<div className="grid grid-cols-1 gap-4 mb-6">

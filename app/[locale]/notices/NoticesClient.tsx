@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowLeft, ArrowRight, Bell, Calendar, Clock, Maximize2, Search, X } from "lucide-react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import AddToCalendarButton from "@/components/AddToCalendarButton";
 import NoticePhotoLightbox, { type LightboxImage } from "@/components/NoticePhotoLightbox";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 import {
 	formatNoticeDate,
 	formatNoticeDateBadge,
@@ -18,32 +19,6 @@ import {
 interface NoticesClientProps {
 	notices: NoticeItem[];
 	initialNoticeId?: string;
-}
-
-const URL_REGEX = /(https?:\/\/[^\s<>"')]+)/g;
-
-function renderNoticeTextWithLinks(text: string) {
-	const parts = text.split(URL_REGEX);
-	return parts.map((part, index) => {
-		if (/^https?:\/\//.test(part)) {
-			const cleanUrl = part.replace(/[.,;!?]+$/, "");
-			const trailing = part.slice(cleanUrl.length);
-			return (
-				<Fragment key={index}>
-					<a
-						href={cleanUrl}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="text-brand_secondary hover:text-red-800 underline underline-offset-4 break-all font-medium transition-colors"
-					>
-						{cleanUrl}
-					</a>
-					{trailing}
-				</Fragment>
-			);
-		}
-		return <Fragment key={index}>{part}</Fragment>;
-	});
 }
 
 export default function NoticesClient({ notices, initialNoticeId }: NoticesClientProps) {
@@ -187,7 +162,10 @@ export default function NoticesClient({ notices, initialNoticeId }: NoticesClien
 								{/* Clean Body Copy */}
 								{selectedNotice.notice && selectedNotice.notice.trim() !== "" ? (
 									<div className="text-gray-700 leading-[1.75] whitespace-pre-wrap text-base sm:text-[17px]">
-										{renderNoticeTextWithLinks(selectedNotice.notice)}
+										<LinkifiedText
+											text={selectedNotice.notice}
+											linkClassName="text-brand_secondary hover:text-red-800 underline underline-offset-4 break-all font-medium transition-colors"
+										/>
 									</div>
 								) : (
 									<div className="bg-gray-50 border border-gray-200 rounded-xl p-6 text-center">
@@ -413,7 +391,7 @@ export default function NoticesClient({ notices, initialNoticeId }: NoticesClien
 										</button>
 
 										<p className="text-gray-600 text-sm sm:text-base leading-relaxed line-clamp-4">
-											{getNoticeExcerpt(featuredNotice.notice)}
+											<LinkifiedText text={getNoticeExcerpt(featuredNotice.notice)} />
 										</p>
 									</div>
 
@@ -510,7 +488,7 @@ export default function NoticesClient({ notices, initialNoticeId }: NoticesClien
 													</button>
 
 													<p className="text-gray-600 text-sm line-clamp-3 leading-relaxed">
-														{getNoticeExcerpt(notice.notice)}
+														<LinkifiedText text={getNoticeExcerpt(notice.notice)} />
 													</p>
 												</div>
 

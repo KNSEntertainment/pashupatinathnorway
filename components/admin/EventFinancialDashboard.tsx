@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 
 interface Event {
   _id: string;
@@ -199,7 +200,9 @@ export default function EventFinancialDashboard() {
             <div className="flex justify-between items-start">
               <div>
                 <h2 className="text-2xl font-bold text-gray-800">{eventReport.event.eventname}</h2>
-                <p className="text-gray-600 mt-1">{eventReport.event.eventdescription}</p>
+                <p className="text-gray-600 mt-1">
+                  <LinkifiedText text={eventReport.event.eventdescription} />
+                </p>
                 <div className="flex items-center gap-4 mt-3 text-sm text-gray-500">
                   <div className="flex items-center gap-1">
                     <Calendar size={16} />

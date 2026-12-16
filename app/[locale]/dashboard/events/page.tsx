@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import EventForm from "@/components/EventForm";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 
 interface Event {
 	_id: string;
@@ -53,7 +54,7 @@ export default function EventsManagementPage() {
 	const fetchEvents = async () => {
 		try {
 			setLoading(true);
-			const response = await fetch("/api/events");
+			const response = await fetch("/api/events", { cache: "no-store" });
 			const data = await response.json();
 
 			if (!data.success) {
@@ -189,7 +190,11 @@ export default function EventsManagementPage() {
 												</div>
 												<div>
 													<div className="font-medium text-gray-900 line-clamp-1">{event.eventname}</div>
-													{event.eventdescription && <div className="text-sm text-gray-500 line-clamp-1 max-w-xs">{event.eventdescription}</div>}
+													{event.eventdescription && (
+														<div className="text-sm text-gray-500 line-clamp-1 max-w-xs">
+															<LinkifiedText text={event.eventdescription} />
+														</div>
+													)}
 												</div>
 											</div>
 										</TableCell>
@@ -213,9 +218,11 @@ export default function EventsManagementPage() {
 										</TableCell>
 										<TableCell>
 											<div className="space-y-1">
-												{typeof event.festivalId === "object" && event.festivalId?.title ? (
+												{typeof event.festivalId === "object" && event.festivalId !== null && event.festivalId?.title ? (
 													<Badge variant="outline" className="text-xs">
-														{event.festivalId.title?.en || event.festivalId.title?.no || event.festivalId.title?.ne || "Unknown Festival"}
+														{typeof event.festivalId.title === "string"
+															? event.festivalId.title
+															: event.festivalId.title?.en || event.festivalId.title?.no || event.festivalId.title?.ne || "Unknown Festival"}
 													</Badge>
 												) : (
 													<Badge variant="outline" className="text-xs text-gray-500">

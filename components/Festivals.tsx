@@ -141,6 +141,7 @@ import { ImageIcon, Calendar, Clock, MapPin, Ticket } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import SectionHeader from "./SectionHeader";
+import LinkifiedText from "@/components/ui/LinkifiedText";
 
 interface Festival {
   _id: string;
@@ -228,7 +229,9 @@ function EventCard({ event, accent, locale }: { event: FestivalEvent; accent: (t
         <h4 className="font-semibold text-gray-900 mb-2 line-clamp-1">{event.eventname}</h4>
         
         {event.eventdescription && (
-          <p className="text-sm text-gray-600 mb-3 line-clamp-2">{event.eventdescription}</p>
+          <p className="text-sm text-gray-600 mb-3 line-clamp-2">
+            <LinkifiedText text={event.eventdescription} />
+          </p>
         )}
         
         {/* Event info */}
