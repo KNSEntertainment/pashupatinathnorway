@@ -1,16 +1,36 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Loader2, Users, Calendar, CheckCircle, Download, Search, Upload, Camera } from "lucide-react";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+	Loader2,
+	Users,
+	Calendar,
+	CheckCircle2,
+	Download,
+	Search,
+	QrCode,
+	UserCheck,
+	Trash2,
+} from "lucide-react";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import AttendanceScanner from "@/components/AttendanceScanner";
 
-interface Event {
+interface EventItem {
 	_id: string;
 	eventname: string;
 	eventdescription?: string;
@@ -26,10 +46,15 @@ interface Event {
 interface AttendanceRecord {
 	_id: string;
 	eventId: string;
-	memberId: string;
-	memberPersonalNumber: string;
+	memberId?: string;
+	registrationRef?: string;
+	registrationCode?: string;
+	membershipId?: string;
+	attendeeType?: "member" | "guest";
+	attendeeCount?: number;
+	checkInSource?: string;
 	memberName: string;
-	memberEmail: string;
+	memberEmail?: string;
 	checkInTime: string;
 	markedBy: string;
 	scannerName?: string;
@@ -38,413 +63,330 @@ interface AttendanceRecord {
 	createdAt: string;
 }
 
-interface MemberData {
+interface MemberSearchResult {
 	_id: string;
+	membershipId?: string;
 	fullName: string;
 	email: string;
 	phone?: string;
-	profilePhoto?: string;
-	membershipType: string;
-	city?: string;
-	personalNumber?: string;
 	membershipStatus: string;
 	createdAt: string;
 }
 
-export default function AttendanceDashboard() {
-	const { data: session, status } = useSession();
+interface PreRegisteredAttendee {
+	_id: string;
+	registrationId?: string;
+	name: string;
+	email: string;
+	phone?: string;
+	registrationType: "member" | "guest";
+	registrationStatus: "registered" | "cancelled";
+	paymentStatus: string;
+	attendeeCount: number;
+	checkedIn?: boolean;
+	checkedInAt?: string;
+	membershipRef?: {
+		membershipId?: string;
+	} | null;
+	membershipId?: string;
+}
 
-	const [events, setEvents] = useState<Event[]>([]);
-	const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+const SOURCE_LABELS: Record<string, string> = {
+	event_pass_qr: "Event QR",
+	member_card_qr: "ID Card QR",
+	manual_search: "Member Search",
+	registration_manual: "Registration List",
+};
+
+function escapeCsvCell(value: unknown): string {
+	const str = value == null ? "" : String(value);
+	if (/[",\n\r]/.test(str)) {
+		return `"${str.replace(/"/g, '""')}"`;
+	}
+	return str;
+}
+
+export default function AttendanceDashboard() {
+	const { status } = useSession();
+
+	const [events, setEvents] = useState<EventItem[]>([]);
+	const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
 	const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+	const [totalCheckedInHeadcount, setTotalCheckedInHeadcount] = useState<number>(0);
+	const [registrations, setRegistrations] = useState<PreRegisteredAttendee[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [updatingEvent, setUpdatingEvent] = useState<string | null>(null);
-	const [error, setError] = useState<string>("");
-	const [showExportModal, setShowExportModal] = useState<boolean>(false);
-	const [exporting, setExporting] = useState<boolean>(false);
-	const [showClearRecordsDialog, setShowClearRecordsDialog] = useState<boolean>(false);
+	const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+	const [showExportModal, setShowExportModal] = useState(false);
+	const [exporting, setExporting] = useState(false);
+	const [showClearRecordsDialog, setShowClearRecordsDialog] = useState(false);
 
-	// Search states
-	const [searchQuery, setSearchQuery] = useState<string>("");
-	const [searching, setSearching] = useState<boolean>(false);
-	const [searchResults, setSearchResults] = useState<MemberData[]>([]);
-	const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
+	// Check-in tabs & search
+	const [checkInTab, setCheckInTab] = useState<"registrations" | "members">("registrations");
+	const [regSearch, setRegSearch] = useState("");
+	const [memberSearchQuery, setMemberSearchQuery] = useState("");
+	const [searchingMembers, setSearchingMembers] = useState(false);
+	const [memberResults, setMemberResults] = useState<MemberSearchResult[]>([]);
+	const [checkingInId, setCheckingInId] = useState<string | null>(null);
 
-	// QR upload states
-	const fileInputRef = useRef<HTMLInputElement>(null);
-
-	// Get current user information for scanner details
-	const getCurrentScannerInfo = () => {
-		if (session?.user) {
-			return {
-				scannerName: session.user.name || session.user.email || "Unknown User",
-				scannerRole: session.user.role || "User",
-			};
-		}
-		return {
-			scannerName: "Attendance Scanner",
-			scannerRole: "System",
-		};
-	};
-
-	// Handle QR file upload
-	const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-		const file = event.target.files?.[0];
-		if (!file) return;
-
-		if (!selectedEvent) {
-			setError("Please select an event first");
-			return;
-		}
-
-		setError("");
-
+	const fetchEvents = useCallback(async () => {
 		try {
-			// Import QrScanner dynamically to avoid SSR issues
-			const QrScanner = (await import("qr-scanner")).default;
-
-			// Use qr-scanner to process the image
-			const qrData = await QrScanner.scanImage(file);
-
-			if (!qrData || qrData.trim() === "") {
-				setError("No QR code found in the image");
-				return;
-			}
-
-			// Clean up potential extra data or formatting issues
-			const cleanData = qrData.trim();
-
-			// Remove any potential URL prefixes or extra text
-			if (cleanData.startsWith("http")) {
-				setError("Invalid QR code format. Please scan member ID card QR code, not a URL.");
-				return;
-			}
-
-			let parsedData;
-			try {
-				parsedData = JSON.parse(cleanData);
-			} catch (parseError) {
-				console.error("JSON Parse Error:", parseError, "Data:", cleanData);
-				setError("Invalid QR code format. Please ensure you're scanning a valid member ID card.");
-				return;
-			}
-
-			// Validate parsed data structure
-			if (!parsedData || typeof parsedData !== "object") {
-				setError("Invalid QR code data structure.");
-				return;
-			}
-
-			if (parsedData.type !== "member_card") {
-				setError("Invalid QR code. Please scan a member ID card.");
-				return;
-			}
-
-			// Validate required fields
-			if (!parsedData.personalNumber) {
-				setError("QR code missing required member information.");
-				return;
-			}
-
-			// Mark attendance via API
-			const scannerInfo = getCurrentScannerInfo();
-			const response = await fetch(`/api/verify/${parsedData.personalNumber}`, {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({
-					eventId: selectedEvent._id,
-					markedBy: session?.user?.id || "attendance-scanner",
-					scannerName: scannerInfo.scannerName,
-					scannerRole: scannerInfo.scannerRole,
-					notes: `QR check-in at ${selectedEvent.eventname}`,
-				}),
-			});
-
-			if (response.ok) {
-				const result = await response.json();
-				setError("");
-				// Refresh attendance records
-				fetchAttendanceRecords(selectedEvent._id);
-				// Show success message
-				setError(`✓ Attendance marked for ${result.member?.fullName}`);
-				// Clear error after 3 seconds
-				setTimeout(() => setError(""), 3000);
-			} else {
-				if (response.status === 409) {
-					const errorData = await response.json();
-					const memberName = errorData.member?.fullName || errorData.memberName || "this member";
-					setError(`Attendance already marked for ${memberName} at ${new Date(errorData.checkInTime).toLocaleTimeString()}`);
-				} else {
-					const errorData = await response.json();
-					setError(errorData.error || "Failed to mark attendance");
-				}
-			}
-		} catch (error) {
-			console.error("Error processing QR data:", error);
-			setError("Invalid QR code format. Please ensure you're scanning a valid member ID card.");
-		}
-
-		// Reset file input
-		if (fileInputRef.current) {
-			fileInputRef.current.value = "";
-		}
-	};
-
-	useEffect(() => {
-		if (status === "authenticated") {
-			fetchEvents();
-		}
-	}, [status]);
-
-	useEffect(() => {
-		if (selectedEvent) {
-			fetchAttendanceRecords(selectedEvent._id);
-		}
-	}, [selectedEvent]);
-
-	const fetchEvents = async () => {
-		try {
-			const response = await fetch("/api/events");
+			const response = await fetch("/api/events", { cache: "no-store" });
 			if (response.ok) {
 				const data = await response.json();
 				setEvents(data.events || []);
 			}
 		} catch (error) {
 			console.error("Error fetching events:", error);
-			setError("Failed to fetch events");
+			setFeedback({ type: "error", message: "Failed to fetch events" });
 		} finally {
 			setLoading(false);
 		}
-	};
+	}, []);
 
-	// Debounced search function
-	const searchMembers = async (query: string) => {
-		if (!query || query.trim() === "") {
-			setSearchResults([]);
-			return;
-		}
-
-		setSearching(true);
-		setError("");
-
+	const fetchAttendanceRecords = useCallback(async (eventId: string) => {
 		try {
-			const response = await fetch(`/api/members/search?query=${encodeURIComponent(query.trim())}`);
-			if (response.ok) {
-				const data = await response.json();
-				setSearchResults(data.members || []);
-			} else {
-				setError("Failed to search members");
-				setSearchResults([]);
-			}
-		} catch (error) {
-			console.error("Error searching members:", error);
-			setError("Failed to search members");
-			setSearchResults([]);
-		} finally {
-			setSearching(false);
-		}
-	};
-
-	// Handle search input with debouncing
-	const handleSearchChange = (value: string) => {
-		setSearchQuery(value);
-
-		// Clear existing timeout
-		if (searchTimeout) {
-			clearTimeout(searchTimeout);
-		}
-
-		// Set new timeout for debounced search
-		const timeout = setTimeout(() => {
-			searchMembers(value);
-		}, 300); // 300ms debounce
-
-		setSearchTimeout(timeout);
-	};
-
-	// Mark attendance for a specific member
-	const markAttendanceForMember = async (member: MemberData) => {
-		if (!selectedEvent) {
-			setError("Please select an event first");
-			return;
-		}
-
-		if (!member.personalNumber) {
-			setError("Member personal number not found");
-			return;
-		}
-
-		try {
-			const scannerInfo = getCurrentScannerInfo();
-			const response = await fetch(`/api/verify/${member.personalNumber}`, {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({
-					eventId: selectedEvent._id,
-					markedBy: session?.user?.id || "attendance-scanner",
-					scannerName: scannerInfo.scannerName,
-					scannerRole: scannerInfo.scannerRole,
-					notes: `Manual check-in at ${selectedEvent.eventname}`,
-				}),
+			const response = await fetch(`/api/attendance/mark?eventId=${encodeURIComponent(eventId)}`, {
+				cache: "no-store",
 			});
-
-			if (response.ok) {
-				setError("");
-				// Refresh attendance records
-				fetchAttendanceRecords(selectedEvent._id);
-				// Clear search results and query
-				setSearchResults([]);
-				setSearchQuery("");
-			} else {
-				if (response.status === 409) {
-					const errorData = await response.json();
-					const checkInTime = errorData.checkInTime ? new Date(errorData.checkInTime).toLocaleTimeString() : "";
-					setError(`Attendance already marked for ${member.fullName}${checkInTime ? ` at ${checkInTime}` : ""}`);
-				} else {
-					const errorData = await response.json();
-					setError(errorData.error || "Failed to mark attendance");
-				}
-			}
-		} catch (error) {
-			console.error("Error marking attendance:", error);
-			setError("Failed to mark attendance");
-		}
-	};
-
-	const fetchAttendanceRecords = async (eventId: string) => {
-		try {
-			const response = await fetch(`/api/attendance/mark?eventId=${eventId}`);
 			if (response.ok) {
 				const result = await response.json();
 				setAttendanceRecords(result.attendance || []);
+				setTotalCheckedInHeadcount(result.totalAttendees ?? (result.attendance || []).length);
 			}
 		} catch (error) {
 			console.error("Error fetching attendance records:", error);
 		}
+	}, []);
+
+	const fetchEventRegistrations = useCallback(async (eventId: string) => {
+		try {
+			const response = await fetch(`/api/event-registration?eventId=${encodeURIComponent(eventId)}`, {
+				cache: "no-store",
+			});
+			if (response.ok) {
+				const data = await response.json();
+				setRegistrations(Array.isArray(data) ? data : []);
+			}
+		} catch (error) {
+			console.error("Error fetching event registrations:", error);
+		}
+	}, []);
+
+	useEffect(() => {
+		if (status === "authenticated") {
+			fetchEvents();
+		}
+	}, [status, fetchEvents]);
+
+	useEffect(() => {
+		if (selectedEvent) {
+			fetchAttendanceRecords(selectedEvent._id);
+			fetchEventRegistrations(selectedEvent._id);
+		} else {
+			setAttendanceRecords([]);
+			setTotalCheckedInHeadcount(0);
+			setRegistrations([]);
+		}
+	}, [selectedEvent, fetchAttendanceRecords, fetchEventRegistrations]);
+
+	// Debounced walk-in member search
+	useEffect(() => {
+		const trimmed = memberSearchQuery.trim();
+		if (!trimmed) {
+			setMemberResults([]);
+			return;
+		}
+		const handle = setTimeout(async () => {
+			setSearchingMembers(true);
+			try {
+				const response = await fetch(`/api/members/search?query=${encodeURIComponent(trimmed)}`);
+				if (response.ok) {
+					const data = await response.json();
+					setMemberResults(data.members || []);
+				} else {
+					setMemberResults([]);
+				}
+			} catch {
+				setMemberResults([]);
+			} finally {
+				setSearchingMembers(false);
+			}
+		}, 300);
+		return () => clearTimeout(handle);
+	}, [memberSearchQuery]);
+
+	const activeRegistrations = useMemo(
+		() => registrations.filter((r) => r.registrationStatus === "registered"),
+		[registrations]
+	);
+
+	const filteredRegistrations = useMemo(() => {
+		const q = regSearch.trim().toLowerCase();
+		if (!q) return activeRegistrations;
+		return activeRegistrations.filter((r) => {
+			const memberId = r.membershipRef?.membershipId || (r.registrationType === "member" ? r.membershipId : "");
+			return [r.name, r.email, r.phone, r.registrationId, memberId]
+				.filter(Boolean)
+				.join(" ")
+				.toLowerCase()
+				.includes(q);
+		});
+	}, [activeRegistrations, regSearch]);
+
+	const registrationStats = useMemo(() => {
+		const totalRegisteredAttendees = activeRegistrations.reduce((s, r) => s + (r.attendeeCount || 1), 0);
+		const checkedInRegs = activeRegistrations.filter((r) => r.checkedIn).length;
+		return {
+			totalRegistered: activeRegistrations.length,
+			totalRegisteredAttendees,
+			checkedInRegs,
+		};
+	}, [activeRegistrations]);
+
+	const handleManualRegistrationCheckIn = async (reg: PreRegisteredAttendee) => {
+		if (!selectedEvent) return;
+		setCheckingInId(reg._id);
+		setFeedback(null);
+
+		try {
+			const response = await fetch("/api/attendance/checkin", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					eventId: selectedEvent._id,
+					registrationId: reg._id,
+					notes: `Checked in from registration list at ${selectedEvent.eventname}`,
+				}),
+			});
+			const result = await response.json();
+			if (response.ok) {
+				setFeedback({
+					type: "success",
+					message:
+						(reg.attendeeCount || 1) > 1
+							? `Checked in ${reg.name} (${reg.attendeeCount} attendees)`
+							: `Checked in ${reg.name}`,
+				});
+				fetchAttendanceRecords(selectedEvent._id);
+				fetchEventRegistrations(selectedEvent._id);
+			} else if (response.status === 409) {
+				const time = result.checkInTime ? ` at ${new Date(result.checkInTime).toLocaleTimeString()}` : "";
+				setFeedback({ type: "error", message: `Attendance already marked for ${reg.name}${time}` });
+			} else {
+				setFeedback({ type: "error", message: result.error || "Failed to mark attendance" });
+			}
+		} catch {
+			setFeedback({ type: "error", message: "Network error while marking attendance" });
+		} finally {
+			setCheckingInId(null);
+		}
 	};
 
-	const updateEventAttendance = async (eventId: string, updates: Record<string, unknown>) => {
+	const handleManualMemberCheckIn = async (member: MemberSearchResult) => {
+		if (!selectedEvent) return;
+		setCheckingInId(member._id);
+		setFeedback(null);
+
+		try {
+			const response = await fetch("/api/attendance/checkin", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					eventId: selectedEvent._id,
+					memberId: member._id,
+					notes: `Manual member check-in at ${selectedEvent.eventname}`,
+				}),
+			});
+			const result = await response.json();
+			if (response.ok) {
+				setFeedback({ type: "success", message: `Checked in ${member.fullName}` });
+				setMemberResults([]);
+				setMemberSearchQuery("");
+				fetchAttendanceRecords(selectedEvent._id);
+				fetchEventRegistrations(selectedEvent._id);
+			} else if (response.status === 409) {
+				const time = result.checkInTime ? ` at ${new Date(result.checkInTime).toLocaleTimeString()}` : "";
+				setFeedback({ type: "error", message: `Attendance already marked for ${member.fullName}${time}` });
+			} else {
+				setFeedback({ type: "error", message: result.error || "Failed to mark attendance" });
+			}
+		} catch {
+			setFeedback({ type: "error", message: "Network error while marking attendance" });
+		} finally {
+			setCheckingInId(null);
+		}
+	};
+
+	const updateEventAttendance = async (eventId: string, updates: Partial<EventItem>) => {
 		setUpdatingEvent(eventId);
 		try {
 			const response = await fetch(`/api/events/${eventId}/attendance`, {
 				method: "PUT",
-				headers: {
-					"Content-Type": "application/json",
-				},
+				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(updates),
 			});
-
 			if (response.ok) {
-				// Update the event in the list
-				setEvents(events.map((event) => (event._id === eventId ? { ...event, ...updates } : event)));
-
-				// Update selected event if it's the current one
-				if (selectedEvent && selectedEvent._id === eventId) {
-					setSelectedEvent({ ...selectedEvent, ...updates });
-				}
-			}
-		} catch (error: unknown) {
-			console.error("Error updating event:", error);
-			if (error instanceof Error) {
-				if (error.message.includes("11000")) {
-					setError("Validation error: Event data conflict");
-				} else if (error.message.includes("ValidationError")) {
-					setError(`Validation error: ${error.message}`);
-				} else {
-					setError("Failed to update event");
-				}
+				setEvents((prev) => prev.map((ev) => (ev._id === eventId ? { ...ev, ...updates } : ev)));
+				setSelectedEvent((prev) => (prev && prev._id === eventId ? { ...prev, ...updates } : prev));
 			} else {
-				setError("Failed to update event");
+				const err = await response.json().catch(() => ({}));
+				setFeedback({ type: "error", message: err.error || "Failed to update event attendance status" });
 			}
+		} catch {
+			setFeedback({ type: "error", message: "Failed to update event attendance status" });
 		} finally {
 			setUpdatingEvent(null);
 		}
 	};
 
-	// Handle attendance toggle with single button logic
-	const handleAttendanceToggle = async (event: Event) => {
+	const handleAttendanceToggle = async (event: EventItem) => {
 		if (!event.enableAttendance) {
-			// Enable and start attendance
-			await updateEventAttendance(event._id, {
-				enableAttendance: true,
-				attendanceStatus: "active",
-			});
+			await updateEventAttendance(event._id, { enableAttendance: true, attendanceStatus: "active" });
 		} else if (event.attendanceStatus === "active") {
-			// Stop and disable attendance
-			await updateEventAttendance(event._id, {
-				enableAttendance: false,
-				attendanceStatus: "not_started",
-			});
+			await updateEventAttendance(event._id, { enableAttendance: false, attendanceStatus: "not_started" });
 		} else {
-			// Start attendance (already enabled but not started)
-			await updateEventAttendance(event._id, {
-				attendanceStatus: "active",
-			});
+			await updateEventAttendance(event._id, { attendanceStatus: "active" });
 		}
 	};
 
-	// Get button text based on event state
-	const getAttendanceButtonText = (event: Event) => {
-		if (!event.enableAttendance) {
-			return "Enable Attendance";
-		}
-		if (event.attendanceStatus === "active") {
-			return "Stop Attendance";
-		}
+	const getAttendanceButtonText = (event: EventItem) => {
+		if (!event.enableAttendance) return "Enable Attendance";
+		if (event.attendanceStatus === "active") return "Stop Attendance";
 		return "Start Attendance";
 	};
 
-	// Clear all attendance records for selected event
 	const clearAllAttendanceRecords = async () => {
 		if (!selectedEvent) return;
-
 		try {
 			const response = await fetch(`/api/events/${selectedEvent._id}/attendance/clear`, {
 				method: "DELETE",
-				headers: {
-					"Content-Type": "application/json",
-				},
+				headers: { "Content-Type": "application/json" },
 			});
 
 			if (response.ok) {
-				// Clear local records
 				setAttendanceRecords([]);
-				// Show success message
-				setError(`✓ Cleared all attendance records for ${selectedEvent.eventname}`);
-				// Clear error after 3 seconds
-				setTimeout(() => setError(""), 3000);
+				setTotalCheckedInHeadcount(0);
+				fetchEventRegistrations(selectedEvent._id);
+				setFeedback({ type: "success", message: `Cleared all attendance records for ${selectedEvent.eventname}` });
 			} else {
 				const errorData = await response.json();
-				setError(errorData.error || "Failed to clear attendance records");
+				setFeedback({ type: "error", message: errorData.error || "Failed to clear attendance records" });
 			}
-		} catch (error) {
-			console.error("Error clearing attendance records:", error);
-			setError("Failed to clear attendance records");
+		} catch {
+			setFeedback({ type: "error", message: "Failed to clear attendance records" });
 		}
-	};
-
-	const exportAttendance = () => {
-		if (!selectedEvent || attendanceRecords.length === 0) return;
-		setShowExportModal(true);
 	};
 
 	const confirmExport = async () => {
 		if (!selectedEvent || attendanceRecords.length === 0) return;
-
 		setExporting(true);
 		setShowExportModal(false);
 
 		try {
-			// Record audit log first
-			const auditResponse = await fetch("/api/audit-logs", {
+			await fetch("/api/audit-logs", {
 				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
+				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					action: "export_attendance",
 					details: {
@@ -456,14 +398,40 @@ export default function AttendanceDashboard() {
 				}),
 			});
 
-			if (!auditResponse.ok) {
-				console.error("Failed to record audit log");
-			}
+			const headers = [
+				"Name",
+				"Email",
+				"Type",
+				"Party Size",
+				"Registration ID",
+				"Membership ID",
+				"Check-in Source",
+				"Check-in Time",
+				"Checked In By",
+				"Scanner Role",
+				"Notes",
+			];
 
-			// Generate and download CSV
-			const csvContent = [["Name", "Email", "Personal Number", "Check-in Time", "Checked In By", "Scanner Role", "Notes"], ...attendanceRecords.map((record) => [record.memberName, record.memberEmail, record.memberPersonalNumber, new Date(record.checkInTime).toLocaleString(), record.scannerName || "Unknown", record.scannerRole || "", record.notes || ""])].map((row) => row.join(",")).join("\n");
+			const rows = attendanceRecords.map((record) =>
+				[
+					record.memberName,
+					record.memberEmail || "",
+					record.attendeeType || "member",
+					record.attendeeCount || 1,
+					record.registrationCode || "",
+					record.membershipId || "",
+					SOURCE_LABELS[record.checkInSource || ""] || record.checkInSource || "",
+					new Date(record.checkInTime).toLocaleString(),
+					record.scannerName || "Unknown",
+					record.scannerRole || "",
+					record.notes || "",
+				]
+					.map(escapeCsvCell)
+					.join(",")
+			);
 
-			const blob = new Blob([csvContent], { type: "text/csv" });
+			const csvContent = [headers.map(escapeCsvCell).join(","), ...rows].join("\n");
+			const blob = new Blob([`\uFEFF${csvContent}`], { type: "text/csv;charset=utf-8;" });
 			const url = window.URL.createObjectURL(blob);
 			const a = document.createElement("a");
 			a.href = url;
@@ -473,12 +441,9 @@ export default function AttendanceDashboard() {
 			document.body.removeChild(a);
 			window.URL.revokeObjectURL(url);
 
-			// Update audit log to completed
 			await fetch("/api/audit-logs", {
 				method: "PUT",
-				headers: {
-					"Content-Type": "application/json",
-				},
+				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					action: "export_attendance",
 					status: "completed",
@@ -492,24 +457,7 @@ export default function AttendanceDashboard() {
 			});
 		} catch (error) {
 			console.error("Export failed:", error);
-			setError("Failed to export attendance data");
-
-			// Update audit log to failed
-			await fetch("/api/audit-logs", {
-				method: "PUT",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({
-					action: "export_attendance",
-					status: "failed",
-					errorMessage: error instanceof Error ? error.message : "Unknown error",
-					details: {
-						eventId: selectedEvent._id,
-						eventName: selectedEvent.eventname,
-					},
-				}),
-			});
+			setFeedback({ type: "error", message: "Failed to export attendance data" });
 		} finally {
 			setExporting(false);
 		}
@@ -523,293 +471,459 @@ export default function AttendanceDashboard() {
 		);
 	}
 
+	const isAttendanceActive = Boolean(
+		selectedEvent && selectedEvent.enableAttendance && selectedEvent.attendanceStatus === "active"
+	);
+
 	return (
-		<DashboardPageLayout title="Attendance Management" description="Track and manage event attendance with QR code scanning" icon="QrCode">
-			<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-				<div className="bg-gray-50">
-					{/* Mobile Header */}
-					<div className="bg-white border-b border-gray-200 sticky top-0 z-10">
-						<div className="px-4 py-3">
-							<div className="flex items-center justify-between">
-								<div className="flex items-center gap-2">
-									<div className="w-8 h-8 bg-brand_primary rounded-full flex items-center justify-center">
-										<Users className="w-4 h-4 text-white" />
-									</div>
-									<h1 className="text-lg font-bold text-gray-900">Attendance</h1>
-								</div>
-								{selectedEvent && <Badge className="bg-green-100 text-green-800 text-xs px-2 py-1">{selectedEvent.eventname}</Badge>}
-							</div>
-						</div>
-					</div>
-
-					{/* Error/Success Alert */}
-					{error && (
-						<div className="px-4 py-2">
-							<Alert className={`${error.startsWith("✓") ? "border-green-200 bg-green-50" : "border-red-200 bg-red-50"}`}>
-								<AlertDescription className={`${error.startsWith("✓") ? "text-green-700" : "text-brand_secondary"} text-sm`}>{error}</AlertDescription>
-							</Alert>
-						</div>
-					)}
-
-					{/* Mobile Event Selection */}
-					<div className="px-4 py-3 bg-white border-b border-gray-200">
-						<div className="flex items-center justify-between mb-3">
-							<h2 className="text-sm font-semibold text-gray-700">Select Event</h2>
-							{selectedEvent && (
-								<Button onClick={() => setSelectedEvent(null)} variant="outline" size="sm" className="text-xs h-6">
-									Clear
-								</Button>
-							)}
-						</div>
-
+		<DashboardPageLayout
+			title="Attendance Management"
+			description="Scan Event QR passes or Member ID cards, check in pre-registered guests & members, and track live headcount"
+			icon="QrCode"
+		>
+			{/* Event Selection & Controls */}
+			<div className="bg-white border border-stone-200 rounded-xl p-5 shadow-sm space-y-4">
+				<div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+					<div className="flex-1">
+						<label htmlFor="attendance-event-select" className="block text-sm font-medium text-stone-700 mb-1.5">
+							Select Event
+						</label>
 						{events.length === 0 ? (
-							<div className="text-center py-4">
-								<Calendar className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-								<p className="text-sm text-gray-500">No events available</p>
-							</div>
+							<p className="text-sm text-stone-500">No events available.</p>
 						) : (
-							<div className="space-y-2">
-								<select
-									value={selectedEvent?._id || ""}
-									onChange={(e) => {
-										const event = events.find((ev) => ev._id === e.target.value);
-										setSelectedEvent(event || null);
-									}}
-									className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand_primary focus:border-transparent text-sm"
-								>
-									<option value="">Select an event...</option>
-									{events.map((event) => (
-										<option key={event._id} value={event._id}>
-											{event.eventname}
-											{event.eventdate && ` - ${event.eventdate}`}
-											{event.eventtime && ` ${event.eventtime}`}
-											{event.enableAttendance && event.attendanceStatus === "active" && " (Active)"}
-										</option>
-									))}
-								</select>
-							</div>
+							<select
+								id="attendance-event-select"
+								value={selectedEvent?._id || ""}
+								onChange={(e) => {
+									const ev = events.find((item) => item._id === e.target.value) || null;
+									setSelectedEvent(ev);
+									setFeedback(null);
+								}}
+								className="w-full h-11 px-3 border border-stone-200 rounded-lg bg-white text-base text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand_secondary/30"
+							>
+								<option value="">Choose an event to start check-in...</option>
+								{events.map((event) => (
+									<option key={event._id} value={event._id}>
+										{event.eventname}
+										{event.eventdate ? ` · ${event.eventdate}` : ""}
+										{event.enableAttendance && event.attendanceStatus === "active" ? " (Active)" : ""}
+									</option>
+								))}
+							</select>
 						)}
 					</div>
 
-					{/* Mobile Search Section */}
-					<div className="px-4 py-3 bg-white border-b border-gray-200">
-						<div className="relative">
-							<Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
-							<input type="text" value={searchQuery} onChange={(e) => handleSearchChange(e.target.value)} placeholder="Search members..." className="w-full pl-10 pr-10 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" />
-							{searching && (
-								<div className="absolute right-3 top-3">
-									<Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+					{selectedEvent && (
+						<div className="flex items-center gap-3">
+							<span
+								className={`inline-flex items-center px-3 py-1.5 rounded-md text-sm font-medium border ${
+									isAttendanceActive
+										? "bg-emerald-50 border-emerald-200 text-emerald-800"
+										: "bg-stone-100 border-stone-200 text-stone-700"
+								}`}
+							>
+								{isAttendanceActive ? "Check-in Active" : "Check-in Paused"}
+							</span>
+							<Button
+								onClick={() => handleAttendanceToggle(selectedEvent)}
+								disabled={updatingEvent === selectedEvent._id}
+								className={`h-11 px-5 text-base font-medium ${
+									isAttendanceActive
+										? "bg-stone-800 hover:bg-stone-900 text-white"
+										: "bg-brand_secondary hover:bg-red-800 text-white"
+								}`}
+							>
+								{getAttendanceButtonText(selectedEvent)}
+							</Button>
+						</div>
+					)}
+				</div>
+
+				{selectedEvent && (
+					<div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-stone-100">
+						<div className="bg-stone-50/70 border border-stone-200 rounded-lg p-3.5">
+							<p className="text-sm text-stone-600">Checked-In Attendees</p>
+							<p className="text-2xl font-bold text-stone-900 tabular-nums mt-0.5">
+								{totalCheckedInHeadcount}
+								{selectedEvent.maxAttendees ? (
+									<span className="text-sm font-normal text-stone-500"> / {selectedEvent.maxAttendees}</span>
+								) : null}
+							</p>
+						</div>
+						<div className="bg-stone-50/70 border border-stone-200 rounded-lg p-3.5">
+							<p className="text-sm text-stone-600">Pre-Registered Checked In</p>
+							<p className="text-2xl font-bold text-stone-900 tabular-nums mt-0.5">
+								{registrationStats.checkedInRegs}{" "}
+								<span className="text-sm font-normal text-stone-500">
+									/ {registrationStats.totalRegistered} ({registrationStats.totalRegisteredAttendees} ppl)
+								</span>
+							</p>
+						</div>
+						<div className="bg-stone-50/70 border border-stone-200 rounded-lg p-3.5">
+							<p className="text-sm text-stone-600">Check-In Entries</p>
+							<p className="text-2xl font-bold text-stone-900 tabular-nums mt-0.5">
+								{attendanceRecords.length}
+							</p>
+						</div>
+					</div>
+				)}
+			</div>
+
+			{feedback && (
+				<Alert
+					className={
+						feedback.type === "success"
+							? "border-emerald-200 bg-emerald-50"
+							: "border-red-200 bg-red-50"
+					}
+				>
+					<AlertDescription
+						className={`text-sm font-medium ${
+							feedback.type === "success" ? "text-emerald-800" : "text-red-800"
+						}`}
+					>
+						{feedback.message}
+					</AlertDescription>
+				</Alert>
+			)}
+
+			{!selectedEvent ? (
+				<div className="bg-white border border-stone-200 rounded-xl p-12 text-center shadow-sm">
+					<Calendar className="w-10 h-10 text-stone-400 mx-auto mb-3" />
+					<h2 className="text-lg font-semibold text-stone-900 mb-1">Select an Event</h2>
+					<p className="text-sm text-stone-600">
+						Choose an event above to start QR code scanning and attendee check-in.
+					</p>
+				</div>
+			) : (
+				<div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+					{/* Left: QR Scanner + Manual Check-in */}
+					<div className="lg:col-span-6 space-y-6">
+						{/* QR Scanner Card */}
+						<div className="bg-white border border-stone-200 rounded-xl p-5 shadow-sm space-y-4">
+							<div className="flex items-center justify-between">
+								<div>
+									<h2 className="text-lg font-semibold text-stone-900 flex items-center gap-2">
+										<QrCode className="w-5 h-5 text-brand_secondary" />
+										QR Pass &amp; ID Card Scanner
+									</h2>
+									<p className="text-sm text-stone-600 mt-0.5">
+										Supports Event Registration QR passes (members &amp; guests) and Member ID cards.
+									</p>
+								</div>
+							</div>
+
+							{!isAttendanceActive ? (
+								<div className="p-4 rounded-lg bg-amber-50 border border-amber-200/80 text-sm text-amber-900">
+									Click <strong>{getAttendanceButtonText(selectedEvent)}</strong> above to activate QR scanning and check-in for this event.
+								</div>
+							) : (
+								<AttendanceScanner
+									eventId={selectedEvent._id}
+									eventName={selectedEvent.eventname}
+									disabled={!isAttendanceActive}
+									onAttendanceMarked={() => {
+										fetchAttendanceRecords(selectedEvent._id);
+										fetchEventRegistrations(selectedEvent._id);
+									}}
+								/>
+							)}
+						</div>
+
+						{/* Manual Check-In Tabs (Pre-Registered & Walk-In Members) */}
+						<div className="bg-white border border-stone-200 rounded-xl p-5 shadow-sm space-y-4">
+							<div className="flex border-b border-stone-200 gap-4">
+								<button
+									type="button"
+									onClick={() => setCheckInTab("registrations")}
+									className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors ${
+										checkInTab === "registrations"
+											? "border-brand_secondary text-stone-900"
+											: "border-transparent text-stone-500 hover:text-stone-800"
+									}`}
+								>
+									Pre-Registered ({activeRegistrations.length})
+								</button>
+								<button
+									type="button"
+									onClick={() => setCheckInTab("members")}
+									className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors ${
+										checkInTab === "members"
+											? "border-brand_secondary text-stone-900"
+											: "border-transparent text-stone-500 hover:text-stone-800"
+									}`}
+								>
+									Walk-In Member Search
+								</button>
+							</div>
+
+							{checkInTab === "registrations" ? (
+								<div className="space-y-3">
+									<div className="relative">
+										<Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+										<Input
+											value={regSearch}
+											onChange={(e) => setRegSearch(e.target.value)}
+											placeholder="Search registered name, email, or REG ID..."
+											className="pl-9 h-11 text-base border-stone-200"
+										/>
+									</div>
+
+									{filteredRegistrations.length === 0 ? (
+										<p className="text-sm text-stone-500 text-center py-6">
+											{activeRegistrations.length === 0
+												? "No pre-registrations for this event yet."
+												: "No registered attendees match your search."}
+										</p>
+									) : (
+										<div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+											{filteredRegistrations.map((reg) => (
+												<div
+													key={reg._id}
+													className="p-3 rounded-lg border border-stone-200 bg-stone-50/70 flex items-center justify-between gap-3"
+												>
+													<div className="min-w-0">
+														<div className="flex flex-wrap items-center gap-2">
+															<span className="font-medium text-base text-stone-900 truncate">
+																{reg.name}
+															</span>
+															<span
+																className={`text-xs px-2 py-0.5 rounded border font-medium ${
+																	reg.registrationType === "member"
+																		? "bg-amber-50 border-amber-200/80 text-amber-900"
+																		: "bg-white border-stone-200 text-stone-700"
+																}`}
+															>
+																{reg.registrationType === "member" ? "Member" : "Guest"}
+															</span>
+															{reg.attendeeCount > 1 && (
+																<span className="text-xs px-2 py-0.5 rounded bg-stone-200/70 text-stone-800 tabular-nums">
+																	{reg.attendeeCount} attendees
+																</span>
+															)}
+														</div>
+														<p className="text-sm text-stone-600 truncate">
+															{reg.email}
+															{reg.registrationId ? ` · ${reg.registrationId}` : ""}
+														</p>
+													</div>
+
+													{reg.checkedIn ? (
+														<span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-sm font-medium bg-emerald-50 border border-emerald-200 text-emerald-800 shrink-0">
+															<CheckCircle2 className="w-4 h-4" />
+															Checked In
+														</span>
+													) : (
+														<Button
+															size="sm"
+															disabled={!isAttendanceActive || checkingInId === reg._id}
+															onClick={() => handleManualRegistrationCheckIn(reg)}
+															className="bg-brand_secondary hover:bg-red-800 text-white shrink-0"
+														>
+															{checkingInId === reg._id ? "..." : "Check In"}
+														</Button>
+													)}
+												</div>
+											))}
+										</div>
+									)}
+								</div>
+							) : (
+								<div className="space-y-3">
+									<div className="relative">
+										<Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+										<Input
+											value={memberSearchQuery}
+											onChange={(e) => setMemberSearchQuery(e.target.value)}
+											placeholder="Search approved member by name, email, phone, or ID..."
+											className="pl-9 h-11 text-base border-stone-200"
+										/>
+										{searchingMembers && (
+											<Loader2 className="w-4 h-4 animate-spin text-stone-500 absolute right-3 top-1/2 -translate-y-1/2" />
+										)}
+									</div>
+
+									{memberResults.length > 0 ? (
+										<div className="space-y-2 max-h-80 overflow-y-auto">
+											{memberResults.map((member) => (
+												<div
+													key={member._id}
+													className="p-3 rounded-lg border border-stone-200 bg-stone-50/70 flex items-center justify-between gap-3"
+												>
+													<div className="min-w-0">
+														<p className="font-medium text-base text-stone-900 truncate">
+															{member.fullName}
+														</p>
+														<p className="text-sm text-stone-600 truncate">
+															{member.email}
+															{member.membershipId ? ` · ${member.membershipId}` : ""}
+														</p>
+													</div>
+													<Button
+														size="sm"
+														disabled={!isAttendanceActive || checkingInId === member._id}
+														onClick={() => handleManualMemberCheckIn(member)}
+														className="bg-brand_secondary hover:bg-red-800 text-white shrink-0"
+													>
+														{checkingInId === member._id ? "..." : "Check In"}
+													</Button>
+												</div>
+											))}
+										</div>
+									) : memberSearchQuery.trim() && !searchingMembers ? (
+										<p className="text-sm text-stone-500 text-center py-6">No approved members found.</p>
+									) : (
+										<p className="text-sm text-stone-500 text-center py-6">
+											Type a member&apos;s name, email, phone, or Membership ID for walk-in check-in.
+										</p>
+									)}
 								</div>
 							)}
 						</div>
 					</div>
 
-					{/* Mobile Search Results */}
-					{searchResults.length > 0 && (
-						<div className="px-4 py-2">
-							<div className="text-xs text-gray-500 mb-2">
-								{searchResults.length} member{searchResults.length !== 1 ? "s" : ""} found
-							</div>
-							<div className="space-y-2">
-								{searchResults.map((member) => (
-									<div key={member._id} className="bg-white rounded-lg border border-gray-200 p-3 shadow-sm">
-										<div className="flex items-center justify-between mb-2">
-											<div className="flex-1">
-												<div className="font-medium text-gray-900 text-sm">{member.fullName}</div>
-												<div className="text-xs text-gray-500">{member.email}</div>
-											</div>
-											<Button onClick={() => markAttendanceForMember(member)} disabled={!selectedEvent} size="sm" className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 text-xs h-8">
-												Check In
-											</Button>
-										</div>
-										<div className="flex items-center gap-4 text-xs text-gray-500">
-											<span>📱 {member.phone || "N/A"}</span>
-										</div>
-									</div>
-								))}
-							</div>
-							{!selectedEvent && <div className="mt-3 p-2 bg-yellow-50 rounded-lg text-xs text-brand_primary">⚠️ Please select an event to mark attendance</div>}
-						</div>
-					)}
-
-					{/* No Results */}
-					{searchQuery && !searching && searchResults.length === 0 && (
-						<div className="px-4 py-8 text-center">
-							<Users className="w-12 h-12 text-gray-300 mx-auto mb-2" />
-							<p className="text-sm text-gray-500">No members found</p>
-						</div>
-					)}
-
-					{/* Mobile Event Details & Controls */}
-					{selectedEvent && (
-						<div className="px-4 py-3 bg-white border-b border-gray-200">
-							<div className="flex items-center justify-between mb-3">
+					{/* Right: Live Check-in Log */}
+					<div className="lg:col-span-6">
+						<div className="bg-white border border-stone-200 rounded-xl p-5 shadow-sm space-y-4">
+							<div className="flex flex-wrap items-center justify-between gap-2">
 								<div>
-									<h3 className="font-semibold text-sm text-gray-900">{selectedEvent.eventname}</h3>
-									<p className="text-xs text-gray-500">
-										{attendanceRecords.length} checked in
-										{selectedEvent.eventdate && ` • ${selectedEvent.eventdate}`}
+									<h2 className="text-lg font-semibold text-stone-900 flex items-center gap-2">
+										<UserCheck className="w-5 h-5 text-emerald-700" />
+										Checked-In List ({totalCheckedInHeadcount})
+									</h2>
+									<p className="text-sm text-stone-600">
+										{attendanceRecords.length} check-in record{attendanceRecords.length === 1 ? "" : "s"}
 									</p>
 								</div>
 								<div className="flex items-center gap-2">
-									{selectedEvent.enableAttendance && selectedEvent.attendanceStatus === "active" && <Badge className="bg-green-100 text-green-800 text-xs">Active</Badge>}
-
-									<Button onClick={() => handleAttendanceToggle(selectedEvent)} disabled={updatingEvent === selectedEvent._id} size="sm" className={`text-xs h-8 ${!selectedEvent.enableAttendance ? "bg-blue-600 hover:bg-blue-700" : selectedEvent.attendanceStatus === "active" ? "bg-red-600 hover:bg-brand_secondary" : "bg-green-600 hover:bg-green-700"}`}>
-										{getAttendanceButtonText(selectedEvent)}
-									</Button>
-								</div>
-							</div>
-						</div>
-					)}
-
-					{/* Mobile QR Scanner */}
-					{selectedEvent && selectedEvent.enableAttendance && selectedEvent.attendanceStatus === "active" && (
-						<div className="px-4 py-3 bg-white border-b border-gray-200">
-							<div className="text-center mb-3">
-								<h3 className="font-semibold text-sm text-gray-900 mb-1">Quick Check-in</h3>
-								<p className="text-xs text-gray-500">Scan QR code or use search above</p>
-							</div>
-
-							<div className="grid grid-cols-2 gap-2">
-								<Button onClick={() => fileInputRef.current?.click()} className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-12">
-									<Upload className="w-4 h-4 mr-1" />
-									Upload QR
-								</Button>
-
-								<Button
-									onClick={() => {
-										// Camera scan functionality
-										alert("Camera scanning coming soon!");
-									}}
-									className="bg-green-600 hover:bg-green-700 text-white text-xs h-12"
-								>
-									<Camera className="w-4 h-4 mr-1" />
-									Scan QR
-								</Button>
-							</div>
-
-							<input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-						</div>
-					)}
-
-					{/* Empty State */}
-					{selectedEvent && attendanceRecords.length === 0 && (
-						<div className="px-4 py-8 text-center">
-							<div className="w-12 h-12 bg-gray-200 rounded-full flex items-center justify-center mx-auto mb-3">
-								<Users className="w-6 h-6 text-gray-400" />
-							</div>
-							<p className="text-sm text-gray-500 font-medium">No check-ins yet</p>
-							<p className="text-xs text-gray-400 mt-1">{selectedEvent.enableAttendance ? "Search members or scan QR codes to check in" : "Enable attendance to start tracking"}</p>
-						</div>
-					)}
-
-					{/* File input ref for QR upload */}
-					<input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-				</div>
-
-				<div>
-					{/* Mobile Attendance Records */}
-					{selectedEvent && attendanceRecords.length > 0 && (
-						<div className="px-4 py-3 bg-brand_primary/20 text-white">
-							<div className="flex items-center justify-between mb-3">
-								<h3 className="font-semibold text-sm text-gray-800">Recent Check-ins ({attendanceRecords.length})</h3>
-								<div className="flex items-center gap-2">
 									{attendanceRecords.length > 0 && (
-										<Button onClick={() => setShowClearRecordsDialog(true)} disabled={updatingEvent === selectedEvent._id} variant="outline" size="sm" className="text-xs h-6 border-red-300 text-brand_secondary hover:bg-red-50">
-											Clear All
-										</Button>
+										<>
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={() => setShowClearRecordsDialog(true)}
+												disabled={updatingEvent === selectedEvent._id}
+												className="border-red-200 text-red-700 hover:bg-red-50 gap-1.5"
+											>
+												<Trash2 className="w-4 h-4" />
+												Clear
+											</Button>
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={() => setShowExportModal(true)}
+												disabled={exporting}
+												className="border-stone-200 gap-1.5"
+											>
+												{exporting ? (
+													<Loader2 className="w-4 h-4 animate-spin" />
+												) : (
+													<Download className="w-4 h-4" />
+												)}
+												Export CSV
+											</Button>
+										</>
 									)}
-									<Button onClick={exportAttendance} disabled={exporting} variant="outline" size="sm" className="text-xs h-6">
-										{exporting ? <Loader2 className="text-gray-700 w-3 h-3 mr-1 animate-spin" /> : <Download className="text-gray-700 w-3 h-3 mr-1" />}
-										<p className="text-gray-700">{exporting ? "Exporting..." : "Export"}</p>
-									</Button>
 								</div>
 							</div>
 
-							<div className="space-y-2 overflow-y-auto">
-								{attendanceRecords.slice(0, 10).map((record) => (
-									<div key={record._id} className="flex items-center justify-between p-2 bg-white rounded-lg">
-										<div className="flex-1">
-											<div className="font-medium text-sm text-gray-900">{record.memberName}</div>
-											<div className="text-xs text-gray-500">
-												{new Date(record.checkInTime).toLocaleTimeString()}
-												{record.scannerName && (
-													<span className="ml-2 text-blue-600">
-														• Checked in by {record.scannerName}
-														{record.scannerRole && ` (${record.scannerRole})`}
+							{attendanceRecords.length === 0 ? (
+								<div className="py-12 text-center">
+									<Users className="w-10 h-10 text-stone-300 mx-auto mb-2" />
+									<p className="text-base font-medium text-stone-700">No check-ins yet</p>
+									<p className="text-sm text-stone-500 mt-1">
+										Scan a QR pass or check in attendees from the left panel.
+									</p>
+								</div>
+							) : (
+								<div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
+									{attendanceRecords.map((record) => (
+										<div
+											key={record._id}
+											className="p-3.5 rounded-lg border border-stone-200 bg-stone-50/70 flex items-start justify-between gap-3"
+										>
+											<div className="min-w-0">
+												<div className="flex flex-wrap items-center gap-2">
+													<span className="font-semibold text-base text-stone-900">
+														{record.memberName}
 													</span>
-												)}
+													<span
+														className={`text-xs px-2 py-0.5 rounded border font-medium ${
+															record.attendeeType === "guest"
+																? "bg-white border-stone-200 text-stone-700"
+																: "bg-amber-50 border-amber-200/80 text-amber-900"
+														}`}
+													>
+														{record.attendeeType === "guest" ? "Guest" : "Member"}
+													</span>
+													{(record.attendeeCount || 1) > 1 && (
+														<span className="text-xs px-2 py-0.5 rounded bg-stone-200/70 text-stone-800 tabular-nums">
+															{record.attendeeCount} attendees
+														</span>
+													)}
+												</div>
+												<div className="text-sm text-stone-600 mt-0.5 tabular-nums">
+													{new Date(record.checkInTime).toLocaleTimeString()}
+													{record.checkInSource &&
+														` · ${SOURCE_LABELS[record.checkInSource] || record.checkInSource}`}
+													{record.scannerName && ` · By ${record.scannerName}`}
+												</div>
 											</div>
+											<CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
 										</div>
-										<CheckCircle className="w-4 h-4 text-green-600" />
-									</div>
-								))}
-							</div>
-
-							{attendanceRecords.length > 10 && (
-								<div className="text-center mt-2">
-									<p className="text-xs text-gray-500">Showing 10 of {attendanceRecords.length} check-ins</p>
+									))}
 								</div>
 							)}
 						</div>
-					)}
-
-					{/* Export Confirmation Modal */}
-					<AlertDialog open={showExportModal} onOpenChange={setShowExportModal}>
-						<AlertDialogContent>
-							<AlertDialogHeader>
-								<AlertDialogTitle>Export Attendance Data</AlertDialogTitle>
-								<AlertDialogDescription>
-									Are you sure you want to export the attendance data for &quot;{selectedEvent?.eventname}&quot;?
-									<br />
-									<br />
-									This will export {attendanceRecords.length} attendance records and this action will be logged in the audit system.
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<AlertDialogFooter>
-								<AlertDialogCancel disabled={exporting}>Cancel</AlertDialogCancel>
-								<AlertDialogAction onClick={confirmExport} disabled={exporting} className="bg-blue-600 hover:bg-blue-700">
-									{exporting ? (
-										<>
-											<Loader2 className="w-4 h-4 mr-2 animate-spin" />
-											Exporting...
-										</>
-									) : (
-										"Export Data"
-									)}
-								</AlertDialogAction>
-							</AlertDialogFooter>
-						</AlertDialogContent>
-					</AlertDialog>
-
-					{/* Clear Records Confirmation Modal */}
-					<AlertDialog open={showClearRecordsDialog} onOpenChange={setShowClearRecordsDialog}>
-						<AlertDialogContent>
-							<AlertDialogHeader>
-								<AlertDialogTitle>Clear All Attendance Records</AlertDialogTitle>
-								<AlertDialogDescription>
-									Are you sure you want to clear all attendance records for &quot;{selectedEvent?.eventname}&quot;?
-									<br />
-									<br />
-									This will permanently delete {attendanceRecords.length} attendance records and this action cannot be undone. This action will be logged in the audit system.
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<AlertDialogFooter>
-								<AlertDialogCancel>Cancel</AlertDialogCancel>
-								<AlertDialogAction
-									onClick={() => {
-										clearAllAttendanceRecords();
-										setShowClearRecordsDialog(false);
-									}}
-									className="bg-red-600 hover:bg-brand_secondary"
-								>
-									Clear All Records
-								</AlertDialogAction>
-							</AlertDialogFooter>
-						</AlertDialogContent>
-					</AlertDialog>
+					</div>
 				</div>
-			</div>
+			)}
+
+			{/* Export Confirmation Modal */}
+			<AlertDialog open={showExportModal} onOpenChange={setShowExportModal}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Export Attendance Data</AlertDialogTitle>
+						<AlertDialogDescription>
+							Export {attendanceRecords.length} attendance records ({totalCheckedInHeadcount} total attendees) for &quot;{selectedEvent?.eventname}&quot;? This action is recorded in the audit log.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={exporting}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							onClick={confirmExport}
+							disabled={exporting}
+							className="bg-brand_secondary hover:bg-red-800 text-white"
+						>
+							{exporting ? "Exporting..." : "Export CSV"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+
+			{/* Clear Records Confirmation Modal */}
+			<AlertDialog open={showClearRecordsDialog} onOpenChange={setShowClearRecordsDialog}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Clear All Attendance Records</AlertDialogTitle>
+						<AlertDialogDescription>
+							This permanently deletes {attendanceRecords.length} attendance records for &quot;{selectedEvent?.eventname}&quot; and resets checked-in flags on registrations. This action is logged in the audit system.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							onClick={() => {
+								clearAllAttendanceRecords();
+								setShowClearRecordsDialog(false);
+							}}
+							className="bg-brand_secondary hover:bg-red-800 text-white"
+						>
+							Clear All Records
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</DashboardPageLayout>
 	);
 }

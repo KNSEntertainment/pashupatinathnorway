@@ -1,43 +1,136 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { Camera, CheckCircle, AlertCircle, Users, Upload } from "lucide-react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { Camera, CameraOff, CheckCircle2, AlertCircle, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import QrScanner from "qr-scanner";
+import type QrScannerType from "qr-scanner";
 
-interface MemberData {
-	_id: string;
-	fullName: string;
-	email: string;
-	phone?: string;
-	membershipType: string;
-	personalNumber?: string;
-	membershipStatus: string;
-	createdAt: string;
+interface ScanResultSummary {
+	member?: {
+		fullName?: string;
+		email?: string;
+		attendeeCount?: number;
+		registrationType?: string;
+	};
+	attendance?: {
+		checkInTime?: string;
+		attendeeCount?: number;
+		attendeeType?: string;
+	};
 }
 
 interface AttendanceScannerProps {
 	eventId: string;
 	eventName: string;
-	onAttendanceMarked?: (memberData: unknown) => void;
-	foundMember?: MemberData | null;
+	disabled?: boolean;
+	onAttendanceMarked?: (result: ScanResultSummary) => void;
 }
 
-export default function AttendanceScanner({ eventId, eventName, onAttendanceMarked, foundMember }: AttendanceScannerProps) {
+export default function AttendanceScanner({
+	eventId,
+	eventName,
+	disabled = false,
+	onAttendanceMarked,
+}: AttendanceScannerProps) {
 	const [isScanning, setIsScanning] = useState(false);
-	const [lastScanned, setLastScanned] = useState<{ member?: { fullName?: string; email?: string }; attendance?: { checkInTime?: string } } | null>(null);
+	const [lastScanned, setLastScanned] = useState<ScanResultSummary | null>(null);
 	const [error, setError] = useState<string>("");
 	const [success, setSuccess] = useState<string>("");
-	const fileInputRef = useRef<HTMLInputElement>(null);
+	const [processing, setProcessing] = useState(false);
 
-	// If member is found via search, auto-fill their data
-	useEffect(() => {
-		if (foundMember) {
-			setSuccess(`${foundMember.fullName} is ready for check-in`);
+	const videoRef = useRef<HTMLVideoElement>(null);
+	const scannerRef = useRef<QrScannerType | null>(null);
+	const fileInputRef = useRef<HTMLInputElement>(null);
+	const lastQrRef = useRef<{ value: string; timestamp: number }>({ value: "", timestamp: 0 });
+	const processingRef = useRef(false);
+
+	const stopCamera = useCallback(() => {
+		if (scannerRef.current) {
+			scannerRef.current.stop();
+			scannerRef.current.destroy();
+			scannerRef.current = null;
 		}
-	}, [foundMember]);
+		setIsScanning(false);
+	}, []);
+
+	useEffect(() => {
+		return () => {
+			stopCamera();
+		};
+	}, [stopCamera]);
+
+	useEffect(() => {
+		// Reset feedback when switching events
+		stopCamera();
+		setError("");
+		setSuccess("");
+		setLastScanned(null);
+	}, [eventId, stopCamera]);
+
+	const submitQrData = useCallback(
+		async (rawQr: string) => {
+			const clean = rawQr.trim();
+			if (!clean) {
+				setError("Empty QR code data.");
+				return;
+			}
+
+			// Prevent rapid duplicate scans of the exact same QR within 3 seconds
+			const now = Date.now();
+			if (lastQrRef.current.value === clean && now - lastQrRef.current.timestamp < 3000) {
+				return;
+			}
+			if (processingRef.current) return;
+
+			lastQrRef.current = { value: clean, timestamp: now };
+			processingRef.current = true;
+			setProcessing(true);
+			setError("");
+			setSuccess("");
+
+			try {
+				const response = await fetch("/api/attendance/checkin", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						eventId,
+						qrData: clean,
+						notes: `QR check-in at ${eventName}`,
+					}),
+				});
+
+				const result = await response.json();
+
+				if (response.ok) {
+					const name = result.member?.fullName || result.attendance?.memberName || "Attendee";
+					const count = result.attendance?.attendeeCount || 1;
+					setSuccess(
+						count > 1
+							? `Checked in ${name} (${count} attendees)`
+							: `Checked in ${name}`
+					);
+					setLastScanned(result);
+					onAttendanceMarked?.(result);
+				} else if (response.status === 409) {
+					const name = result.member?.fullName || "this attendee";
+					const time = result.checkInTime
+						? ` at ${new Date(result.checkInTime).toLocaleTimeString()}`
+						: "";
+					setError(`Attendance already marked for ${name}${time}`);
+				} else {
+					setError(result.error || "Failed to mark attendance");
+				}
+			} catch (err) {
+				console.error("QR check-in error:", err);
+				setError("Network error while checking in QR code.");
+			} finally {
+				processingRef.current = false;
+				setProcessing(false);
+			}
+		},
+		[eventId, eventName, onAttendanceMarked]
+	);
 
 	const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
 		const file = event.target.files?.[0];
@@ -47,229 +140,160 @@ export default function AttendanceScanner({ eventId, eventName, onAttendanceMark
 		setSuccess("");
 
 		try {
-			// Use qr-scanner to process image
+			const QrScanner = (await import("qr-scanner")).default;
 			const qrData = await QrScanner.scanImage(file);
-
 			if (qrData) {
-				await processQRData(qrData);
+				// Allow immediate re-upload of a file
+				lastQrRef.current = { value: "", timestamp: 0 };
+				await submitQrData(qrData);
 			} else {
-				setError("No QR code found in the image");
+				setError("No QR code found in the uploaded image.");
 			}
-		} catch (error) {
-			console.error("Error processing QR code:", error);
-			setError("Failed to process QR code. Please ensure the image contains a valid QR code.");
-		}
-
-		// Reset file input
-		if (fileInputRef.current) {
-			fileInputRef.current.value = "";
-		}
-	};
-
-	const processQRData = async (qrData: string) => {
-		try {
-			// Validate QR data is not empty or just whitespace
-			if (!qrData || qrData.trim() === "") {
-				setError("Empty QR code data. Please scan a valid member ID card.");
-				return;
+		} catch (err) {
+			console.error("Error scanning uploaded QR image:", err);
+			setError("Could not read a valid QR code from that image.");
+		} finally {
+			if (fileInputRef.current) {
+				fileInputRef.current.value = "";
 			}
-
-			// Clean up potential extra data or formatting issues
-			const cleanData = qrData.trim();
-
-			// Remove any potential URL prefixes or extra text
-			if (cleanData.startsWith("http")) {
-				// If it's a URL, we can't process it as member data
-				setError("Invalid QR code format. Please scan member ID card QR code, not a URL.");
-				return;
-			}
-
-			let parsedData;
-			try {
-				parsedData = JSON.parse(cleanData);
-			} catch (parseError) {
-				console.error("JSON Parse Error:", parseError, "Data:", cleanData);
-				setError("Invalid QR code format. Please ensure you're scanning a valid member ID card.");
-				return;
-			}
-
-			// Validate the parsed data structure
-			if (!parsedData || typeof parsedData !== "object") {
-				setError("Invalid QR code data structure.");
-				return;
-			}
-
-			if (parsedData.type !== "member_card") {
-				setError("Invalid QR code. Please scan a member ID card.");
-				return;
-			}
-
-			// Validate required fields
-			if (!parsedData.personalNumber) {
-				setError("QR code missing required member information.");
-				return;
-			}
-
-			// Mark attendance via API
-			const response = await fetch(`/api/verify/${parsedData.personalNumber}`, {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({
-					eventId: eventId,
-					markedBy: "attendance-scanner", // In real app, this would be the logged-in user ID
-					notes: `Scanned at ${eventName}`,
-				}),
-			});
-
-			const result = await response.json();
-
-			if (response.ok) {
-				setSuccess(`Attendance marked for ${result.member?.fullName}`);
-				setLastScanned(result);
-				if (onAttendanceMarked) {
-					onAttendanceMarked(result);
-				}
-			} else {
-				if (response.status === 409) {
-					setError(`Attendance already marked for this member at ${new Date(result.checkInTime).toLocaleTimeString()}`);
-				} else {
-					setError(result.error || "Failed to mark attendance");
-				}
-			}
-		} catch (error) {
-			console.error("Error processing QR data:", error);
-			setError("Invalid QR code format");
 		}
 	};
 
 	const startCameraScan = async () => {
-		setIsScanning(true);
+		if (disabled || isScanning) return;
 		setError("");
+		setSuccess("");
 
 		try {
-			// Request camera permission
-			const stream = await navigator.mediaDevices.getUserMedia({
-				video: { facingMode: "environment" },
-			});
+			const QrScanner = (await import("qr-scanner")).default;
+			setIsScanning(true);
 
-			// Create video element for camera stream
-			const videoElement = document.createElement("video");
-			videoElement.srcObject = stream;
-			videoElement.play();
+			// Wait a tick for the video element to render visibly
+			await new Promise((resolve) => setTimeout(resolve, 50));
 
-			// Wait for video to be ready
-			await new Promise((resolve) => {
-				videoElement.onloadedmetadata = resolve;
-			});
+			if (!videoRef.current) {
+				setIsScanning(false);
+				setError("Camera preview could not be initialized.");
+				return;
+			}
 
-			// Initialize QR Scanner
 			const qrScanner = new QrScanner(
-				videoElement,
+				videoRef.current,
 				(result) => {
-					// Stop scanning and cleanup
-					qrScanner.stop();
-					stream.getTracks().forEach((track) => track.stop());
-					setIsScanning(false);
-
-					// Process the QR code result
-					processQRData(result.data);
+					submitQrData(result.data);
 				},
 				{
+					preferredCamera: "environment",
 					highlightScanRegion: true,
 					highlightCodeOutline: true,
-				},
+				}
 			);
 
+			scannerRef.current = qrScanner;
 			await qrScanner.start();
-		} catch (error) {
-			console.error("Camera scanning error:", error);
-			setError("Camera access denied or not available. Please use file upload instead.");
-			setIsScanning(false);
+		} catch (err) {
+			console.error("Camera scanning error:", err);
+			stopCamera();
+			setError("Camera access denied or unavailable. You can upload a QR image instead.");
 		}
 	};
 
 	return (
-		<div className="w-full max-w-md mx-auto">
-			<div className="text-center space-y-6">
-				{/* Scanner Header */}
-				<div className="flex items-center justify-center gap-3">
-					<div className="w-12 h-12 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full flex items-center justify-center">
-						<Users className="w-6 h-6 text-white" />
-					</div>
-					<div className="text-left">
-						<h3 className="text-xl font-bold text-gray-900">QR Scanner</h3>
-						<p className="text-sm text-gray-600">Mark attendance for {eventName}</p>
+		<div className="space-y-4">
+			{error && (
+				<Alert className="border-red-200 bg-red-50">
+					<AlertCircle className="h-4 w-4 text-red-600" />
+					<AlertDescription className="text-red-800 text-sm">{error}</AlertDescription>
+				</Alert>
+			)}
+
+			{success && (
+				<Alert className="border-emerald-200 bg-emerald-50">
+					<CheckCircle2 className="h-4 w-4 text-emerald-700" />
+					<AlertDescription className="text-emerald-800 text-sm font-medium">{success}</AlertDescription>
+				</Alert>
+			)}
+
+			{/* Camera Viewfinder */}
+			{isScanning && (
+				<div className="relative rounded-xl overflow-hidden border border-stone-200 bg-stone-950">
+					<video ref={videoRef} className="w-full max-h-72 object-cover" muted playsInline />
+					<div className="p-2.5 bg-stone-900/90 text-stone-100 text-sm flex items-center justify-between">
+						<span>{processing ? "Verifying QR pass..." : "Point camera at Event QR Pass or Member ID Card"}</span>
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							onClick={stopCamera}
+							className="h-8 bg-white text-stone-900 border-stone-200 hover:bg-stone-100"
+						>
+							<CameraOff className="w-3.5 h-3.5 mr-1.5" />
+							Stop
+						</Button>
 					</div>
 				</div>
+			)}
 
-				{/* Error and Success Messages */}
-				{error && (
-					<Alert className="border-red-200 bg-red-50">
-						<AlertCircle className="h-4 w-4 text-red-600" />
-						<AlertDescription className="text-brand_secondary">{error}</AlertDescription>
-					</Alert>
-				)}
-
-				{success && (
-					<Alert className="border-green-200 bg-green-50">
-						<CheckCircle className="h-4 w-4 text-green-600" />
-						<AlertDescription className="text-green-700">{success}</AlertDescription>
-					</Alert>
-				)}
-
-				{/* Scanner Actions */}
-				<div className="space-y-4">
-					<Button onClick={startCameraScan} disabled={isScanning} className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg h-12 text-base font-medium">
-						<Camera className="w-5 h-5 mr-2" />
-						{isScanning ? "📷 Scanning..." : "📷 Scan with Camera"}
+			<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+				{!isScanning ? (
+					<Button
+						type="button"
+						onClick={startCameraScan}
+						disabled={disabled}
+						className="h-11 bg-brand_secondary hover:bg-red-800 text-white text-base font-medium gap-2"
+					>
+						<Camera className="w-4 h-4" />
+						Scan with Camera
 					</Button>
-
-					<div className="relative">
-						<div className="absolute inset-0 flex items-center">
-							<span className="w-full border-t border-gray-300" />
-						</div>
-						<div className="relative flex justify-center text-xs uppercase">
-							<span className="bg-white px-3 text-gray-500 font-medium">OR</span>
-						</div>
-					</div>
-
-					<Button onClick={() => fileInputRef.current?.click()} variant="outline" className="w-full h-12 text-base font-medium border-2 border-gray-300 hover:border-blue-500 hover:bg-blue-50">
-						<Upload className="w-5 h-5 mr-2" />
-						📁 Upload QR Code Image
+				) : (
+					<Button
+						type="button"
+						onClick={stopCamera}
+						variant="outline"
+						className="h-11 border-stone-300 text-stone-900 text-base font-medium gap-2"
+					>
+						<CameraOff className="w-4 h-4" />
+						Stop Camera
 					</Button>
-
-					<input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-				</div>
-
-				{/* Last Scanned Result */}
-				{lastScanned && (
-					<div className="mt-6 p-4 bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-xl">
-						<h4 className="font-semibold text-green-800 mb-3 flex items-center gap-2">
-							<CheckCircle className="w-5 h-5" />
-							Last Successful Scan
-						</h4>
-						<div className="space-y-2 text-sm">
-							<div className="flex justify-between">
-								<span className="text-gray-600">Name:</span>
-								<span className="font-medium text-gray-900">{lastScanned.member?.fullName}</span>
-							</div>
-							<div className="flex justify-between">
-								<span className="text-gray-600">Email:</span>
-								<span className="font-medium text-gray-900 text-xs">{lastScanned.member?.email}</span>
-							</div>
-							<div className="flex justify-between">
-								<span className="text-gray-600">Time:</span>
-								<span className="font-medium text-gray-900 text-xs">{lastScanned.attendance?.checkInTime ? new Date(lastScanned.attendance.checkInTime).toLocaleTimeString() : "N/A"}</span>
-							</div>
-							<div className="mt-3 pt-3 border-t border-green-200">
-								<Badge className="bg-green-600 text-white hover:bg-green-700">✓ Successfully Checked In</Badge>
-							</div>
-						</div>
-					</div>
 				)}
+
+				<Button
+					type="button"
+					onClick={() => fileInputRef.current?.click()}
+					disabled={disabled || processing}
+					variant="outline"
+					className="h-11 border-stone-200 text-stone-800 hover:bg-stone-100 text-base font-medium gap-2"
+				>
+					<Upload className="w-4 h-4" />
+					Upload QR Image
+				</Button>
 			</div>
+
+			<input
+				ref={fileInputRef}
+				type="file"
+				accept="image/*"
+				onChange={handleFileUpload}
+				className="hidden"
+			/>
+
+			{lastScanned?.member?.fullName && (
+				<div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex items-center justify-between gap-3">
+					<div>
+						<span className="font-semibold">{lastScanned.member.fullName}</span>
+						{lastScanned.attendance?.attendeeCount && lastScanned.attendance.attendeeCount > 1 && (
+							<span className="ml-2 text-emerald-700 tabular-nums">
+								· {lastScanned.attendance.attendeeCount} attendees
+							</span>
+						)}
+					</div>
+					{lastScanned.attendance?.checkInTime && (
+						<span className="text-emerald-700 tabular-nums">
+							{new Date(lastScanned.attendance.checkInTime).toLocaleTimeString()}
+						</span>
+					)}
+				</div>
+			)}
 		</div>
 	);
 }

@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
-import { Calendar, MapPin, Clock, Users, Ticket, ArrowRight, CreditCard, Star } from "lucide-react";
+import { Calendar, MapPin, Clock, Users, Ticket, ArrowRight, CreditCard, Star, CheckCircle2 } from "lucide-react";
 import Image from "next/image";
+import { QRCodeSVG } from "qrcode.react";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import UniversalLoader from "@/components/ui/UniversalLoader";
@@ -31,6 +32,9 @@ interface EventRegistration {
 	paymentStatus: string;
 	attendeeCount: number;
 	registrationId: string;
+	checkInToken?: string;
+	checkedIn?: boolean;
+	checkedInAt?: string;
 	createdAt: string;
 	membershipRef?: {
 		firstName: string;
@@ -87,10 +91,16 @@ export default function MemberEventsPage() {
 		fetchEventData();
 	}, [sessionStatus, session?.user?.email, fetchEventData]);
 
-	const generateQRCode = (registrationId: string) => {
-		// This would integrate with a QR code library
-		// For now, return a placeholder URL
-		return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${registrationId}`;
+	const getEventPassQrValue = (registration: EventRegistration) => {
+		if (registration.checkInToken && registration.registrationId) {
+			return JSON.stringify({
+				type: "event_pass",
+				registrationId: registration.registrationId,
+				eventId: registration.eventId._id,
+				token: registration.checkInToken,
+			});
+		}
+		return registration.registrationId;
 	};
 
 	if (loading) {
@@ -161,8 +171,14 @@ export default function MemberEventsPage() {
 										{/* QR Code Section */}
 										<div className="mt-6 text-center">
 											<div className="inline-block p-4 bg-white rounded-lg shadow-sm border">
-												<Image src={generateQRCode(registration.registrationId)} alt="Event QR Code" width={128} height={128} />
-												<p className="text-xs text-gray-500 mt-2">Registration ID: {registration.registrationId}</p>
+												<QRCodeSVG value={getEventPassQrValue(registration)} size={140} level="M" includeMargin={false} />
+												<p className="text-xs text-gray-500 mt-2 font-mono">Registration ID: {registration.registrationId}</p>
+												{registration.checkedIn && (
+													<span className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+														<CheckCircle2 className="w-3.5 h-3.5" />
+														Checked In
+													</span>
+												)}
 											</div>
 										</div>
 									</CardContent>

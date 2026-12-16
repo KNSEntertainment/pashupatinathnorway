@@ -4,6 +4,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { hasAdminAccess } from "@/lib/roles";
 import connectDB from "@/lib/mongodb";
 import Attendance from "@/models/Attendance.Model";
+import EventRegistration from "@/models/EventRegistration.Model";
 import AuditLog from "@/models/AuditLog.Model";
 
 // DELETE - Clear all attendance records for an event
@@ -41,6 +42,10 @@ export async function DELETE(
 
     // Delete all attendance records for the event
     const deleteResult = await Attendance.deleteMany({ eventId: id });
+    await EventRegistration.updateMany(
+      { eventId: id },
+      { checkedIn: false, checkedInAt: null, checkedInBy: null }
+    );
 
     // Create audit log
     try {

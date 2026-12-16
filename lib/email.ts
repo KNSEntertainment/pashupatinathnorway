@@ -1,6 +1,8 @@
 import { Resend } from "resend";
+import QRCode from "qrcode";
 import { addEmailFooter } from "./emailUtils";
 import { buildGeneralMemberWelcomeEmailContent } from "./membership/welcomeEmailContent";
+import { buildEventPassQrPayload } from "./eventPass";
 
 // Create Resend client
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -2028,4 +2030,127 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 	}
 
 	return { userEmailSent, adminEmailSent, pujariEmailsSent };
+}
+
+export interface EventRegistrationEmailPayload {
+	name: string;
+	email: string;
+	registrationId: string;
+	checkInToken: string;
+	eventId: string;
+	eventName: string;
+	eventDate?: string;
+	eventTime?: string;
+	eventVenue?: string;
+	registrationType: "member" | "guest";
+	attendeeCount: number;
+	selectedFamilyMembers?: Array<{ name?: string; relationship?: string }>;
+	paymentAmount: number;
+	donationAmount: number;
+	paymentStatus: string;
+}
+
+export async function sendEventRegistrationConfirmationEmail(
+	payload: EventRegistrationEmailPayload
+): Promise<boolean> {
+	if (!payload.email) return false;
+	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+
+	const qrPayload = buildEventPassQrPayload({
+		registrationId: payload.registrationId,
+		eventId: payload.eventId,
+		checkInToken: payload.checkInToken,
+	});
+
+	const qrBuffer = await QRCode.toBuffer(qrPayload, {
+		type: "png",
+		width: 280,
+		margin: 2,
+		color: { dark: "#1c1917", light: "#ffffff" },
+	});
+
+	const formattedDate = payload.eventDate
+		? new Date(payload.eventDate).toLocaleDateString("en-GB", {
+				year: "numeric",
+				month: "short",
+				day: "numeric",
+		  })
+		: "TBA";
+
+	const totalAmount = (payload.paymentAmount || 0) + (payload.donationAmount || 0);
+	const familyNames = (payload.selectedFamilyMembers || [])
+		.map((fm) => (fm.relationship ? `${fm.name} (${fm.relationship})` : fm.name))
+		.filter(Boolean) as string[];
+
+	const familyHtml =
+		familyNames.length > 0
+			? `<tr><td style="padding:8px 0;color:#57534e;vertical-align:top;">Family Members</td><td style="padding:8px 0;font-weight:600;text-align:right;color:#1c1917;">${familyNames
+					.map((n) => escapeHtml(n))
+					.join("<br/>")}</td></tr>`
+			: "";
+
+	const html = `
+	<!DOCTYPE html>
+	<html>
+	<head><meta charset="utf-8" /></head>
+	<body style="font-family:Arial,sans-serif;color:#1c1917;background:#fafaf9;padding:20px;">
+		<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:12px;overflow:hidden;">
+			<div style="background:#CC0000;color:#ffffff;padding:24px;text-align:center;">
+				<h2 style="margin:0;font-size:20px;">Event Registration Confirmed</h2>
+				<p style="margin:6px 0 0;font-size:13px;opacity:0.95;">Pashupatinath Norway Temple</p>
+			</div>
+			<div style="padding:24px;font-size:14px;line-height:1.6;">
+				<p>Namaste <strong>${escapeHtml(payload.name)}</strong>,</p>
+				<p>Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. Please present the QR pass below at the temple entrance for quick check-in.</p>
+
+				<div style="text-align:center;margin:22px 0;padding:18px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:10px;">
+					<p style="margin:0 0 10px;font-size:13px;font-weight:700;color:#1c1917;text-transform:uppercase;letter-spacing:0.04em;">Check-In QR Pass</p>
+					<img src="cid:event-pass-qr" alt="Event Check-In QR Pass" width="220" height="220" style="display:block;margin:0 auto;border-radius:6px;background:#ffffff;padding:6px;border:1px solid #e7e5e4;" />
+					<p style="margin:10px 0 0;font-size:12px;color:#57534e;font-family:monospace;">Registration ID: ${escapeHtml(payload.registrationId)}</p>
+				</div>
+
+				<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
+					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Event</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventName)}</td></tr>
+					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Date &amp; Time</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(formattedDate)}${payload.eventTime ? ` · ${escapeHtml(payload.eventTime)}` : ""}</td></tr>
+					${payload.eventVenue ? `<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Venue</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventVenue)}</td></tr>` : ""}
+					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Registration Type</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;text-transform:capitalize;">${escapeHtml(payload.registrationType)}</td></tr>
+					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Attendees</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${payload.attendeeCount}</td></tr>
+					${familyHtml}
+					<tr><td style="padding:8px 0;color:#57534e;">Total Amount</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#CC0000;">${totalAmount} NOK (${escapeHtml(payload.paymentStatus)})</td></tr>
+				</table>
+
+				<p style="font-size:12px;color:#78716c;margin-top:18px;">Keep this email handy when arriving at the venue. Your QR code is also attached as a PNG image.</p>
+			</div>
+		</div>
+	</body>
+	</html>`;
+
+	const text = `Namaste ${payload.name},\n\nYour registration for ${payload.eventName} is confirmed!\nRegistration ID: ${payload.registrationId}\nDate: ${formattedDate}${payload.eventTime ? ` ${payload.eventTime}` : ""}${payload.eventVenue ? `\nVenue: ${payload.eventVenue}` : ""}\nType: ${payload.registrationType}\nAttendees: ${payload.attendeeCount}${familyNames.length > 0 ? `\nFamily Members: ${familyNames.join(", ")}` : ""}\nTotal Amount: ${totalAmount} NOK (${payload.paymentStatus})\n\nPlease show the attached QR code (event-pass-${payload.registrationId}.png) at the entrance for quick check-in.\n\nPashupatinath Norway Temple`;
+
+	try {
+		const { error } = await resend.emails.send({
+			from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+			to: [payload.email],
+			subject: `Event Pass & Confirmation: ${payload.eventName} (${payload.registrationId})`,
+			text,
+			html,
+			attachments: [
+				{
+					filename: `event-pass-${payload.registrationId}.png`,
+					content: qrBuffer,
+					contentType: "image/png",
+					contentId: "event-pass-qr",
+				},
+			],
+		});
+
+		if (error) {
+			console.error("[EventRegistrationEmail] Resend error:", error);
+			return false;
+		}
+		return true;
+	} catch (err) {
+		console.error("[EventRegistrationEmail] Failed sending confirmation email:", err);
+		return false;
+	}
 }

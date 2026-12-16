@@ -1,291 +1,133 @@
-import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
-import Membership from '@/models/Membership.Model';
-import Event from '@/models/Event.Model';
-import Attendance from '@/models/Attendance.Model';
-import { requireAdmin } from '@/lib/apiAuth';
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+import Membership from "@/models/Membership.Model";
+import connectDB from "@/lib/mongodb";
+import { requireAdmin } from "@/lib/apiAuth";
+import { performEventCheckIn } from "@/lib/attendanceCheckin";
 
 export async function GET(
-  request: NextRequest,
-  context: { params: Promise<{ membershipNumber: string }> }
+	request: NextRequest,
+	context: { params: Promise<{ membershipNumber: string }> }
 ) {
-  try {
-    const auth = await requireAdmin();
-    if (auth.response) return auth.response;
+	try {
+		const auth = await requireAdmin();
+		if (auth.response) return auth.response;
 
-    const { membershipNumber } = await context.params;
+		const { membershipNumber } = await context.params;
+		if (!membershipNumber) {
+			return NextResponse.json({ error: "Member identifier is required" }, { status: 400 });
+		}
 
-    if (!membershipNumber) {
-      return NextResponse.json(
-        { error: 'Personal number is required' },
-        { status: 400 }
-      );
-    }
+		await connectDB();
 
-    // Connect to database
-    if (mongoose.connection.readyState !== 1) {
-      await mongoose.connect(process.env.MONGODB_URI!);
-    }
+		let member = await Membership.findOne({ membershipId: membershipNumber });
+		if (!member && mongoose.Types.ObjectId.isValid(membershipNumber)) {
+			member = await Membership.findById(membershipNumber);
+		}
+		if (!member) {
+			member = await Membership.findOne({ personalNumber: membershipNumber });
+		}
 
-    // Find member by personal number
-    let member = null;
-    
-    try {
-      // Search by personal number directly
-      member = await Membership.findOne({ personalNumber: membershipNumber });
-      
-      console.log(`Searching for personal number: ${membershipNumber}`);
-      console.log(`Member found: ${member ? 'Yes' : 'No'}`);
-      
-      if (member) {
-        console.log(`Member details:`, {
-          _id: member._id,
-          personalNumber: member.personalNumber,
-          name: `${member.firstName} ${member.lastName}`,
-          email: member.email
-        });
-      }
-      
-    } catch (dbError) {
-      console.error("Database query failed:", dbError);
-      throw dbError;
-    }
+		if (!member) {
+			return NextResponse.json(
+				{
+					valid: false,
+					error: "Member not found",
+					timestamp: new Date().toISOString(),
+				},
+				{ status: 404 }
+			);
+		}
 
-    if (!member) {
-      return NextResponse.json(
-        { 
-          valid: false,
-          error: 'Member not found',
-          timestamp: new Date().toISOString()
-        },
-        { status: 404 }
-      );
-    }
+		const isActive = member.membershipStatus === "approved";
+		const issuedDate = new Date(member.createdAt);
+		const fullName = [member.firstName, member.middleName, member.lastName].filter(Boolean).join(" ");
 
-    // Check if membership is active
-    const isActive = member.membershipStatus === 'approved';
-    
-    // Membership never expires
-    const issuedDate = new Date(member.createdAt);
-    const isExpired = false;
-
-    // Generate verification response
-    const verificationData = {
-      valid: isActive,
-      member: {
-        memberId: member._id,
-        membershipNumber: member._id.toString().slice(-6).toUpperCase(),
-        personalNumber: member.personalNumber,
-        fullName: `${member.firstName} ${member.middleName || ''} ${member.lastName}`.trim(),
-        email: member.email,
-        phone: member.phone,
-        city: member.city,
-        membershipStatus: member.membershipStatus,
-        issuedDate: issuedDate.toISOString().split('T')[0],
-        photoUrl: member.profilePhoto || null
-      },
-      organization: {
-        name: "Pashupatinath Norway Temple",
-        location: "Oslo, Norway",
-        contact: "nepalihindusamfunn@gmail.com"
-      },
-      timestamp: new Date().toISOString(),
-      checks: {
-        isActive,
-        isExpired,
-        status: member.membershipStatus
-      }
-    };
-
-    return NextResponse.json(verificationData);
-
-  } catch (error) {
-    console.error('Verification error:', error);
-    return NextResponse.json(
-      { 
-        valid: false,
-        error: 'Internal server error',
-        details: error instanceof Error ? error.message : 'Unknown error occurred',
-        timestamp: new Date().toISOString()
-      },
-      { status: 500 }
-    );
-  }
+		return NextResponse.json({
+			valid: isActive,
+			member: {
+				memberId: member._id,
+				membershipNumber: member.membershipId || member._id.toString().slice(-6).toUpperCase(),
+				fullName,
+				email: member.email,
+				phone: member.phone,
+				city: member.city,
+				membershipStatus: member.membershipStatus,
+				issuedDate: issuedDate.toISOString().split("T")[0],
+				photoUrl: member.profilePhoto || null,
+			},
+			organization: {
+				name: "Pashupatinath Norway Temple",
+				location: "Oslo, Norway",
+				contact: "nepalihindusamfunn@gmail.com",
+			},
+			timestamp: new Date().toISOString(),
+			checks: {
+				isActive,
+				isExpired: false,
+				status: member.membershipStatus,
+			},
+		});
+	} catch (error) {
+		console.error("Verification error:", error);
+		return NextResponse.json(
+			{
+				valid: false,
+				error: "Internal server error",
+				details: error instanceof Error ? error.message : "Unknown error occurred",
+				timestamp: new Date().toISOString(),
+			},
+			{ status: 500 }
+		);
+	}
 }
 
 export async function POST(
-  request: NextRequest,
-  context: { params: Promise<{ membershipNumber: string }> }
+	request: NextRequest,
+	context: { params: Promise<{ membershipNumber: string }> }
 ) {
-  try {
-    const auth = await requireAdmin();
-    if (auth.response) return auth.response;
+	try {
+		const auth = await requireAdmin();
+		if (auth.response) return auth.response;
 
-    const { membershipNumber } = await context.params;
-    const { eventId, markedBy, notes, scannerName, scannerRole } = await request.json();
+		const { membershipNumber } = await context.params;
+		const { eventId, markedBy, notes, scannerName, scannerRole } = await request.json();
 
-    if (!membershipNumber) {
-      return NextResponse.json(
-        { error: 'Personal number is required' },
-        { status: 400 }
-      );
-    }
+		if (!membershipNumber) {
+			return NextResponse.json({ error: "Member identifier is required" }, { status: 400 });
+		}
 
-    if (!eventId || !markedBy) {
-      return NextResponse.json(
-        { error: 'Event ID and marked by are required for attendance' },
-        { status: 400 }
-      );
-    }
+		if (!eventId) {
+			return NextResponse.json({ error: "Event ID is required for attendance" }, { status: 400 });
+		}
 
-    // Connect to database
-    if (mongoose.connection.readyState !== 1) {
-      await mongoose.connect(process.env.MONGODB_URI!);
-    }
+		await connectDB();
 
-    // Find member by personal number
-    const member = await Membership.findOne({ personalNumber: membershipNumber });
-    
-    if (!member) {
-      return NextResponse.json(
-        { error: 'Member not found' },
-        { status: 404 }
-      );
-    }
+		const isObjectId = mongoose.Types.ObjectId.isValid(membershipNumber);
+		const result = await performEventCheckIn(
+			{
+				eventId,
+				memberId: isObjectId ? membershipNumber : undefined,
+				membershipId: !isObjectId ? membershipNumber : undefined,
+				personalNumber: !isObjectId && /^\d{11}$/.test(membershipNumber) ? membershipNumber : undefined,
+			},
+			{
+				markedBy: markedBy || auth.session?.user?.id || "attendance-scanner",
+				scannerName: scannerName || auth.session?.user?.name || auth.session?.user?.email || "Admin",
+				scannerRole: scannerRole || auth.session?.user?.role || "admin",
+				notes,
+			}
+		);
 
-    // Check if membership is active
-    const isActive = member.membershipStatus === 'approved';
-    
-    if (!isActive) {
-      return NextResponse.json(
-        { error: 'Membership is not active' },
-        { status: 403 }
-      );
-    }
-
-    // Find event
-    const event = await Event.findById(eventId);
-    
-    if (!event) {
-      return NextResponse.json(
-        { error: 'Event not found' },
-        { status: 404 }
-      );
-    }
-
-    // Check if attendance is enabled for this event
-    if (!event.enableAttendance) {
-      return NextResponse.json(
-        { error: 'Attendance tracking is not enabled for this event' },
-        { status: 400 }
-      );
-    }
-
-    // Check if attendance is active
-    if (event.attendanceStatus !== 'active') {
-      return NextResponse.json(
-        { error: 'Attendance is not currently active for this event' },
-        { status: 400 }
-      );
-    }
-
-    // Check if member already marked attendance
-    const existingAttendance = await Attendance.findOne({
-      eventId: eventId,
-      memberId: member._id
-    });
-
-    if (existingAttendance) {
-      return NextResponse.json(
-        { 
-          error: 'Attendance already marked',
-          alreadyMarked: true,
-          checkInTime: existingAttendance.checkInTime,
-          member: {
-            fullName: member.fullName || `${member.firstName} ${member.lastName}`,
-            email: member.email,
-            personalNumber: member.personalNumber
-          }
-        },
-        { status: 409 }
-      );
-    }
-
-    // Check max attendees limit
-    if (event.maxAttendees) {
-      const currentAttendanceCount = await Attendance.countDocuments({ eventId });
-      if (currentAttendanceCount >= event.maxAttendees) {
-        return NextResponse.json(
-          { error: 'Event has reached maximum capacity' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Create attendance record
-    const attendance = new Attendance({
-      eventId: eventId,
-      memberId: member._id,
-      memberPersonalNumber: membershipNumber,
-      memberName: `${member.firstName} ${member.middleName || ''} ${member.lastName}`.trim(),
-      memberEmail: member.email,
-      markedBy: markedBy,
-      scannerName: scannerName,
-      scannerRole: scannerRole,
-      notes: notes || ''
-    });
-
-    await attendance.save();
-
-    // Return member verification data along with attendance confirmation
-    const issuedDate = new Date(member.createdAt);
-
-    return NextResponse.json({
-      success: true,
-      message: 'Attendance marked successfully',
-      attendance: {
-        id: attendance._id,
-        memberName: attendance.memberName,
-        checkInTime: attendance.checkInTime,
-        eventName: event.eventname
-      },
-      member: {
-        memberId: member._id,
-        membershipNumber: member._id.toString().slice(-6).toUpperCase(),
-        personalNumber: member.personalNumber,
-        fullName: `${member.firstName} ${member.middleName || ''} ${member.lastName}`.trim(),
-        email: member.email,
-        phone: member.phone,
-        city: member.city,
-        membershipStatus: member.membershipStatus,
-        issuedDate: issuedDate.toISOString().split('T')[0],
-        photoUrl: member.profilePhoto || null
-      },
-      event: {
-        id: event._id,
-        name: event.eventname,
-        date: event.eventdate,
-        venue: event.eventvenue
-      }
-    });
-
-  } catch (error) {
-    console.error('Attendance marking error:', error);
-    
-    // Handle duplicate key error (already marked attendance)
-    if (error instanceof Error && error.message.includes('duplicate key')) {
-      return NextResponse.json(
-        { error: 'Attendance already marked for this member' },
-        { status: 409 }
-      );
-    }
-
-    return NextResponse.json(
-      { 
-        error: 'Internal server error',
-        details: error instanceof Error ? error.message : 'Unknown error occurred'
-      },
-      { status: 500 }
-    );
-  }
+		return NextResponse.json(result.payload, { status: result.status });
+	} catch (error) {
+		console.error("Attendance marking error:", error);
+		return NextResponse.json(
+			{
+				error: "Internal server error",
+				details: error instanceof Error ? error.message : "Unknown error occurred",
+			},
+			{ status: 500 }
+		);
+	}
 }

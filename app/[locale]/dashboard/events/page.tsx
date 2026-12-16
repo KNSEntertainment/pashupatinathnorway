@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Calendar, MapPin, Clock, Plus, Edit, Trash2, Search } from "lucide-react";
+import React, { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { Calendar, MapPin, Clock, Plus, Edit, Trash2, Search, Users } from "lucide-react";
 import Image from "next/image";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
@@ -11,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import EventForm from "@/components/EventForm";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import LinkifiedText from "@/components/ui/LinkifiedText";
+import { hasAdminAccess } from "@/lib/roles";
 
 interface Event {
 	_id: string;
@@ -39,7 +43,13 @@ interface Event {
 }
 
 export default function EventsManagementPage() {
+	const params = useParams();
+	const locale = typeof params?.locale === "string" ? params.locale : "en";
+	const { data: session } = useSession();
+	const canViewRegistrations = hasAdminAccess(session?.user?.role);
+
 	const [events, setEvents] = useState<Event[]>([]);
+	const [registrationCounts, setRegistrationCounts] = useState<Record<string, number>>({});
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [searchTerm, setSearchTerm] = useState("");
@@ -47,11 +57,7 @@ export default function EventsManagementPage() {
 	const [showEventForm, setShowEventForm] = useState(false);
 	const [editingEvent, setEditingEvent] = useState<Event | null>(null);
 
-	useEffect(() => {
-		fetchEvents();
-	}, []);
-
-	const fetchEvents = async () => {
+	const fetchEvents = useCallback(async () => {
 		try {
 			setLoading(true);
 			const response = await fetch("/api/events", { cache: "no-store" });
@@ -68,7 +74,36 @@ export default function EventsManagementPage() {
 		} finally {
 			setLoading(false);
 		}
-	};
+	}, []);
+
+	const fetchRegistrationCounts = useCallback(async () => {
+		if (!canViewRegistrations) return;
+		try {
+			const response = await fetch("/api/event-registration", { cache: "no-store" });
+			if (!response.ok) return;
+			const regs = await response.json();
+			if (!Array.isArray(regs)) return;
+			const counts: Record<string, number> = {};
+			for (const reg of regs) {
+				if (reg.registrationStatus === "cancelled") continue;
+				const evId = typeof reg.eventId === "object" && reg.eventId !== null ? reg.eventId._id : reg.eventId;
+				if (evId) {
+					counts[evId] = (counts[evId] || 0) + (reg.attendeeCount || 1);
+				}
+			}
+			setRegistrationCounts(counts);
+		} catch {
+			// Non-blocking: counts remain hidden if unavailable
+		}
+	}, [canViewRegistrations]);
+
+	useEffect(() => {
+		fetchEvents();
+	}, [fetchEvents]);
+
+	useEffect(() => {
+		fetchRegistrationCounts();
+	}, [fetchRegistrationCounts]);
 
 	const filteredEvents = events.filter((event) => {
 		const matchesSearch = event.eventname.toLowerCase().includes(searchTerm.toLowerCase()) || event.eventvenue.toLowerCase().includes(searchTerm.toLowerCase());
@@ -158,10 +193,20 @@ export default function EventsManagementPage() {
 							</Button>
 						</div>
 					</div>
-					<Button onClick={() => setShowEventForm(true)} className="bg-brand_secondary hover:bg-red-800">
-						<Plus className="w-4 h-4 mr-2" />
-						Add Event
-					</Button>
+					<div className="flex items-center gap-2">
+						{canViewRegistrations && (
+							<Button asChild variant="outline">
+								<Link href={`/${locale}/dashboard/event-registrations`}>
+									<Users className="w-4 h-4 mr-2" />
+									All Registrations
+								</Link>
+							</Button>
+						)}
+						<Button onClick={() => setShowEventForm(true)} className="bg-brand_secondary hover:bg-red-800">
+							<Plus className="w-4 h-4 mr-2" />
+							Add Event
+						</Button>
+					</div>
 				</div>
 
 				{/* Events Table */}
@@ -176,6 +221,7 @@ export default function EventsManagementPage() {
 									<TableHead className="font-semibold text-gray-900">Venue</TableHead>
 									<TableHead className="font-semibold text-gray-900">Festival</TableHead>
 									<TableHead className="font-semibold text-gray-900">Pricing</TableHead>
+									{canViewRegistrations && <TableHead className="font-semibold text-gray-900">Registrations</TableHead>}
 									<TableHead className="font-semibold text-gray-900">Status</TableHead>
 									<TableHead className="font-semibold text-gray-900 text-right">Actions</TableHead>
 								</TableRow>
@@ -241,6 +287,16 @@ export default function EventsManagementPage() {
 												<span className="text-sm text-gray-500">Free</span>
 											)}
 										</TableCell>
+										{canViewRegistrations && (
+											<TableCell>
+												<Button asChild variant="outline" size="sm" className="gap-1.5 tabular-nums">
+													<Link href={`/${locale}/dashboard/event-registrations?eventId=${event._id}`}>
+														<Users className="w-3.5 h-3.5" />
+														{registrationCounts[event._id] || 0}
+													</Link>
+												</Button>
+											</TableCell>
+										)}
 										<TableCell>{getStatusBadge(event.eventdate)}</TableCell>
 										<TableCell className="text-right">
 											<div className="flex items-center gap-2 justify-end">

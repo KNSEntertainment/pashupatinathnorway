@@ -7,6 +7,8 @@ import Donation from "@/models/Donation.Model";
 import Income from "@/models/Income.Model";
 import mongoose from "mongoose";
 import { requireAdmin } from "@/lib/apiAuth";
+import { generateCheckInToken, generateRegistrationCode } from "@/lib/eventPass";
+import { sendEventRegistrationConfirmationEmail } from "@/lib/email";
 
 export async function GET(request: Request) {
 	try {
@@ -21,6 +23,9 @@ export async function GET(request: Request) {
 		const query: Record<string, unknown> = {};
 		
 		if (eventId) {
+			if (!mongoose.Types.ObjectId.isValid(eventId)) {
+				return NextResponse.json({ error: "Invalid event ID" }, { status: 400 });
+			}
 			query.eventId = new mongoose.Types.ObjectId(eventId);
 		}
 		
@@ -29,6 +34,7 @@ export async function GET(request: Request) {
 		}
 		
 		const registrations = await EventRegistration.find(query)
+			.select("-checkInToken")
 			.populate('eventId', 'eventname eventdate memberPrice guestPrice')
 			.populate('membershipRef', 'firstName lastName email membershipId')
 			.sort({ createdAt: -1 });
@@ -146,9 +152,14 @@ export async function POST(request: Request) {
 			membershipRef = membership._id;
 		}
 		
-		// Create registration
+		// Create registration with safe opaque registrationId + checkInToken
+		const generatedRegistrationId = generateRegistrationCode();
+		const generatedCheckInToken = generateCheckInToken();
+
 		const registrationData: Record<string, unknown> = {
 			eventId: eventObjectId,
+			registrationId: generatedRegistrationId,
+			checkInToken: generatedCheckInToken,
 			registrationType,
 			userId: userId ? new mongoose.Types.ObjectId(userId) : null,
 			membershipRef,
@@ -161,8 +172,6 @@ export async function POST(request: Request) {
 			donationAmount,
 			paymentAmount,
 			paymentStatus: totalPayment > 0 ? "pending" : "free",
-			// Add unique registration ID to avoid MongoDB duplicate key conflicts
-			registrationId: `REG_${Date.now()}_${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
 		};
 		
 		// Only set membershipId for members, not for guests
@@ -218,10 +227,34 @@ export async function POST(request: Request) {
 		}
 		
 		const populatedRegistration = await EventRegistration.findById(registration._id)
-			.populate('eventId', 'eventname eventdate memberPrice guestPrice')
+			.populate('eventId', 'eventname eventdate eventtime eventvenue memberPrice guestPrice')
 			.populate('membershipRef', 'firstName lastName email membershipId');
-		
-		return NextResponse.json(populatedRegistration, { status: 201 });
+
+		let emailSent = false;
+		try {
+			emailSent = await sendEventRegistrationConfirmationEmail({
+				name,
+				email,
+				registrationId: generatedRegistrationId,
+				checkInToken: generatedCheckInToken,
+				eventId: event._id.toString(),
+				eventName: event.eventname,
+				eventDate: event.eventdate ?? undefined,
+				eventTime: event.eventtime ?? undefined,
+				eventVenue: event.eventvenue ?? undefined,
+				registrationType: registrationType === "member" ? "member" : "guest",
+				attendeeCount,
+				selectedFamilyMembers,
+				paymentAmount,
+				donationAmount,
+				paymentStatus: totalPayment > 0 ? "pending" : "free",
+			});
+		} catch (emailErr) {
+			console.error("Failed to send event registration QR email:", emailErr);
+		}
+
+		const responseObj = populatedRegistration?.toObject ? populatedRegistration.toObject() : populatedRegistration;
+		return NextResponse.json({ ...responseObj, emailSent }, { status: 201 });
 	} catch (error) {
 		console.error("Error creating registration:", error);
 		return NextResponse.json({ error: "Failed to create registration" }, { status: 500 });
@@ -230,12 +263,15 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
 	try {
+		const auth = await requireAdmin();
+		if (auth.response) return auth.response;
+
 		await connectDB();
 		const body = await request.json();
 		const { id, ...updateData } = body;
 		
-		if (!id) {
-			return NextResponse.json({ error: "Registration ID is required" }, { status: 400 });
+		if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+			return NextResponse.json({ error: "Valid registration ID is required" }, { status: 400 });
 		}
 		
 		// Convert eventId to ObjectId if present
@@ -268,12 +304,15 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
 	try {
+		const auth = await requireAdmin();
+		if (auth.response) return auth.response;
+
 		await connectDB();
 		const { searchParams } = new URL(request.url);
 		const id = searchParams.get('id');
 		
-		if (!id) {
-			return NextResponse.json({ error: "Registration ID is required" }, { status: 400 });
+		if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+			return NextResponse.json({ error: "Valid registration ID is required" }, { status: 400 });
 		}
 		
 		const registration = await EventRegistration.findByIdAndDelete(id);

@@ -12,6 +12,8 @@ import Image from "next/image";
 interface RegistrationData {
   _id?: string;
   registrationId?: string;
+  checkInToken?: string;
+  emailSent?: boolean;
   eventId: string | { _id: string; eventname: string };
   name: string;
   email: string;
@@ -39,33 +41,35 @@ export default function RegisterPage() {
 
   const generateQRCode = async () => {
     try {
-      // Create QR code data with registration information
-      const qrData = {
-        registrationId: registrationData?.registrationId || (registrationData?._id ? `REG_${registrationData._id.toString().slice(-8)}` : 'N/A'),
-        eventId: typeof registrationData?.eventId === 'object' ? registrationData.eventId?._id : registrationData?.eventId,
-        eventName: typeof registrationData?.eventId === 'object' && registrationData.eventId?.eventname 
-          ? registrationData.eventId.eventname 
-          : 'Event',
-        attendeeName: registrationData?.name || 'N/A',
-        attendeeEmail: registrationData?.email || 'N/A',
-        attendeeCount: registrationData?.attendeeCount || 1,
-        registrationType: registrationData?.registrationType || 'guest',
-        timestamp: new Date().toISOString()
-      };
+      const regId =
+        registrationData?.registrationId ||
+        (registrationData?._id ? `REG_${registrationData._id.toString().slice(-8)}` : "");
+      const resolvedEventId =
+        typeof registrationData?.eventId === "object"
+          ? registrationData.eventId?._id
+          : registrationData?.eventId;
 
-      // Convert to JSON string for QR code
-      const qrString = JSON.stringify(qrData);
-      
-      // Generate QR code as data URL
+      if (!regId) return;
+
+      // Safe PII-free event pass QR payload
+      const qrString = registrationData?.checkInToken
+        ? JSON.stringify({
+            type: "event_pass",
+            registrationId: regId,
+            eventId: resolvedEventId || "",
+            token: registrationData.checkInToken,
+          })
+        : regId;
+
       const qrCodeDataUrl = await QRCode.toDataURL(qrString, {
-        width: 200,
+        width: 240,
         margin: 2,
         color: {
-          dark: '#000000',
-          light: '#FFFFFF'
-        }
+          dark: "#1c1917",
+          light: "#FFFFFF",
+        },
       });
-      
+
       setQrCodeUrl(qrCodeDataUrl);
     } catch (error) {
       console.error("Error generating QR code:", error);
@@ -97,7 +101,9 @@ export default function RegisterPage() {
               Registration Successful!
             </h1>
             <p className="text-stone-600 mb-4 sm:mb-8 text-sm sm:text-base">
-              Thank you for registering for this event. We&apos;ve received your registration and will send you a confirmation email shortly.
+              {registrationData?.emailSent
+                ? `Thank you for registering. We have sent a confirmation email with your QR pass to ${registrationData.email}.`
+                : "Thank you for registering. Please save or download your check-in QR pass below."}
             </p>
             
             <div className="bg-stone-50/70 border border-stone-200 rounded-lg p-4 sm:p-6 mb-4 sm:mb-8 text-left">
@@ -143,9 +149,18 @@ export default function RegisterPage() {
                       alt="Registration QR Code" 
                       width={192}
                       height={192}
-                      className="w-28 h-28 sm:w-48 sm:h-48"
+                      className="w-36 h-36 sm:w-48 sm:h-48"
                     />
                   </div>
+                </div>
+                <div className="mb-3">
+                  <a
+                    href={qrCodeUrl}
+                    download={`event-pass-${registrationData?.registrationId || "ticket"}.png`}
+                    className="inline-flex items-center justify-center px-4 py-2 rounded-lg border border-stone-200 bg-white text-sm font-medium text-stone-800 hover:bg-stone-100 transition-colors"
+                  >
+                    Download QR Pass
+                  </a>
                 </div>
                 <p className="text-sm text-stone-500 px-2">
                   Save this QR code or take a screenshot for easy access at the event

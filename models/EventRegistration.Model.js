@@ -7,6 +7,14 @@ const EventRegistrationSchema = new mongoose.Schema(
 			ref: "Event",
 			required: true,
 		},
+		registrationId: {
+			type: String,
+			unique: true,
+			sparse: true,
+		},
+		checkInToken: {
+			type: String,
+		},
 		registrationType: {
 			type: String,
 			enum: ["member", "guest"],
@@ -64,6 +72,16 @@ const EventRegistrationSchema = new mongoose.Schema(
 			enum: ["registered", "cancelled"],
 			default: "registered",
 		},
+		checkedIn: {
+			type: Boolean,
+			default: false,
+		},
+		checkedInAt: {
+			type: Date,
+		},
+		checkedInBy: {
+			type: String,
+		},
 	},
 	{
 		timestamps: true,
@@ -73,5 +91,9 @@ const EventRegistrationSchema = new mongoose.Schema(
 // Compound index to prevent duplicate registrations
 EventRegistrationSchema.index({ eventId: 1, membershipId: 1 }, { unique: true, sparse: true });
 EventRegistrationSchema.index({ eventId: 1, email: 1 }, { unique: true, sparse: true });
+
+if (mongoose.models.EventRegistration && !mongoose.models.EventRegistration.schema.path("checkInToken")) {
+	mongoose.deleteModel("EventRegistration");
+}
 
 export default mongoose.models.EventRegistration || mongoose.model("EventRegistration", EventRegistrationSchema);

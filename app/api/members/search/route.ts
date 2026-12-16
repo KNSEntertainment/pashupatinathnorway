@@ -4,62 +4,62 @@ import Membership from "@/models/Membership.Model";
 import { requireAdmin } from "@/lib/apiAuth";
 
 export async function GET(request: NextRequest) {
-  try {
-    const auth = await requireAdmin();
-    if (auth.response) return auth.response;
+	try {
+		const auth = await requireAdmin();
+		if (auth.response) return auth.response;
 
-    const { searchParams } = new URL(request.url);
-    const query = searchParams.get("query");
+		const { searchParams } = new URL(request.url);
+		const query = searchParams.get("query");
 
-    if (!query || query.trim() === "") {
-      return NextResponse.json({ members: [] });
-    }
+		if (!query || query.trim() === "") {
+			return NextResponse.json({ members: [] });
+		}
 
-    await connectMongoDB();
+		await connectMongoDB();
 
-    // Escape regex special characters to prevent ReDoS and wildcard dumps
-    const escapedQuery = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const searchRegex = new RegExp(escapedQuery, "i");
-    
-    const members = await Membership.find({
-      $or: [
-        { firstName: searchRegex },
-        { lastName: searchRegex },
-        { fullName: searchRegex },
-        { email: searchRegex },
-        { phone: searchRegex },
-        { personalNumber: searchRegex }
-      ],
-      membershipStatus: "approved" // Only return active members
-    })
-    .select("firstName lastName fullName email phone personalNumber membershipStatus createdAt")
-    .limit(20) // Limit results to 20 for performance
-    .sort({ fullName: 1 });
+		// Escape regex special characters to prevent ReDoS and wildcard dumps
+		const escapedQuery = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		const searchRegex = new RegExp(escapedQuery, "i");
 
-    // Format the response
-    const formattedMembers = members.map(member => ({
-      _id: member._id.toString(),
-      fullName: member.fullName || `${member.firstName} ${member.lastName}`,
-      email: member.email,
-      phone: member.phone,
-      personalNumber: member.personalNumber,
-      membershipStatus: member.membershipStatus,
-      createdAt: member.createdAt
-    }));
+		const members = await Membership.find({
+			$or: [
+				{ firstName: searchRegex },
+				{ lastName: searchRegex },
+				{ fullName: searchRegex },
+				{ email: searchRegex },
+				{ phone: searchRegex },
+				{ membershipId: searchRegex },
+			],
+			membershipStatus: "approved",
+		})
+			.select("firstName middleName lastName fullName email phone membershipId membershipStatus createdAt")
+			.limit(20)
+			.sort({ firstName: 1, lastName: 1 });
 
-    return NextResponse.json({ 
-      success: true,
-      members: formattedMembers 
-    });
+		const formattedMembers = members.map((member) => ({
+			_id: member._id.toString(),
+			membershipId: member.membershipId,
+			fullName:
+				member.fullName ||
+				[member.firstName, member.middleName, member.lastName].filter(Boolean).join(" "),
+			email: member.email,
+			phone: member.phone,
+			membershipStatus: member.membershipStatus,
+			createdAt: member.createdAt,
+		}));
 
-  } catch (error) {
-    console.error("Error searching members:", error);
-    return NextResponse.json(
-      { 
-        success: false,
-        error: "Failed to search members" 
-      },
-      { status: 500 }
-    );
-  }
+		return NextResponse.json({
+			success: true,
+			members: formattedMembers,
+		});
+	} catch (error) {
+		console.error("Error searching members:", error);
+		return NextResponse.json(
+			{
+				success: false,
+				error: "Failed to search members",
+			},
+			{ status: 500 }
+		);
+	}
 }

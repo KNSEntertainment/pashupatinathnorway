@@ -6,6 +6,7 @@ import Membership from "@/models/Membership.Model";
 import mongoose from "mongoose";
 import { requireAuthenticatedMember } from "@/lib/apiAuth";
 import { hasAdminAccess } from "@/lib/roles";
+import { generateCheckInToken, generateRegistrationCode } from "@/lib/eventPass";
 
 // Define interfaces for better type safety
 interface PopulatedEventRegistration {
@@ -28,6 +29,9 @@ interface PopulatedEventRegistration {
   paymentStatus: string;
   attendeeCount: number;
   registrationId: string;
+  checkInToken?: string;
+  checkedIn?: boolean;
+  checkedInAt?: Date;
   createdAt: Date;
   membershipRef?: {
     firstName: string;
@@ -89,13 +93,29 @@ export async function GET(request: Request) {
     // Fetch user's registrations
     const userRegistrations = await EventRegistration.find({
       $or: [
-        { "membershipRef.email": email },
+        { membershipRef: membership._id },
         { email: email }
       ]
     })
     .populate('eventId', 'eventname eventdate eventtime eventvenue eventdescription eventposterUrl memberPrice guestPrice maxAttendees registrationDeadline')
     .populate('membershipRef', 'firstName lastName email membershipId')
     .sort({ createdAt: -1 });
+
+    // Backfill registrationId and checkInToken for legacy active registrations
+    for (const reg of userRegistrations) {
+      let dirty = false;
+      if (!reg.registrationId) {
+        reg.registrationId = generateRegistrationCode();
+        dirty = true;
+      }
+      if (!reg.checkInToken) {
+        reg.checkInToken = generateCheckInToken();
+        dirty = true;
+      }
+      if (dirty) {
+        await reg.save();
+      }
+    }
 
     // Categorize events
     const now = new Date();

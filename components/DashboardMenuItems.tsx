@@ -66,6 +66,7 @@ export const menuCategories: MenuCategory[] = [
 		icon: PartyPopper,
 		items: [
 			{ id: "events", label: "Events", icon: BookImage, color: "bg-pink-600", href: "/en/dashboard/events", role: "admin" },
+			{ id: "event-registrations", label: "Event Registrations", icon: ClipboardList, color: "bg-amber-600", href: "/en/dashboard/event-registrations", role: "admin" },
 			{ id: "festivals", label: "Festivals", icon: PartyPopper, color: "bg-pink-600", href: "/en/dashboard/festivals", role: "admin" },
 			{ id: "rituals", label: "Rituals", icon: Flame, color: "bg-orange-600", href: "/en/dashboard/rituals", role: "admin" },
 			{ id: "causes", label: "Causes", icon: Heart, color: "bg-blue-600", href: "/en/dashboard/causes", role: "admin" },
