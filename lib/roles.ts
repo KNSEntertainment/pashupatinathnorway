@@ -254,6 +254,7 @@ const RESTRICTED_MEMBERSHIP_DASHBOARD_PREFIXES = [
 	"/dashboard/memberships",
 	"/dashboard/brreg-verification",
 	"/dashboard/bulk-upload",
+	"/dashboard/voting",
 ];
 
 const TREASURER_ALLOWED_DASHBOARD_PREFIXES = [

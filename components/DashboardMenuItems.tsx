@@ -1,4 +1,4 @@
-import { BookImage, Settings, Book, User, Bell, Users, Mail, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag, CalendarClock, ClipboardList } from "lucide-react";
+import { BookImage, Settings, Book, User, Bell, Users, Mail, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag, CalendarClock, ClipboardList, Vote } from "lucide-react";
 import type { DashboardMenuRole } from "@/lib/roles";
 
 export interface MenuItem {
@@ -29,6 +29,15 @@ export const menuCategories: MenuCategory[] = [
 			{ id: "birthdays", label: "Birthdays", icon: Gift, color: "bg-pink-500", href: "/en/dashboard/birthdays", role: "admin" },
 		],
 		role: "admin"
+	},
+	{
+		id: "voting",
+		title: "Voting & Elections",
+		icon: Vote,
+		items: [
+			{ id: "elections", label: "Elections & Voting", icon: Vote, color: "bg-brand_secondary", href: "/en/dashboard/voting", role: "admin_only" },
+		],
+		role: "admin_only"
 	},
 	{
 		id: "financials",

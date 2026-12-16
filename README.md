@@ -6,16 +6,46 @@ A multilingual community, temple services, membership, and financial management 
 
 The platform serves temple devotees, members, Pujaris, and administrators in Norway across three languages (**English**, **Nepali**, and **Norwegian**), providing:
 
-- **Temple & Booking Services** - Online Puja, Temple Hall, and Combined bookings with slot availability, Stripe checkout, Pujari assignment/availability, and OTP-verified self-service cancellation.
-- **Membership & BRREG Verification** - Adult (`General`, `Active`, `Executive`, `Advisor`) and `Children` (under 15) memberships, age-out promotion, Brønnøysundregistrene (BRREG) verification dashboard, CSV/Excel exports, and member portal (ID card, events, publications, account deletion OTP).
-- **Financial Management** - Budgets, Income, Expenses, Donations (including bulk upload & tax deduction reports), Event Financials, and Executive financial summaries.
-- **Communication & Notices** - Targeted member broadcasts (with scheduling and filtering), Notices with photo lightbox and `.ics` calendar export, Contact Messages, and Newsletter Subscribers.
-- **Content & Activities** - Hero slides, About Us, Mission & Vision, Values, Publications, Store Products, Events, Festivals, Rituals, and Causes.
+- **Temple & Booking Services** - Online Puja, Temple Hall, and Combined bookings with slot availability, Stripe checkout, automatic income sync, Pujari assignment/availability, and OTP-verified self-service cancellation.
+- **Membership, Children & BRREG Verification** - Adult (`General`, `Active`, `Executive`, `Advisor`) and `Children` (under 15, with parent SMS-OTP verification) memberships, age-out promotion, Brønnøysundregistrene (BRREG) verification dashboard, CSV/Excel exports, and member portal (ID card with offline PWA cache, events, publications, account deletion OTP).
+- **Tenure Voting & Elections** - End-to-end automated election platform (`draft` → `nomination` → `voting` → `closed` → `results_published`), self-nomination & admin review, strict secret ballots (session login + email OTP for all adult members), sealed tallies, tie-break resolution, 1-click board handover, and configurable PDF voter rolls.
+- **Event QR Passes & Attendance** - Event registration QR passes (emailed & available in My Events), unified QR/walk-in check-in scanner, and live headcount tracking across all dashboard staff roles.
+- **Financial Management** - Budgets, Income, Expenses, Donations (Stripe & Vipps checkout/webhooks, bulk upload & tax deduction reports), Event Financials, and Executive financial summaries.
+- **Communication, PWA & Content** - Targeted member broadcasts, Notices with photo lightbox, clickable links, and `.ics` calendar export, Contact Messages, Newsletter Subscribers, Hero/About/Events/Festivals/Rituals/Causes/Store, and installable PWA with iOS-style mobile quick navigation.
 - **Role-Based Access Control (RBAC)** - Single-source-of-truth role system (`admin`, `post`, `treasurer`, `web_update`, `user`, `member`).
 
 ---
 
-## Recent Changes (Past 7 Days: Dec 4 – Dec 9, 2026)
+## Recent Changes (Dec 16, 2026)
+
+### 1. Tenure Voting & Elections System
+- **Dedicated Admin, Member & Public Portals**:
+  - Added **Voting & Elections** (`/[locale]/dashboard/voting`, restricted to `admin`), **Voting** in the Member Portal (`/[locale]/profile/voting`), and a public **Email-OTP Voting Portal** (`/[locale]/vote`) so `General` members (without login passwords) and all approved adult members can participate.
+- **End-to-End Automated Lifecycle**:
+  - Supports scheduled or manual phases (`draft` → `nomination` → `voting` → `closed` → `results_published` → `archived`), 1-click standard temple board template (`STANDARD_BOARD_POSITIONS`), self-nominations with admin approval queue + direct admin candidate additions, and 1-click voter email broadcasts (`/api/elections/[id]/notify`).
+  - **Strict Secret Ballot & Anti-Cheating Hardening**: Separates `VoterParticipation` (unique `{ electionId, memberId }` index) from anonymous `Vote` records, seals candidate tallies until voting closes, enforces atomic OTP attempt limits (`ElectionOtp`), requires private 11-digit personal number disambiguation for shared household emails (`selectSharedEmailVoter`), and defaults to one active nomination per candidate.
+  - **1-Click Board Transition & Voters List PDF**: Automatically archives outgoing `Executive`/`Advisor` board members into `ManagementHistory` and promotes elected winners (`/api/elections/[id]/transition-board`), plus generates configurable official **Voters List PDFs** (`lib/votersListPdf.ts`, `lib/votersList.ts`, `/api/elections/[id]/voters`) filtered by membership type, ballot status, and BRREG verification, with optional AGM check-in signature columns.
+
+### 2. Event QR Passes & Role-Wide Attendance
+- **Event Check-In Passes**: Added HMAC-verified Event Registration QR passes (`lib/eventPass.ts`), automatic QR pass emails (`lib/email.ts`), QR ticket display in `/profile/my-events` & `/dashboard/my-events`, and `/dashboard/event-registrations` (`EventRegistrationsManager.tsx`).
+- **Unified Attendance Scanner & Cross-Role Access**: Added `lib/attendanceCheckin.ts` and `/api/attendance/checkin` supporting Event QR passes, Member ID Card QRs, pre-registered attendee lists, and walk-in member search. Moved **Attendance** under **Events & Activities** (`DashboardMenuItems.tsx`) and enabled `/dashboard/attendance` for all dashboard staff roles (`admin`, `post`, `treasurer`, `web_update`) via `canAccessAttendance()` / `requireAttendanceAccess()`.
+
+### 3. Parent-Verified Child Membership & Shared-Email Resets
+- Added SMS-OTP verified child registration for parents (`/api/membership/parent-child/request-otp`, `verify-otp`, `/api/membership/parent-child`, `lib/membership/parentVerification.ts`, `useParentAddChild.ts`).
+- Added shared-email disambiguation for password resets (`selectMatchingMemberForReset` in `lib/membership/rules.ts`).
+
+### 4. Vipps Donations, Booking Income Sync & Communication Auth
+- Updated Vipps donation webhook, capture, payment-status sync, confirmation emails (`lib/vippsDonation.ts`), and enhanced `/dashboard/donations` details view.
+- Added idempotent booking-to-income synchronization (`lib/bookingIncomeSync.ts`, `lib/bookingIncomeSpec.ts`).
+- Secured `/api/contact` and `/api/contact/[id]` with `requireCommunicationAccess()`.
+
+### 5. PWA, Mobile Quick Nav & Content Improvements
+- Added installable **PWA** support (`app/manifest.ts`, `public/sw.js`, `PwaProvider.tsx`, `PwaInstallBanner.tsx`, `/offline`, `/quick` Quick Access Hub, offline Member ID card caching in `lib/pwaMemberCardCache.ts`) and iOS-style bottom `MobileQuickNav.tsx`.
+- Added automatic clickable URLs in notices & events (`LinkifiedText.tsx`), festival attachment helpers (`lib/attachEventFestivals.js`), and Hero/About/Events timeline refinements.
+
+---
+
+## Earlier Changes (Dec 4 – Dec 15, 2026)
 
 ### 1. Role-Based Access Control (RBAC) & Authentication
 - **New `treasurer` (`Treasurer`) role**:
@@ -81,8 +111,9 @@ The platform serves temple devotees, members, Pujaris, and administrators in Nor
 - **Email / SMS**: Resend / Nodemailer / Twilio
 
 ### Tooling
+- **PDF & QR**: `jspdf`, `jspdf-autotable`, `qrcode`, `qrcode.react`, `qr-scanner`
 - **Linting & Types**: ESLint, TypeScript
-- **Testing**: Jest / Node assert unit tests (`lib/roles.test.ts`, `lib/membership/membership.test.ts`, `lib/calendar.test.ts`, `lib/broadcastFilters.test.ts`)
+- **Testing**: Jest / Node assert unit tests (`lib/roles.test.ts`, `lib/election.test.ts`, `lib/eventPass.test.ts`, `lib/bookingIncomeSync.test.ts`, `lib/membership/membership.test.ts`, `lib/calendar.test.ts`, `lib/broadcastFilters.test.ts`)
 - **CI/CD & Deployment**: GitHub Actions, Docker
 
 ---
@@ -100,12 +131,14 @@ pashupatinathnorway/
 │   │   ├── events/            # Events & registrations
 │   │   ├── membership/        # Membership application & details
 │   │   ├── notices/           # Notices listing & calendar export
-│   │   ├── profile/           # Member & Pujari portal
-│   │   └── store/             # Temple store & checkout
+│   │   ├── profile/           # Member, Pujari & Voting portal
+│   │   ├── quick/             # PWA quick access hub
+│   │   ├── store/             # Temple store & checkout
+│   │   └── vote/              # Public Email-OTP voting & nomination portal
 │   └── api/                   # Next.js API Route Handlers
-├── components/                # UI, admin, booking, membership & layout components
-├── lib/                       # Roles, apiAuth, booking, membership, email, encryption
-├── models/                    # Mongoose schemas (User, Membership, Booking, Income, Expense, etc.)
+├── components/                # UI, admin, booking, membership, pwa & voting components
+├── lib/                       # Roles, apiAuth, booking, election, eventPass, membership, email, encryption
+├── models/                    # Mongoose schemas (User, Membership, Election, Vote, Booking, Income, etc.)
 ├── messages/                  # i18n translations (en.json, no.json, ne.json)
 ├── public/                    # Static assets (including temple-loader.svg)
 ├── scripts/                   # Maintenance & migration scripts
@@ -120,10 +153,10 @@ Defined in `lib/roles.ts`:
 
 | Role | Label | Dashboard Access | Scope |
 | :--- | :--- | :--- | :--- |
-| `admin` | Admin | `/dashboard` | Full access including Memberships, BRREG, Bulk Upload, Users, and Audit Logs |
-| `post` | Post | `/dashboard` | Full dashboard access except Membership / BRREG / Bulk Upload management |
-| `treasurer` | Treasurer | `/dashboard/financial-dashboard` | Financials (incl. Donation Bulk Upload), Booking & Pujari, Communication |
-| `web_update` | Web Update | `/dashboard/hero` | Page Contents, Events & Activities, Profile Settings |
+| `admin` | Admin | `/dashboard` | Full access including Memberships, BRREG, Bulk Upload, Elections & Voting, Attendance, Users, and Audit Logs |
+| `post` | Post | `/dashboard` | Full dashboard access (incl. Attendance) except Membership / BRREG / Bulk Upload / Elections management |
+| `treasurer` | Treasurer | `/dashboard/financial-dashboard` | Financials (incl. Donation Bulk Upload), Attendance, Booking & Pujari, Communication |
+| `web_update` | Web Update | `/dashboard/hero` | Page Contents, Events & Activities (incl. Attendance), Profile Settings |
 | `user` | User | `/profile` | Standard non-admin user account |
 | `member` | Member | `/profile` | Approved temple member (Executive members also get Financial Summary access; active Pujaris get Pujari portal routes) |
 

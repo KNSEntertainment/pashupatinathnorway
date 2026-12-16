@@ -2154,3 +2154,144 @@ export async function sendEventRegistrationConfirmationEmail(
 		return false;
 	}
 }
+
+export async function sendElectionOtpEmail({
+	email,
+	memberName,
+	electionTitle,
+	code,
+	purpose,
+}: {
+	email: string;
+	memberName: string;
+	electionTitle: string;
+	code: string;
+	purpose: "vote" | "nominate";
+}): Promise<boolean> {
+	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+	const actionLabel = purpose === "nominate" ? "Candidate Self-Nomination" : "Secret Ballot Voting";
+	const html = `
+	<!DOCTYPE html>
+	<html>
+	<body style="font-family:Arial,sans-serif;background:#f5f5f4;padding:24px;color:#1c1917;">
+		<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:12px;overflow:hidden;">
+			<div style="background:#CC0000;color:#ffffff;padding:20px 24px;">
+				<h1 style="margin:0;font-size:20px;">${escapeHtml(actionLabel)} Verification</h1>
+				<p style="margin:4px 0 0;font-size:13px;opacity:0.95;">Pashupatinath Norway Temple</p>
+			</div>
+			<div style="padding:24px;font-size:14px;line-height:1.6;">
+				<p>Namaste <strong>${escapeHtml(memberName)}</strong>,</p>
+				<p>Use the verification code below to verify your membership for <strong>${escapeHtml(electionTitle)}</strong>:</p>
+				<div style="text-align:center;margin:20px 0;padding:16px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:10px;">
+					<span style="font-size:30px;font-weight:700;letter-spacing:6px;color:#CC0000;font-family:monospace;">${escapeHtml(code)}</span>
+				</div>
+				<p style="font-size:13px;color:#57534e;">This code expires in <strong>10 minutes</strong>. Do not share it with anyone. Your ballot remains strictly anonymous.</p>
+			</div>
+		</div>
+	</body>
+	</html>`;
+
+	const text = `Namaste ${memberName},\n\nYour ${actionLabel} verification code for "${electionTitle}" is: ${code}\n\nThis code expires in 10 minutes.\n\nPashupatinath Norway Temple`;
+
+	try {
+		const { error } = await resend.emails.send({
+			from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+			to: [email],
+			subject: `${code} — Verification Code for ${electionTitle}`,
+			text,
+			html,
+		});
+		if (error) {
+			console.error("[ElectionOtpEmail] Resend error:", error);
+			return false;
+		}
+		return true;
+	} catch (err) {
+		console.error("[ElectionOtpEmail] Failed sending OTP email:", err);
+		return false;
+	}
+}
+
+export async function sendElectionPhaseNotificationEmail({
+	email,
+	memberName,
+	electionTitle,
+	tenureLabel,
+	phase,
+	voteUrl,
+	portalUrl,
+	deadlineText,
+}: {
+	email: string;
+	memberName: string;
+	electionTitle: string;
+	tenureLabel: string;
+	phase: "nomination" | "voting" | "results_published";
+	voteUrl: string;
+	portalUrl: string;
+	deadlineText?: string;
+}): Promise<boolean> {
+	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+	const subjectMap = {
+		nomination: `Nominations Open: ${electionTitle} (${tenureLabel})`,
+		voting: `Cast Your Vote: ${electionTitle} (${tenureLabel})`,
+		results_published: `Election Results Published: ${electionTitle} (${tenureLabel})`,
+	};
+	const headingMap = {
+		nomination: "Nominations Are Now Open",
+		voting: "Voting Is Now Open",
+		results_published: "Official Election Results Published",
+	};
+	const bodyMap = {
+		nomination: `Nominations are now open for <strong>${escapeHtml(electionTitle)}</strong> (${escapeHtml(tenureLabel)}). Eligible members may submit a self-nomination and manifesto online.`,
+		voting: `Voting is now open for <strong>${escapeHtml(electionTitle)}</strong> (${escapeHtml(tenureLabel)}). Every eligible adult member can cast one secret ballot online — either via your Member Portal login or directly with email verification.`,
+		results_published: `The official results for <strong>${escapeHtml(electionTitle)}</strong> (${escapeHtml(tenureLabel)}) have been published.`,
+	};
+	const ctaMap = {
+		nomination: "Submit Nomination",
+		voting: "Vote Now",
+		results_published: "View Results",
+	};
+
+	const html = `
+	<!DOCTYPE html>
+	<html>
+	<body style="font-family:Arial,sans-serif;background:#f5f5f4;padding:24px;color:#1c1917;">
+		<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:12px;overflow:hidden;">
+			<div style="background:#CC0000;color:#ffffff;padding:22px 24px;">
+				<h1 style="margin:0;font-size:20px;">${headingMap[phase]}</h1>
+				<p style="margin:4px 0 0;font-size:13px;opacity:0.95;">Pashupatinath Norway Temple</p>
+			</div>
+			<div style="padding:24px;font-size:14px;line-height:1.6;">
+				<p>Namaste <strong>${escapeHtml(memberName)}</strong>,</p>
+				<p>${bodyMap[phase]}</p>
+				${deadlineText ? `<p style="padding:10px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#78350f;"><strong>Schedule:</strong> ${escapeHtml(deadlineText)}</p>` : ""}
+				<div style="margin:22px 0;text-align:center;">
+					<a href="${escapeHtml(voteUrl)}" style="display:inline-block;background:#CC0000;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:8px;">${ctaMap[phase]} (Email Verification)</a>
+				</div>
+				<p style="font-size:13px;color:#57534e;">Active, Executive, and Advisor members can also access this directly in the <a href="${escapeHtml(portalUrl)}" style="color:#CC0000;">Member Voting Portal</a>.</p>
+			</div>
+		</div>
+	</body>
+	</html>`;
+
+	const text = `Namaste ${memberName},\n\n${headingMap[phase]} — ${electionTitle} (${tenureLabel}).\n${deadlineText ? `Schedule: ${deadlineText}\n` : ""}\nDirect link (Email Verification): ${voteUrl}\nMember Portal: ${portalUrl}\n\nPashupatinath Norway Temple`;
+
+	try {
+		const { error } = await resend.emails.send({
+			from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
+			to: [email],
+			subject: subjectMap[phase],
+			text,
+			html,
+		});
+		if (error) {
+			console.error("[ElectionNotificationEmail] Resend error:", error);
+			return false;
+		}
+		return true;
+	} catch (err) {
+		console.error("[ElectionNotificationEmail] Failed sending notification:", err);
+		return false;
+	}
+}
