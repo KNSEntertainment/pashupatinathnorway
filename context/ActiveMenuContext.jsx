@@ -2,10 +2,12 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { stripLocalePrefix } from "@/lib/roles";
 
 const ActiveMenuContext = createContext({
 	activeMenu: "dashboard",
-	setActiveMenu: (menu) => {},
+	/** @type {(menu: string) => void} */
+	setActiveMenu: () => {},
 });
 
 export const useActiveMenu = () => useContext(ActiveMenuContext);
@@ -15,13 +17,15 @@ export const ActiveMenuProvider = ({ children }) => {
 	const pathname = usePathname();
 
 	useEffect(() => {
-		// Extract menu id from pathname
-		// e.g. /dashboard/events => events, /dashboard => dashboard
+		// Strip locale prefix (/en, /no, /ne) before extracting menu segment
+		// e.g. /en/dashboard/events => events, /no/dashboard => dashboard
+		const normalized = stripLocalePrefix(pathname);
 		let menuId = "dashboard";
-		if (pathname.startsWith("/en/dashboard")) {
-			const parts = pathname.split("/").filter(Boolean); // removes empty
-			// parts[0] === 'dashboard', parts[1] === menu id (if exists)
-			menuId = parts[2] || "dashboard";
+		if (normalized.startsWith("/dashboard")) {
+			const parts = normalized.split("/").filter(Boolean); // ["dashboard", "<section>", ...]
+			menuId = parts[1] === "voting" ? "elections" : parts[1] || "dashboard";
+		} else if (normalized.startsWith("/profile/messages")) {
+			menuId = "messages";
 		}
 		setActiveMenu(menuId);
 	}, [pathname]);

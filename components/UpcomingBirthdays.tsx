@@ -1,13 +1,9 @@
 "use client";
 
-import React from "react";
-import useFetchData from "@/hooks/useFetchData";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Calendar, Gift, Mail, Phone, User, RefreshCw } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
-import { getMembershipTypeBadgeClass } from "@/lib/membership";
+import { Calendar, Gift, Mail, Phone, RefreshCw, User } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 
 interface BirthdayMember {
@@ -28,74 +24,82 @@ interface BirthdayMember {
 	lastBirthdayEmailSentAt?: string | null;
 }
 
+function getDaysLabel(days: number): string {
+	if (days === 0) return "Today";
+	if (days === 1) return "Tomorrow";
+	return `In ${days} days`;
+}
+
+function getDaysBadgeClass(days: number): string {
+	if (days === 0) return "bg-brand_secondary text-white border border-brand_secondary";
+	if (days === 1) return "bg-amber-50 text-amber-900 border border-amber-200";
+	if (days <= 7) return "bg-amber-50/60 text-amber-900 border border-amber-200/80";
+	return "bg-stone-100 text-stone-700 border border-stone-200";
+}
+
+function formatUpcomingBirthdayDate(
+	birthDateIso: string,
+	daysUntilBirthday: number,
+	referenceDateIso?: string | null,
+): string {
+	// Prefer adding daysUntilBirthday to the server's Europe/Oslo reference date
+	// so weekday and month/day match Oslo time regardless of browser timezone.
+	if (referenceDateIso && /^\d{4}-\d{2}-\d{2}$/.test(referenceDateIso)) {
+		const [refYear, refMonth, refDay] = referenceDateIso.split("-").map(Number);
+		const upcoming = new Date(Date.UTC(refYear, refMonth - 1, refDay + daysUntilBirthday));
+		return upcoming.toLocaleDateString("en-GB", {
+			weekday: "short",
+			day: "numeric",
+			month: "short",
+			timeZone: "UTC",
+		});
+	}
+
+	// Fallback: format month and day directly from YYYY-MM-DD without timezone shifts.
+	if (/^\d{4}-\d{2}-\d{2}$/.test(birthDateIso)) {
+		const [year, month, day] = birthDateIso.split("-").map(Number);
+		const safeDate = new Date(Date.UTC(year, month - 1, day));
+		return safeDate.toLocaleDateString("en-GB", {
+			day: "numeric",
+			month: "short",
+			timeZone: "UTC",
+		});
+	}
+
+	return birthDateIso;
+}
+
 export default function UpcomingBirthdays() {
-	const { data: birthdays, error, loading, mutate } = useFetchData("/api/membership/upcoming-birthdays", "data");
+	const [birthdays, setBirthdays] = useState<BirthdayMember[]>([]);
+	const [referenceDate, setReferenceDate] = useState<string | null>(null);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
 
-	// const getDaysText = (days: number) => {
-	// 	if (days === 0) return "Today";
-	// 	if (days === 1) return "Tomorrow";
-	// 	return `In ${days} days`;
-	// };
+	const fetchBirthdays = useCallback(async () => {
+		setLoading(true);
+		setError(null);
+		try {
+			const res = await fetch("/api/membership/upcoming-birthdays");
+			if (!res.ok) {
+				throw new Error(`Error ${res.status}: ${res.statusText}`);
+			}
+			const result = await res.json();
+			setBirthdays(Array.isArray(result?.data) ? result.data : []);
+			setReferenceDate(typeof result?.date === "string" ? result.date : null);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Failed to load upcoming birthdays");
+		} finally {
+			setLoading(false);
+		}
+	}, []);
 
-	// const getDaysColor = (days: number) => {
-	// 	if (days === 0) return "bg-red-500 text-white";
-	// 	if (days === 1) return "bg-orange-500 text-white";
-	// 	if (days <= 3) return "bg-brand_primary text-white";
-	// 	return "bg-blue-500 text-white";
-	// };
-
-	// const formatSentDate = (sentAt?: string | null) => {
-	// 	if (!sentAt) return null;
-	// 	const parsed = new Date(sentAt);
-	// 	if (isNaN(parsed.getTime())) return null;
-	// 	return parsed.toLocaleString("en-NO", {
-	// 		timeZone: "Europe/Oslo",
-	// 		dateStyle: "short",
-	// 		timeStyle: "short",
-	// 	});
-	// };
-
-	// const sendBirthdayEmail = async (member: BirthdayMember) => {
-	// 	setSendingMemberId(member._id);
-	// 	try {
-	// 		const response = await fetch("/api/email/birthday-wish", {
-	// 			method: "POST",
-	// 			headers: {
-	// 				"Content-Type": "application/json",
-	// 			},
-	// 			body: JSON.stringify({
-	// 				memberId: member._id,
-	// 				name: member.fullName,
-	// 				email: member.email,
-	// 				age: member.age,
-	// 			}),
-	// 		});
-	//
-	// 		if (response.ok) {
-	// 			toast({
-	// 				title: "Birthday Email Sent",
-	// 				description: `Birthday wish sent to ${member.fullName}`,
-	// 			});
-	// 			mutate();
-	// 		} else {
-	// 			const errorData = await response.json();
-	// 			throw new Error(errorData.error || "Failed to send birthday email");
-	// 		}
-	// 	} catch (error) {
-	// 		console.error("Birthday email error:", error);
-	// 		toast({
-	// 			title: "Error",
-	// 			description: error instanceof Error ? error.message : "Failed to send birthday email. Please try again.",
-	// 			variant: "destructive",
-	// 		});
-	// 	} finally {
-	// 		setSendingMemberId(null);
-	// 	}
-	// };
+	useEffect(() => {
+		fetchBirthdays();
+	}, [fetchBirthdays]);
 
 	if (loading) {
 		return (
-			<div className="flex items-center justify-center py-8">
+			<div className="flex items-center justify-center py-12">
 				<UniversalLoader text="Loading upcoming birthdays..." />
 			</div>
 		);
@@ -103,118 +107,144 @@ export default function UpcomingBirthdays() {
 
 	if (error) {
 		return (
-			<Card className="border-red-200">
-				<CardContent className="pt-6">
-					<div className="text-center text-red-600">
-						<Calendar className="w-12 h-12 mx-auto mb-2 opacity-50" />
-						<p>Error loading birthdays: {error}</p>
-						<Button variant="outline" size="sm" onClick={() => mutate()} className="mt-2">
-							<RefreshCw className="w-4 h-4 mr-2" />
-							Retry
-						</Button>
-					</div>
-				</CardContent>
-			</Card>
+			<div className="bg-white border border-red-200 rounded-lg shadow-sm p-6 sm:p-8 text-center">
+				<Calendar className="w-10 h-10 mx-auto mb-3 text-red-400" />
+				<p className="text-base font-medium text-stone-900">Unable to load birthdays</p>
+				<p className="mt-1 text-sm text-red-600">{error}</p>
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={fetchBirthdays}
+					className="mt-4 h-9 border-stone-200 text-stone-700 hover:bg-stone-50"
+				>
+					<RefreshCw className="w-4 h-4 mr-2" />
+					Retry
+				</Button>
+			</div>
 		);
 	}
 
-	if (!birthdays || birthdays.length === 0) {
-		return (
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Gift className="w-5 h-5" />
-						Upcoming Birthdays (Next 30 Days)
-					</CardTitle>
-				</CardHeader>
-				<CardContent>
-					<div className="text-center py-8 text-gray-500">
-						<Calendar className="w-12 h-12 mx-auto mb-2 opacity-50" />
-						<p>No upcoming birthdays in the next 30 days</p>
-					</div>
-				</CardContent>
-			</Card>
-		);
-	}
+	const todayCount = birthdays.filter((m) => m.daysUntilBirthday === 0).length;
+	const weekCount = birthdays.filter((m) => m.daysUntilBirthday >= 0 && m.daysUntilBirthday <= 7).length;
 
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle className="flex items-center justify-between">
-					<div className="flex items-center gap-2">
-						<Gift className="w-5 h-5" />
-						Upcoming Birthdays (Next 30 Days)
-					</div>
-					<Badge variant="secondary">{birthdays.length} members</Badge>
-				</CardTitle>
-			</CardHeader>
-			<CardContent>
-				<div className="space-y-4">
-					{birthdays.map((member: BirthdayMember) => {
+		<section className="bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden">
+			{/* Header */}
+			<div className="px-5 py-4 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+				<div className="min-w-0">
+					<h2 className="text-base font-semibold text-stone-900 flex items-center gap-2">
+						<Gift className="w-4 h-4 text-brand_secondary shrink-0" />
+						Next 30 Days
+					</h2>
+					<p className="mt-0.5 text-sm text-stone-500 tabular-nums">
+						{birthdays.length} {birthdays.length === 1 ? "member" : "members"}
+						{todayCount > 0 ? ` · ${todayCount} today` : ""}
+						{weekCount > 0 ? ` · ${weekCount} within 7 days` : ""}
+					</p>
+				</div>
+
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={fetchBirthdays}
+					className="w-fit h-9 border-stone-200 text-stone-700 hover:bg-stone-50"
+				>
+					<RefreshCw className="w-4 h-4 mr-2 text-stone-500" />
+					Refresh
+				</Button>
+			</div>
+
+			{birthdays.length === 0 ? (
+				<div className="text-center py-12 px-6">
+					<Calendar className="w-10 h-10 mx-auto mb-3 text-stone-300" />
+					<p className="text-base font-medium text-stone-900">No upcoming birthdays</p>
+					<p className="mt-1 text-sm text-stone-500">
+						No approved members have birthdays in the next 30 days.
+					</p>
+				</div>
+			) : (
+				<ul className="divide-y divide-stone-100">
+					{birthdays.map((member) => {
+						const birthdayLabel = formatUpcomingBirthdayDate(
+							member.birthDate,
+							member.daysUntilBirthday,
+							referenceDate,
+						);
+
 						return (
-							<div key={member._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 border rounded-lg hover:bg-gray-50 transition-colors">
-								<div className="flex items-center gap-4">
+							<li
+								key={member._id}
+								className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-stone-50/70 transition-colors"
+							>
+								{/* Member Info */}
+								<div className="flex items-center gap-3.5 min-w-0">
 									{member.profilePhoto ? (
-										<Image src={member.profilePhoto} alt={member.fullName} width={48} height={48} className="w-12 h-12 rounded-full object-cover border-2 border-gray-200" />
+										<Image
+											src={member.profilePhoto}
+											alt={member.fullName}
+											width={44}
+											height={44}
+											className="w-11 h-11 rounded-full object-cover border border-stone-200 shrink-0"
+										/>
 									) : (
-										<div className="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center">
-											<User className="w-6 h-6 text-gray-500" />
+										<div className="w-11 h-11 rounded-full bg-stone-100 border border-stone-200 flex items-center justify-center shrink-0">
+											<User className="w-5 h-5 text-stone-400" />
 										</div>
 									)}
 
-									<div>
-										<h4 className="font-semibold text-gray-900">{member.fullName}</h4>
-										<div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 mt-0.5">
-											<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(member.membershipType)}`}>
+									<div className="min-w-0">
+										<p className="text-base font-semibold text-stone-900 truncate">
+											{member.fullName}
+										</p>
+										<div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-500">
+											<span className="capitalize text-stone-600">
 												{member.membershipType}
-											</Badge>
-											{/* <span className="text-xs text-gray-500">Turns {member.age}</span> */}
-										</div>
-										<div className="flex flex-wrap items-center gap-4 mt-1 text-xs text-gray-500">
-											<div className="flex items-center gap-1">
-												<Mail className="w-3 h-3" />
-												{member.email}
-											</div>
-											<div className="flex items-center gap-1">
-												<Phone className="w-3 h-3" />
-												{member.phone}
-											</div>
+											</span>
+											{member.email && (
+												<>
+													<span aria-hidden="true" className="text-stone-300">
+														·
+													</span>
+													<span className="inline-flex items-center gap-1 min-w-0 break-all">
+														<Mail className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+														{member.email}
+													</span>
+												</>
+											)}
+											{member.phone && (
+												<>
+													<span aria-hidden="true" className="text-stone-300">
+														·
+													</span>
+													<span className="inline-flex items-center gap-1 tabular-nums">
+														<Phone className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+														{member.phone}
+													</span>
+												</>
+											)}
 										</div>
 									</div>
 								</div>
 
-								{/* <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
-									<Badge className={getDaysColor(member.daysUntilBirthday)}>{getDaysText(member.daysUntilBirthday)}</Badge>
-									{member.birthdayWishSent ? (
-										<Badge variant="outline" title={sentDateLabel ? `Sent on ${sentDateLabel}` : "Birthday wish email sent"} className="border-emerald-300 bg-emerald-50 text-emerald-800 flex items-center gap-1">
-											<CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-											{sentDateLabel ? `Wish Sent (${sentDateLabel})` : "Wish Sent"}
-										</Badge>
-									) : (
-										<Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 flex items-center gap-1">
-											<Clock className="w-3.5 h-3.5 text-amber-600" />
-											Wish Not Sent
-										</Badge>
-									)}
-									{member.daysUntilBirthday === 0 && (
-										<Button size="sm" variant="outline" disabled={isSending} onClick={() => sendBirthdayEmail(member)} className="flex items-center gap-2">
-											{isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Gift className="w-4 h-4" />}
-											{member.birthdayWishSent ? "Resend Wish" : "Send Wish"}
-										</Button>
-									)}
-								</div> */}
-							</div>
+								{/* Birthday Date & Countdown */}
+								<div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 pl-[58px] sm:pl-0">
+									<span className="inline-flex items-center gap-1.5 text-base font-semibold text-stone-900 tabular-nums">
+										<Calendar className="w-4 h-4 text-stone-400" />
+										{birthdayLabel}
+									</span>
+									<span
+										className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-medium tabular-nums ${getDaysBadgeClass(
+											member.daysUntilBirthday,
+										)}`}
+									>
+										{getDaysLabel(member.daysUntilBirthday)}
+									</span>
+								</div>
+							</li>
 						);
 					})}
-				</div>
-
-				<div className="mt-6 pt-4 border-t">
-					<Button variant="ghost" size="sm" onClick={() => mutate()} className="flex items-center gap-2">
-						<RefreshCw className="w-4 h-4" />
-						Refresh
-					</Button>
-				</div>
-			</CardContent>
-		</Card>
+				</ul>
+			)}
+		</section>
 	);
 }

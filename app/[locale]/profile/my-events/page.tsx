@@ -2,11 +2,28 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
-import { Calendar, MapPin, Clock, Users, Ticket, ArrowRight, CreditCard, Star, CheckCircle2 } from "lucide-react";
+import {
+	ArrowRight,
+	Calendar,
+	CheckCircle2,
+	Clock,
+	MapPin,
+	Maximize2,
+	RefreshCw,
+	Ticket,
+	Users,
+} from "lucide-react";
 import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "@/i18n/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import LinkifiedText from "@/components/ui/LinkifiedText";
 
@@ -44,11 +61,27 @@ interface EventRegistration {
 	};
 }
 
+type EventsTab = "active" | "upcoming" | "past";
+
+function formatEventDate(dateStr: string, options?: Intl.DateTimeFormatOptions): string {
+	return new Date(dateStr).toLocaleDateString(
+		"en-GB",
+		options || {
+			day: "numeric",
+			month: "short",
+			year: "numeric",
+		},
+	);
+}
+
 export default function MemberEventsPage() {
 	const { data: session, status: sessionStatus } = useSession();
 	const [activeEvents, setActiveEvents] = useState<EventRegistration[]>([]);
 	const [pastEvents, setPastEvents] = useState<EventRegistration[]>([]);
 	const [upcomingEvents, setUpcomingEvents] = useState<Event[]>([]);
+	const [activeTab, setActiveTab] = useState<EventsTab>("active");
+	const [hasInitializedTab, setHasInitializedTab] = useState(false);
+	const [selectedTicket, setSelectedTicket] = useState<EventRegistration | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 
@@ -57,27 +90,46 @@ export default function MemberEventsPage() {
 
 		try {
 			setLoading(true);
+			setError(null);
 
-			// Fetch member events data using the optimized API
-			const response = await fetch(`/api/member-events?email=${encodeURIComponent(session.user.email)}`);
+			const response = await fetch(
+				`/api/member-events?email=${encodeURIComponent(session.user.email)}`,
+			);
 			const data = await response.json();
 
 			if (!data.success) {
 				throw new Error(data.error || "Failed to fetch member events");
 			}
 
-			const { activeEvents, pastEvents, upcomingEvents } = data.data;
+			const {
+				activeEvents: nextActive = [],
+				pastEvents: nextPast = [],
+				upcomingEvents: nextUpcoming = [],
+			} = data.data;
 
-			setActiveEvents(activeEvents);
-			setPastEvents(pastEvents);
-			setUpcomingEvents(upcomingEvents);
-		} catch (error) {
-			console.error("Error fetching event data:", error);
-			setError("Failed to load event data");
+			setActiveEvents(nextActive);
+			setPastEvents(nextPast);
+			setUpcomingEvents(nextUpcoming);
+
+			if (!hasInitializedTab) {
+				if (nextActive.length > 0) {
+					setActiveTab("active");
+				} else if (nextUpcoming.length > 0) {
+					setActiveTab("upcoming");
+				} else if (nextPast.length > 0) {
+					setActiveTab("past");
+				} else {
+					setActiveTab("active");
+				}
+				setHasInitializedTab(true);
+			}
+		} catch (err) {
+			console.error("Error fetching event data:", err);
+			setError("Failed to load your events. Please try again.");
 		} finally {
 			setLoading(false);
 		}
-	}, [session?.user?.email]);
+	}, [session?.user?.email, hasInitializedTab]);
 
 	useEffect(() => {
 		if (sessionStatus === "loading") return;
@@ -105,7 +157,7 @@ export default function MemberEventsPage() {
 
 	if (loading) {
 		return (
-			<div className="min-h-screen bg-gray-50 flex items-center justify-center">
+			<div className="min-h-[50vh] flex items-center justify-center">
 				<UniversalLoader size="lg" variant="spinner" text="Loading your events..." />
 			</div>
 		);
@@ -113,205 +165,404 @@ export default function MemberEventsPage() {
 
 	if (error) {
 		return (
-			<div className="min-h-screen bg-gray-50 flex items-center justify-center">
-				<div className="text-center">
-					<h2 className="text-2xl font-semibold text-gray-900 mb-2">Oops! Something went wrong</h2>
-					<p className="text-gray-600">{error}</p>
-				</div>
+			<div className="max-w-xl bg-white border border-stone-200 rounded-lg shadow-sm p-6 sm:p-8">
+				<h1 className="text-lg font-semibold text-stone-900">Unable to load events</h1>
+				<p className="mt-1 text-sm text-stone-600">{error}</p>
+				<Button
+					type="button"
+					variant="outline"
+					onClick={fetchEventData}
+					className="mt-5 h-10 border-stone-200 text-stone-700 hover:bg-stone-50"
+				>
+					<RefreshCw className="w-4 h-4 mr-2" />
+					Try again
+				</Button>
 			</div>
 		);
 	}
 
+	const tabs: { id: EventsTab; label: string; count: number }[] = [
+		{ id: "active", label: "Active tickets", count: activeEvents.length },
+		{ id: "upcoming", label: "Upcoming", count: upcomingEvents.length },
+		{ id: "past", label: "Past", count: pastEvents.length },
+	];
+
 	return (
-		<div className="min-h-screen px-4 md:px-6 py-6">
-			<div className="max-w-7xl mx-auto">
-				{/* Header */}
-				<div className="mb-8">
-					<h1 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">My Events</h1>
-					<p className="text-gray-600">Manage your event tickets and discover upcoming events</p>
+		<div className="max-w-5xl space-y-6">
+			{/* Page Header */}
+			<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+				<div>
+					<h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+						My Events
+					</h1>
+					<p className="mt-1 text-sm text-stone-500">
+						Manage your event tickets, registrations, and upcoming temple events.
+					</p>
 				</div>
 
-				{/* Active Events with QR Codes */}
-				{activeEvents.length > 0 && (
-					<section className="mb-12">
-						<h2 className="text-2xl font-semibold text-gray-900 mb-6 flex items-center gap-2">
-							<Ticket className="w-6 h-6 text-green-600" />
-							Active Events
-						</h2>
-						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-							{activeEvents.map((registration) => (
-								<Card key={registration._id} className="overflow-hidden hover:shadow-lg transition-shadow">
-									<CardHeader className="bg-gradient-to-r from-green-600 to-green-700 text-white">
-										<CardTitle className="text-lg">{registration.eventId.eventname}</CardTitle>
-										<div className="flex items-center gap-2 text-green-100 text-sm">
-											<Calendar className="w-4 h-4" />
-											{new Date(registration.eventId.eventdate).toLocaleDateString()}
-										</div>
-									</CardHeader>
-									<CardContent className="p-4 md:p-6">
-										<div className="space-y-3">
-											<div className="flex items-center gap-2 text-gray-600">
-												<Clock className="w-4 h-4" />
-												<span className="text-sm">{registration.eventId.eventtime}</span>
-											</div>
-											<div className="flex items-center gap-2 text-gray-600">
-												<MapPin className="w-4 h-4" />
-												<span className="text-sm">{registration.eventId.eventvenue}</span>
-											</div>
-											<div className="flex items-center gap-2 text-gray-600">
-												<Users className="w-4 h-4" />
-												<span className="text-sm">{registration.attendeeCount} Attendees</span>
-											</div>
-											<div className="flex items-center gap-2 text-gray-600">
-												<CreditCard className="w-4 h-4" />
-												<span className="text-sm capitalize">{registration.paymentStatus}</span>
-											</div>
-										</div>
+				<Button
+					asChild
+					variant="outline"
+					className="w-fit h-10 border-stone-200 bg-white text-stone-700 hover:bg-stone-50 hover:text-stone-900"
+				>
+					<Link href="/events">
+						Browse all events
+						<ArrowRight className="w-4 h-4 ml-2 text-stone-500" />
+					</Link>
+				</Button>
+			</div>
 
-										{/* QR Code Section */}
-										<div className="mt-6 text-center">
-											<div className="inline-block p-4 bg-white rounded-lg shadow-sm border">
-												<QRCodeSVG value={getEventPassQrValue(registration)} size={140} level="M" includeMargin={false} />
-												<p className="text-xs text-gray-500 mt-2 font-mono">Registration ID: {registration.registrationId}</p>
-												{registration.checkedIn && (
-													<span className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+			{/* Underline Tab Navigation */}
+			<div className="border-b border-stone-200">
+				<nav className="flex gap-6 overflow-x-auto no-scrollbar -mb-px" aria-label="Events sections">
+					{tabs.map((tab) => {
+						const isActive = activeTab === tab.id;
+						return (
+							<button
+								key={tab.id}
+								type="button"
+								onClick={() => setActiveTab(tab.id)}
+								aria-current={isActive ? "page" : undefined}
+								className={`whitespace-nowrap pb-3 text-sm border-b-2 transition-colors flex items-center gap-2 ${
+									isActive
+										? "border-brand_secondary text-stone-900 font-semibold"
+										: "border-transparent text-stone-500 font-medium hover:text-stone-800 hover:border-stone-300"
+								}`}
+							>
+								{tab.label}
+								<span
+									className={`inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${
+										isActive
+											? "bg-amber-50 text-amber-900 border border-amber-200/80"
+											: "bg-stone-100 text-stone-600"
+									}`}
+								>
+									{tab.count}
+								</span>
+							</button>
+						);
+					})}
+				</nav>
+			</div>
+
+			{/* Active Event Tickets */}
+			{activeTab === "active" && (
+				<>
+					{activeEvents.length > 0 ? (
+						<div className="space-y-4">
+							{activeEvents.map((registration) => (
+								<article
+									key={registration._id}
+									className="bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden flex flex-col sm:flex-row"
+								>
+									{/* Ticket Details */}
+									<div className="flex-1 min-w-0 p-5 sm:p-6 flex flex-col justify-between gap-4">
+										<div>
+											<div className="flex flex-wrap items-center gap-2.5">
+												{registration.checkedIn ? (
+													<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-sm font-medium text-emerald-800">
 														<CheckCircle2 className="w-3.5 h-3.5" />
-														Checked In
+														Checked in
+													</span>
+												) : (
+													<span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 text-sm font-medium text-amber-900">
+														<Ticket className="w-3.5 h-3.5" />
+														Confirmed
 													</span>
 												)}
-											</div>
-										</div>
-									</CardContent>
-								</Card>
-							))}
-						</div>
-					</section>
-				)}
-
-				{/* Past Events */}
-				{pastEvents.length > 0 && (
-					<section className="mb-12">
-						<h2 className="text-2xl font-semibold text-gray-900 mb-6 flex items-center gap-2">
-							<Star className="w-6 h-6 text-blue-600" />
-							Past Events
-						</h2>
-						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-							{pastEvents.map((registration) => (
-								<Card key={registration._id} className="overflow-hidden hover:shadow-lg transition-shadow opacity-75">
-									<CardHeader className="bg-gradient-to-r from-blue-600 to-blue-700 text-white">
-										<CardTitle className="text-lg">{registration.eventId.eventname}</CardTitle>
-										<div className="flex items-center gap-2 text-blue-100 text-sm">
-											<Calendar className="w-4 h-4" />
-											{new Date(registration.eventId.eventdate).toLocaleDateString()}
-										</div>
-									</CardHeader>
-									<CardContent className="p-4 md:p-6">
-										<div className="space-y-3">
-											<div className="flex items-center gap-2 text-gray-600">
-												<Clock className="w-4 h-4" />
-												<span className="text-sm">{registration.eventId.eventtime}</span>
-											</div>
-											<div className="flex items-center gap-2 text-gray-600">
-												<MapPin className="w-4 h-4" />
-												<span className="text-sm">{registration.eventId.eventvenue}</span>
-											</div>
-											<div className="flex items-center gap-2 text-gray-600">
-												<Users className="w-4 h-4" />
-												<span className="text-sm">{registration.attendeeCount} Attendees</span>
-											</div>
-											<div className="flex items-center gap-2 text-gray-600">
-												<CreditCard className="w-4 h-4" />
-												<span className="text-sm capitalize">{registration.paymentStatus}</span>
-											</div>
-										</div>
-										<div className="mt-4 p-3 bg-gray-100 rounded-lg text-center">
-											<span className="text-sm text-gray-600 font-medium">Event Completed</span>
-										</div>
-									</CardContent>
-								</Card>
-							))}
-						</div>
-					</section>
-				)}
-
-				{/* Upcoming Events */}
-				{upcomingEvents.length > 0 && (
-					<section className="mb-12">
-						<h2 className="text-2xl font-semibold text-gray-900 mb-6 flex items-center gap-2">
-							<Calendar className="w-6 h-6 text-purple-600" />
-							Upcoming Events
-						</h2>
-						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-							{upcomingEvents.map((event) => (
-								<Card key={event._id} className="overflow-hidden hover:shadow-lg transition-shadow">
-									<div className="relative h-48 bg-gray-200">
-										<Image src={event.eventposterUrl || "/pashupatinath.png"} alt={event.eventname} fill className="object-cover" sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw" />
-									</div>
-									<CardContent className="p-4 md:p-6">
-										<h3 className="text-xl font-semibold text-gray-900 mb-3">{event.eventname}</h3>
-										<div className="space-y-2 mb-4">
-											<div className="flex items-center gap-2 text-gray-600">
-												<Calendar className="w-4 h-4" />
-												<span className="text-sm">
-													{new Date(event.eventdate).toLocaleDateString("en-US", {
-														weekday: "long",
-														year: "numeric",
-														month: "long",
-														day: "numeric",
-													})}
+												<span className="text-sm text-stone-500 capitalize">
+													{registration.paymentStatus}
 												</span>
 											</div>
-											<div className="flex items-center gap-2 text-gray-600">
-												<Clock className="w-4 h-4" />
-												<span className="text-sm">{event.eventtime}</span>
-											</div>
-											<div className="flex items-center gap-2 text-gray-600">
-												<MapPin className="w-4 h-4" />
-												<span className="text-sm">{event.eventvenue}</span>
-											</div>
-											{(event.memberPrice || event.guestPrice) && (
-												<div className="flex items-center gap-2 text-gray-600">
-													<CreditCard className="w-4 h-4" />
-													<span className="text-sm">
-														{event.memberPrice && `Member: ${event.memberPrice} NOK`}
-														{event.memberPrice && event.guestPrice && " | "}
-														{event.guestPrice && `Guest: ${event.guestPrice} NOK`}
+
+											<h2 className="mt-3 text-lg sm:text-xl font-semibold text-stone-900">
+												{registration.eventId.eventname}
+											</h2>
+
+											<div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-y-2.5 gap-x-6 text-sm text-stone-600">
+												<div className="flex items-center gap-2">
+													<Calendar className="w-4 h-4 text-stone-400 shrink-0" />
+													<span className="tabular-nums">
+														{formatEventDate(registration.eventId.eventdate, {
+															weekday: "short",
+															day: "numeric",
+															month: "long",
+															year: "numeric",
+														})}
 													</span>
 												</div>
-											)}
+												<div className="flex items-center gap-2">
+													<Clock className="w-4 h-4 text-stone-400 shrink-0" />
+													<span className="tabular-nums">{registration.eventId.eventtime}</span>
+												</div>
+												<div className="flex items-center gap-2 sm:col-span-2">
+													<MapPin className="w-4 h-4 text-stone-400 shrink-0" />
+													<span className="truncate">{registration.eventId.eventvenue}</span>
+												</div>
+												<div className="flex items-center gap-2">
+													<Users className="w-4 h-4 text-stone-400 shrink-0" />
+													<span className="tabular-nums">
+														{registration.attendeeCount}{" "}
+														{registration.attendeeCount === 1 ? "attendee" : "attendees"}
+													</span>
+												</div>
+											</div>
 										</div>
 
+										<div className="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-sm">
+											<span className="text-stone-500">
+												Registration ID{" "}
+												<span className="font-mono text-stone-900 font-medium">
+													{registration.registrationId}
+												</span>
+											</span>
+										</div>
+									</div>
+
+									{/* QR Code Stub */}
+									<div className="sm:w-52 shrink-0 border-t sm:border-t-0 sm:border-l border-dashed border-stone-200 bg-stone-50/70 p-5 flex flex-col items-center justify-center text-center gap-2.5">
+										<button
+											type="button"
+											onClick={() => setSelectedTicket(registration)}
+											aria-label={`Enlarge QR code for ${registration.eventId.eventname}`}
+											className="group relative bg-white border border-stone-200 rounded-md p-2.5 hover:border-stone-300 transition-colors"
+										>
+											<QRCodeSVG
+												value={getEventPassQrValue(registration)}
+												size={116}
+												level="M"
+												includeMargin={false}
+											/>
+										</button>
+										<button
+											type="button"
+											onClick={() => setSelectedTicket(registration)}
+											className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors"
+										>
+											<Maximize2 className="w-3.5 h-3.5" />
+											Enlarge pass
+										</button>
+									</div>
+								</article>
+							))}
+						</div>
+					) : (
+						<div className="bg-white border border-dashed border-stone-300 rounded-lg py-12 px-6 text-center">
+							<div className="w-12 h-12 rounded-full bg-stone-100 flex items-center justify-center mx-auto mb-4">
+								<Ticket className="w-6 h-6 text-stone-400" />
+							</div>
+							<h2 className="text-base font-semibold text-stone-900">No active tickets</h2>
+							<p className="mt-1 text-sm text-stone-500 max-w-md mx-auto">
+								You don&apos;t have any active event registrations right now.
+							</p>
+							{upcomingEvents.length > 0 ? (
+								<Button
+									type="button"
+									onClick={() => setActiveTab("upcoming")}
+									className="mt-5 h-10 bg-brand_secondary hover:bg-brand_secondary/90 text-white"
+								>
+									View upcoming events
+								</Button>
+							) : (
+								<Button
+									asChild
+									className="mt-5 h-10 bg-brand_secondary hover:bg-brand_secondary/90 text-white"
+								>
+									<Link href="/events">Browse all events</Link>
+								</Button>
+							)}
+						</div>
+					)}
+				</>
+			)}
+
+			{/* Upcoming Events */}
+			{activeTab === "upcoming" && (
+				<>
+					{upcomingEvents.length > 0 ? (
+						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+							{upcomingEvents.map((event) => (
+								<article
+									key={event._id}
+									className="bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden flex flex-col"
+								>
+									<div className="relative aspect-[16/10] bg-stone-100 border-b border-stone-200">
+										<Image
+											src={event.eventposterUrl || "/pashupatinath.png"}
+											alt={event.eventname}
+											fill
+											className="object-cover"
+											sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+										/>
+									</div>
+
+									<div className="p-5 flex-1 flex flex-col">
+										<p className="text-sm font-medium text-brand_secondary tabular-nums">
+											{formatEventDate(event.eventdate, {
+												weekday: "short",
+												day: "numeric",
+												month: "short",
+												year: "numeric",
+											})}
+											{event.eventtime ? ` · ${event.eventtime}` : ""}
+										</p>
+
+										<h2 className="mt-1.5 text-base font-semibold text-stone-900">
+											{event.eventname}
+										</h2>
+
+										<p className="mt-2 flex items-start gap-1.5 text-sm text-stone-600">
+											<MapPin className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
+											<span>{event.eventvenue}</span>
+										</p>
+
 										{event.eventdescription && (
-											<p className="text-gray-600 text-sm mb-4 line-clamp-2">
+											<p className="mt-2.5 text-sm text-stone-500 line-clamp-2">
 												<LinkifiedText text={event.eventdescription} />
 											</p>
 										)}
 
-										<Link href={`/register?eventId=${event._id}`} className="inline-flex items-center justify-center w-full gap-2 bg-purple-600 text-white hover:bg-purple-700 px-4 py-2 rounded-lg font-medium text-sm transition-colors">
-											<ArrowRight className="w-4 h-4" />
-											Register Now
-										</Link>
-									</CardContent>
-								</Card>
+										{(event.memberPrice || event.guestPrice) && (
+											<p className="mt-3 text-sm text-stone-700 tabular-nums">
+												{event.memberPrice ? `Member ${event.memberPrice} NOK` : null}
+												{event.memberPrice && event.guestPrice ? " · " : null}
+												{event.guestPrice ? `Guest ${event.guestPrice} NOK` : null}
+											</p>
+										)}
+
+										<div className="mt-auto pt-4">
+											<Button
+												asChild
+												className="w-full h-10 bg-brand_secondary hover:bg-brand_secondary/90 text-white"
+											>
+												<Link href={`/register?eventId=${event._id}`}>
+													Register
+													<ArrowRight className="w-4 h-4 ml-2" />
+												</Link>
+											</Button>
+										</div>
+									</div>
+								</article>
 							))}
 						</div>
-					</section>
-				)}
-
-				{/* No Events State */}
-				{activeEvents.length === 0 && pastEvents.length === 0 && upcomingEvents.length === 0 && (
-					<div className="text-center py-16">
-						<div className="w-20 h-20 bg-gray-200 rounded-full flex items-center justify-center mx-auto mb-6">
-							<Calendar className="w-10 h-10 text-gray-400" />
+					) : (
+						<div className="bg-white border border-dashed border-stone-300 rounded-lg py-12 px-6 text-center">
+							<div className="w-12 h-12 rounded-full bg-stone-100 flex items-center justify-center mx-auto mb-4">
+								<Calendar className="w-6 h-6 text-stone-400" />
+							</div>
+							<h2 className="text-base font-semibold text-stone-900">No upcoming events</h2>
+							<p className="mt-1 text-sm text-stone-500 max-w-md mx-auto">
+								There are no new events open for registration at the moment.
+							</p>
+							<Button
+								asChild
+								variant="outline"
+								className="mt-5 h-10 border-stone-200 text-stone-700 hover:bg-stone-50"
+							>
+								<Link href="/events">Browse all events</Link>
+							</Button>
 						</div>
-						<h3 className="text-lg font-semibold text-gray-900 mb-3">No Events Found</h3>
-						<p className="text-sm text-gray-600 max-w-md mx-auto mb-8">You haven&apos;t registered for any events yet, and there are no upcoming events available.</p>
-						<Link href="/events" className="inline-flex items-center gap-2 bg-brand_secondary text-white hover:bg-red-800 px-6 py-3 rounded-lg font-medium transition-colors">
-							Browse All Events
-						</Link>
-					</div>
-				)}
-			</div>
+					)}
+				</>
+			)}
+
+			{/* Past Events */}
+			{activeTab === "past" && (
+				<>
+					{pastEvents.length > 0 ? (
+						<div className="bg-white border border-stone-200 rounded-lg shadow-sm divide-y divide-stone-100 overflow-hidden">
+							{pastEvents.map((registration) => (
+								<article
+									key={registration._id}
+									className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+								>
+									<div className="min-w-0">
+										<h2 className="text-base font-medium text-stone-900 truncate">
+											{registration.eventId.eventname}
+										</h2>
+										<p className="mt-1 text-sm text-stone-500 tabular-nums">
+											{formatEventDate(registration.eventId.eventdate)}
+											{registration.eventId.eventtime ? ` · ${registration.eventId.eventtime}` : ""}
+											{registration.eventId.eventvenue ? ` · ${registration.eventId.eventvenue}` : ""}
+											{" · "}
+											{registration.attendeeCount}{" "}
+											{registration.attendeeCount === 1 ? "attendee" : "attendees"}
+											{" · "}
+											<span className="capitalize">{registration.paymentStatus}</span>
+										</p>
+									</div>
+
+									<div className="shrink-0">
+										{registration.checkedIn ? (
+											<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-sm font-medium text-emerald-800">
+												<CheckCircle2 className="w-3.5 h-3.5" />
+												Attended
+											</span>
+										) : (
+											<span className="inline-flex items-center rounded-full bg-stone-100 border border-stone-200 px-2.5 py-0.5 text-sm font-medium text-stone-600">
+												Completed
+											</span>
+										)}
+									</div>
+								</article>
+							))}
+						</div>
+					) : (
+						<div className="bg-white border border-dashed border-stone-300 rounded-lg py-12 px-6 text-center">
+							<div className="w-12 h-12 rounded-full bg-stone-100 flex items-center justify-center mx-auto mb-4">
+								<Calendar className="w-6 h-6 text-stone-400" />
+							</div>
+							<h2 className="text-base font-semibold text-stone-900">No past events</h2>
+							<p className="mt-1 text-sm text-stone-500 max-w-md mx-auto">
+								Events you&apos;ve registered for in the past will appear here.
+							</p>
+						</div>
+					)}
+				</>
+			)}
+
+			{/* Enlarged QR Pass Dialog */}
+			<Dialog open={Boolean(selectedTicket)} onOpenChange={(open) => !open && setSelectedTicket(null)}>
+				<DialogContent className="sm:max-w-sm">
+					{selectedTicket && (
+						<>
+							<DialogHeader className="text-center sm:text-center">
+								<DialogTitle className="text-lg font-semibold text-stone-900">
+									{selectedTicket.eventId.eventname}
+								</DialogTitle>
+								<DialogDescription className="text-sm text-stone-500 tabular-nums">
+									{formatEventDate(selectedTicket.eventId.eventdate)}
+									{selectedTicket.eventId.eventtime
+										? ` · ${selectedTicket.eventId.eventtime}`
+										: ""}
+								</DialogDescription>
+							</DialogHeader>
+							<div className="flex flex-col items-center py-4 gap-3">
+								<div className="bg-white border border-stone-200 rounded-lg p-4">
+									<QRCodeSVG
+										value={getEventPassQrValue(selectedTicket)}
+										size={220}
+										level="M"
+										includeMargin={false}
+									/>
+								</div>
+								<p className="text-sm text-stone-500">
+									ID{" "}
+									<span className="font-mono font-medium text-stone-900">
+										{selectedTicket.registrationId}
+									</span>
+								</p>
+								{selectedTicket.checkedIn && (
+									<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-sm font-medium text-emerald-800">
+										<CheckCircle2 className="w-4 h-4" />
+										Checked in
+									</span>
+								)}
+							</div>
+						</>
+					)}
+				</DialogContent>
+			</Dialog>
 		</div>
 	);
 }

@@ -1,148 +1,154 @@
 "use client";
-import React, { useState } from "react";
-import Link from "next/link";
+import React, { useEffect, useMemo } from "react";
 import { useParams, useRouter, usePathname } from "next/navigation";
-import { PanelLeft, X } from "lucide-react";
-import { Toaster } from "@/components/ui/toaster";
 import { useSession } from "next-auth/react";
+import { LayoutDashboard } from "lucide-react";
 import { memberMenuItems } from "@/components/MemberMenuItems";
 import { useMessageCounts } from "@/hooks/useMessageCounts";
 import { useMembershipData } from "@/hooks/useMembershipData";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import DashboardShell from "@/components/layout/DashboardShell";
+import {
+	canAccessDashboard,
+	getDashboardLandingPath,
+	getRoleLabel,
+	stripLocalePrefix,
+} from "@/lib/roles";
+
+const ACCOUNT_ITEM_IDS = new Set(["update", "data-management"]);
 
 function ProfileLayoutContent({ children }) {
 	const router = useRouter();
 	const pathname = usePathname();
 	const params = useParams();
-	const locale = params?.locale || "en";
-	const [profileOpen, setProfileOpen] = useState(false);
+	const locale = typeof params?.locale === "string" ? params.locale : "en";
 	const { data: session, status } = useSession();
 	const messageCounts = useMessageCounts();
-	const { isExecutive, isPujari } = useMembershipData();
+	const { membershipData, isExecutive, isPujari } = useMembershipData();
 
-	// Protect profile: redirect if not authenticated
+	useEffect(() => {
+		if (status === "unauthenticated") {
+			router.replace(`/${locale}/login`);
+		}
+	}, [status, router, locale]);
+
+	const normalizedPathname = stripLocalePrefix(pathname);
+
+	const groups = useMemo(() => {
+		const visibleItems = memberMenuItems.filter((item) => {
+			if (!item.role) return true;
+			if (item.role === "member") return true;
+			if (item.role === "executive") return isExecutive;
+			if (item.role === "pujari") return isPujari;
+			return false;
+		});
+
+		const toNavItem = (item) => {
+			const localizedHref = `/${locale}${item.href}`;
+			const isExactRoot = item.href === "/profile";
+			const isActive = isExactRoot
+				? normalizedPathname === "/profile"
+				: normalizedPathname === item.href || normalizedPathname.startsWith(`${item.href}/`);
+
+			return {
+				id: item.id,
+				label: item.label,
+				href: localizedHref,
+				icon: item.icon,
+				active: isActive,
+				badge:
+					item.id === "messages" && !messageCounts.loading && messageCounts.unread > 0
+						? messageCounts.unread
+						: undefined,
+			};
+		};
+
+		const primaryItems = visibleItems
+			.filter((item) => !item.role && !ACCOUNT_ITEM_IDS.has(item.id))
+			.map(toNavItem);
+		const accountItems = visibleItems
+			.filter((item) => !item.role && ACCOUNT_ITEM_IDS.has(item.id))
+			.map(toNavItem);
+		const executiveItems = visibleItems
+			.filter((item) => item.role === "executive")
+			.map(toNavItem);
+		const pujariItems = visibleItems
+			.filter((item) => item.role === "pujari")
+			.map(toNavItem);
+
+		return [
+			{ id: "member-main", title: "Menu", items: primaryItems },
+			{ id: "member-executive", title: "Executive", items: executiveItems },
+			{ id: "member-pujari", title: "Pujari", items: pujariItems },
+			{ id: "member-account", title: "Account", items: accountItems },
+		].filter((group) => group.items.length > 0);
+	}, [locale, normalizedPathname, isExecutive, isPujari, messageCounts.loading, messageCounts.unread]);
+
+	const mobileSectionLabel = useMemo(() => {
+		for (const group of groups) {
+			const match = group.items.find((item) => item.active);
+			if (match) return match.label;
+		}
+		return undefined;
+	}, [groups]);
+
 	if (status === "loading") {
 		return (
-			<div className="flex flex-col items-center justify-center min-h-screen w-full">
+			<div className="flex flex-col items-center justify-center min-h-[calc(100vh-8.75rem)] w-full bg-stone-50/70">
 				<UniversalLoader text="Loading..." />
 			</div>
 		);
 	}
+
 	if (!session) {
-		router.replace("/en/login");
 		return null;
 	}
 
+	const memberRoleLabel = membershipData?.membershipType
+		? `${membershipData.membershipType} Member`
+		: isPujari
+			? "Pujari"
+			: getRoleLabel(session.user.role);
+
+	const portalTitle = isPujari && !membershipData?.membershipType
+		? "Pujari Portal"
+		: isExecutive
+			? "Executive Portal"
+			: "Member Portal";
+
+	const showDashboardSwitch = canAccessDashboard(session.user.role, isExecutive);
+
+	const memberFullName = membershipData
+		? [membershipData.firstName, membershipData.middleName, membershipData.lastName].filter(Boolean).join(" ")
+		: null;
+
 	return (
-		<div className="container mx-auto">
-			<div
-				className="flex flex-col md:px-4 md:flex-row"
-				onClick={(e) => {
-					if (profileOpen && !(e.target.closest && e.target.closest("#member-profile-menu"))) {
-						setProfileOpen(false);
-					}
-				}}
-			>
-				{/* Mobile Menu Toggle */}
-				<div className="md:hidden p-4">
-					<button onClick={() => setProfileOpen(!profileOpen)} className="p-2 rounded hover:bg-gray-100 transition-colors">
-						{profileOpen ? <X className="w-6 h-6 text-gray-800" /> : <PanelLeft className="w-6 h-6 text-gray-800" />}
-					</button>
-				</div>
-
-				{/* Mobile Sidebar */}
-				{profileOpen && (
-					<div className="md:hidden fixed inset-0 z-50 flex">
-						<div className="fixed inset-0 bg-black/50" onClick={() => setProfileOpen(false)} />
-						<div id="member-profile-menu" className="relative bg-brand_secondary text-white w-64 h-full shadow-lg">
-							<div className="flex items-center justify-between p-4 border-b border-gray-600">
-								<h2 className="text-lg font-semibold text-white">Menu</h2>
-								<button onClick={() => setProfileOpen(false)} className="p-2 rounded-lg hover:bg-gray-700 transition-colors">
-									<X className="w-6 h-6 text-white" />
-								</button>
-							</div>
-							<nav className="overflow-y-auto h-full pb-20">
-								{memberMenuItems
-									.filter((item) => {
-										if (!item.role) return true;
-										if (item.role === "member") return true;
-										if (item.role === "executive") return isExecutive;
-										if (item.role === "pujari") return isPujari;
-										return false;
-									})
-									.map((item) => {
-										const Icon = item.icon;
-										const localizedHref = `/${locale}${item.href}`;
-										const isActive = pathname === localizedHref;
-										const isMessages = item.id === "messages";
-
-										return (
-											<Link
-												key={item.id}
-												href={localizedHref}
-												onClick={() => setProfileOpen(false)}
-												className={`w-full flex items-center justify-between px-4 py-3 text-sm transition-colors duration-200
-												${isActive ? "bg-brand_primary text-gray-700 font-semibold shadow border-l-2 border-gray-700" : "text-white hover:bg-gray-700"}
-											`}
-												style={isActive ? { boxShadow: "0 2px 8px 0 rgba(255, 255, 255, 0.10)" } : {}}
-											>
-												<div className="flex items-center">
-													<Icon className="w-5 h-5 mr-3 flex-shrink-0" />
-													{item.label}
-												</div>
-
-												{isMessages && !messageCounts.loading && <div className="flex items-center space-x-1">{messageCounts.unread > 0 && <span className="bg-red-500 text-white text-xs font-medium px-2 py-1 rounded-full min-w-[20px] text-center">{messageCounts.unread}</span>}</div>}
-											</Link>
-										);
-									})}
-							</nav>
-						</div>
-					</div>
-				)}
-
-				{/* Desktop Sidebar */}
-				<div className="hidden py-6 md:flex w-64 bg-gray-800 text-white flex-col shadow-lg min-h-screen">
-					<nav className="overflow-y-hidden no-scrollbar">
-						{memberMenuItems
-							.filter((item) => {
-								if (!item.role) return true;
-								if (item.role === "member") return true;
-								if (item.role === "executive") return isExecutive;
-								if (item.role === "pujari") return isPujari;
-								return false;
-							})
-							.map((item) => {
-								const Icon = item.icon;
-								const localizedHref = `/${locale}${item.href}`;
-								const isActive = pathname === localizedHref;
-								const isMessages = item.id === "messages";
-
-								return (
-									<Link
-										key={item.id}
-										href={localizedHref}
-										className={`w-full flex items-center justify-between px-4 py-2 text-sm transition-colors duration-200
-										${isActive ? "bg-brand_primary text-gray-700 font-semibold shadow border-l-2 border-gray-700" : "text-white hover:bg-gray-700"}
-									`}
-										style={isActive ? { boxShadow: "0 2px 8px 0 rgba(255, 255, 255, 0.10)" } : {}}
-									>
-										<div className="flex items-center">
-											<Icon className="w-5 h-5 mr-3 flex-shrink-0" />
-											{item.label}
-										</div>
-
-										{isMessages && !messageCounts.loading && <div className="flex items-center space-x-1">{messageCounts.unread > 0 && <span className="bg-red-500 text-white text-xs font-medium px-2 py-1 rounded-full min-w-[20px] text-center">{messageCounts.unread}</span>}</div>}
-									</Link>
-								);
-							})}
-					</nav>
-				</div>
-
-				{/* Content Area */}
-				<main className="flex-1 p-2 md:p-6 m-2 md:m-6">{children}</main>
-				<Toaster />
-			</div>
-		</div>
+		<DashboardShell
+			title={portalTitle}
+			subtitle={memberRoleLabel}
+			homeHref={`/${locale}/profile`}
+			groups={groups}
+			mobileSectionLabel={mobileSectionLabel}
+			mainClassName="pb-24 md:pb-8"
+			storageKey="pashupatinath-member-sidebar-collapsed"
+			user={{
+				name: memberFullName || session.user.name,
+				email: session.user.email,
+				image: membershipData?.profilePhoto || session.user.profilePhoto || null,
+				roleLabel: memberRoleLabel,
+			}}
+			footerLink={
+				showDashboardSwitch
+					? {
+							label: "Dashboard",
+							href: getDashboardLandingPath(session.user.role, locale),
+							icon: LayoutDashboard,
+						}
+					: undefined
+			}
+		>
+			{children}
+		</DashboardShell>
 	);
 }
 
