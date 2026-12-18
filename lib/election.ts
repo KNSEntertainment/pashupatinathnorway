@@ -226,6 +226,157 @@ export function isMemberEligibleToVote(
 	return { eligible: true };
 }
 
+export const MAX_ELECTION_TITLE_LENGTH = 160;
+export const MAX_ELECTION_TENURE_LENGTH = 60;
+export const MAX_ELECTION_DESCRIPTION_LENGTH = 2000;
+export const MAX_CANDIDATE_MANIFESTO_LENGTH = 2000;
+export const MAX_REVIEW_NOTE_LENGTH = 500;
+export const MAX_POSITIONS_PER_ELECTION = 30;
+export const MAX_SEATS_PER_POSITION = 50;
+
+export function parseOptionalElectionDate(
+	raw: unknown,
+	label: string
+): { ok: true; date: Date | null } | { ok: false; error: string } {
+	if (raw === null || raw === undefined || raw === "") {
+		return { ok: true, date: null };
+	}
+	const parsed = new Date(String(raw));
+	if (Number.isNaN(parsed.getTime())) {
+		return { ok: false, error: `Invalid date provided for ${label}.` };
+	}
+	return { ok: true, date: parsed };
+}
+
+export function validateElectionSchedule(schedule: {
+	nominationStart?: Date | null;
+	nominationEnd?: Date | null;
+	votingStart?: Date | null;
+	votingEnd?: Date | null;
+}): { ok: true } | { ok: false; error: string } {
+	const { nominationStart, nominationEnd, votingStart, votingEnd } = schedule;
+	if (nominationStart && nominationEnd && nominationStart.getTime() > nominationEnd.getTime()) {
+		return { ok: false, error: "Nomination end date must be on or after nomination start date." };
+	}
+	if (votingStart && votingEnd && votingStart.getTime() > votingEnd.getTime()) {
+		return { ok: false, error: "Voting end date must be on or after voting start date." };
+	}
+	if (nominationEnd && votingStart && nominationEnd.getTime() > votingStart.getTime()) {
+		return { ok: false, error: "Voting start date must be on or after nomination end date." };
+	}
+	return { ok: true };
+}
+
+const TERMINAL_LOCKED_STATUSES = new Set<ElectionStatus>(["closed", "results_published", "archived"]);
+
+export function validateElectionStatusTransition(params: {
+	currentEffectiveStatus: ElectionStatus;
+	nextStatus: ElectionStatus;
+	totalBallotsCast: number;
+}): { ok: true } | { ok: false; error: string } {
+	const { currentEffectiveStatus, nextStatus, totalBallotsCast } = params;
+	if (currentEffectiveStatus === nextStatus) {
+		return { ok: true };
+	}
+	if (currentEffectiveStatus === "archived") {
+		return { ok: false, error: "Archived elections cannot change status." };
+	}
+	if (currentEffectiveStatus === "results_published" && nextStatus !== "archived") {
+		return { ok: false, error: "Published election results cannot be reverted to an earlier phase." };
+	}
+	if (
+		currentEffectiveStatus === "closed" &&
+		nextStatus !== "results_published" &&
+		nextStatus !== "archived"
+	) {
+		return {
+			ok: false,
+			error: "Closed elections cannot be reopened for nominations or voting.",
+		};
+	}
+	if (
+		totalBallotsCast > 0 &&
+		(nextStatus === "draft" || nextStatus === "nomination")
+	) {
+		return {
+			ok: false,
+			error: "Cannot revert to draft or nomination after ballots have been cast.",
+		};
+	}
+	return { ok: true };
+}
+
+export function isElectionBallotStructureLocked(
+	effectiveStatus: ElectionStatus,
+	totalBallotsCast: number
+): boolean {
+	return (
+		totalBallotsCast > 0 ||
+		effectiveStatus === "voting" ||
+		TERMINAL_LOCKED_STATUSES.has(effectiveStatus)
+	);
+}
+
+export function validateTieBreakWinnersInput(params: {
+	effectiveStatus: ElectionStatus;
+	positions: ElectionPositionInput[];
+	candidates: ElectionCandidateDoc[];
+	votes: Array<{ selections?: Array<{ positionId: string; candidateId: unknown }> }>;
+	rawTieBreaks: Record<string, unknown>;
+}): { ok: true; sanitized: Record<string, string[]> } | { ok: false; error: string } {
+	if (params.effectiveStatus !== "closed") {
+		return {
+			ok: false,
+			error: "Tie-break winners can only be set while the election is closed and before results are published.",
+		};
+	}
+
+	const currentResults = computeElectionResults(params.positions, params.candidates, params.votes, {});
+	const resultByPos = new Map(currentResults.map((r) => [r.positionId, r]));
+	const sanitized: Record<string, string[]> = {};
+
+	for (const [positionId, rawWinnerIds] of Object.entries(params.rawTieBreaks)) {
+		const posResult = resultByPos.get(positionId);
+		if (!posResult) {
+			return { ok: false, error: `Unknown position in tie-break override: ${positionId}` };
+		}
+		if (!posResult.hasTieAtCutoff) {
+			return {
+				ok: false,
+				error: `Position "${posResult.title}" does not have an unresolved tie at cutoff.`,
+			};
+		}
+		if (!Array.isArray(rawWinnerIds)) {
+			return { ok: false, error: `Invalid tie-break winner list for "${posResult.title}".` };
+		}
+
+		const tiedIds = new Set(
+			posResult.candidates.filter((c) => c.isTiedAtCutoff).map((c) => c.candidateId)
+		);
+		const strictWinnersCount = posResult.candidates.filter((c) => c.isWinner).length;
+		const remainingSeats = posResult.seats - strictWinnersCount;
+
+		const uniqueWinnerIds = Array.from(new Set(rawWinnerIds.map((v) => String(v).trim()).filter(Boolean)));
+		if (uniqueWinnerIds.length !== remainingSeats) {
+			return {
+				ok: false,
+				error: `Select exactly ${remainingSeats} tied candidate(s) for "${posResult.title}".`,
+			};
+		}
+		for (const cid of uniqueWinnerIds) {
+			if (!tiedIds.has(cid)) {
+				return {
+					ok: false,
+					error: `Candidate ${cid} is not among the tied cutoff candidates for "${posResult.title}".`,
+				};
+			}
+		}
+		sanitized[positionId] = uniqueWinnerIds;
+	}
+
+	return { ok: true, sanitized };
+}
+
 export function validateBallotSelections(
 	selections: VoteSelection[],
 	positions: ElectionPositionInput[],
@@ -233,6 +384,14 @@ export function validateBallotSelections(
 ): { valid: true; normalized: VoteSelection[] } | { valid: false; error: string } {
 	if (!Array.isArray(selections) || selections.length === 0) {
 		return { valid: false, error: "Please select at least one candidate before submitting your ballot." };
+	}
+
+	const maxPossibleSelections = Math.max(
+		100,
+		positions.reduce((sum, p) => sum + Math.max(0, Number(p.seats) || 0), 0)
+	);
+	if (selections.length > maxPossibleSelections) {
+		return { valid: false, error: "Ballot exceeds maximum allowed selections." };
 	}
 
 	const positionMap = new Map(positions.map((p) => [p.positionId, p]));
@@ -401,23 +560,42 @@ export function computeElectionResults(
 	});
 }
 
-function getElectionSecret(): string {
-	return process.env.NEXTAUTH_SECRET || process.env.ELECTION_TOKEN_SECRET || "pashupati-election-secret";
+function getElectionSecret(): Buffer {
+	const dedicated = process.env.ELECTION_TOKEN_SECRET?.trim();
+	if (dedicated) {
+		return Buffer.from(dedicated, "utf8");
+	}
+	const nextAuthSecret = process.env.NEXTAUTH_SECRET?.trim();
+	if (nextAuthSecret) {
+		// Domain-separated key derivation so NextAuth session secret isn't reused raw
+		return crypto
+			.createHmac("sha256", nextAuthSecret)
+			.update("pashupatinath-election-token-v1")
+			.digest();
+	}
+	throw new Error("ELECTION_TOKEN_SECRET or NEXTAUTH_SECRET environment variable must be configured.");
 }
 
 export function generateSixDigitOtp(): string {
 	return crypto.randomInt(100000, 1000000).toString();
 }
 
-export function hashOtpCode(code: string): string {
-	return crypto.createHash("sha256").update(code).digest("hex");
+export function hashOtpCode(
+	code: string,
+	context: { electionId: string; memberId: string; purpose: "vote" | "nominate" }
+): string {
+	return crypto
+		.createHmac("sha256", getElectionSecret())
+		.update(`${context.electionId}:${context.memberId}:${context.purpose}:${code}`)
+		.digest("hex");
 }
 
 export function createReceiptCode(): string {
-	return `VOTE-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+	return `VOTE-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
 }
 
 export interface SignedElectionTokenPayload {
+	jti: string;
 	electionId: string;
 	memberId: string;
 	purpose: "vote" | "nominate";
@@ -425,16 +603,22 @@ export interface SignedElectionTokenPayload {
 }
 
 export function signElectionVerificationToken(
-	payload: Omit<SignedElectionTokenPayload, "exp">,
-	ttlMinutes: number = 30
+	payload: Omit<SignedElectionTokenPayload, "exp" | "jti">,
+	ttlMinutes: number = 15
 ): string {
 	const fullPayload: SignedElectionTokenPayload = {
 		...payload,
+		jti: crypto.randomBytes(16).toString("hex"),
 		exp: Date.now() + ttlMinutes * 60 * 1000,
 	};
 	const encoded = Buffer.from(JSON.stringify(fullPayload)).toString("base64url");
 	const sig = crypto.createHmac("sha256", getElectionSecret()).update(encoded).digest("base64url");
 	return `${encoded}.${sig}`;
+}
+
+function timingSafeEqualAscii(a: string, b: string): boolean {
+	if (a.length !== b.length) return false;
+	return crypto.timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }
 
 export interface SharedEmailVoterCandidate {
@@ -464,9 +648,10 @@ export function selectSharedEmailVoter<T extends SharedEmailVoterCandidate>(
 		return { status: "requires_personal_number" };
 	}
 
-	const matched = members.filter(
-		(m) => normalizePersonalNumber(String(m.personalNumber || "")) === normalizedInput
-	);
+	const matched = members.filter((m) => {
+		const candidatePn = normalizePersonalNumber(String(m.personalNumber || ""));
+		return /^\d{11}$/.test(candidatePn) && timingSafeEqualAscii(candidatePn, normalizedInput);
+	});
 	if (matched.length === 1) {
 		return { status: "selected", member: matched[0] };
 	}
@@ -475,7 +660,9 @@ export function selectSharedEmailVoter<T extends SharedEmailVoterCandidate>(
 
 export function verifyElectionVerificationToken(token: string): SignedElectionTokenPayload | null {
 	if (!token || typeof token !== "string" || !token.includes(".")) return null;
-	const [encoded, sig] = token.split(".");
+	const parts = token.split(".");
+	if (parts.length !== 2) return null;
+	const [encoded, sig] = parts;
 	if (!encoded || !sig) return null;
 
 	const expectedSig = crypto
@@ -491,7 +678,7 @@ export function verifyElectionVerificationToken(token: string): SignedElectionTo
 
 	try {
 		const decoded = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as SignedElectionTokenPayload;
-		if (!decoded.electionId || !decoded.memberId || !decoded.purpose || !decoded.exp) {
+		if (!decoded.jti || !decoded.electionId || !decoded.memberId || !decoded.purpose || !decoded.exp) {
 			return null;
 		}
 		if (Date.now() > decoded.exp) {

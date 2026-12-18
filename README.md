@@ -16,7 +16,19 @@ The platform serves temple devotees, members, Pujaris, and administrators in Nor
 
 ---
 
-## Recent Changes (Dec 16, 2026)
+## Recent Changes (Dec 16 – Dec 18, 2026)
+
+### 0. Voting System Security Hardening (Dec 18, 2026)
+- **Cryptographic Tokens, OTPs & Anti-Brute-Force**:
+  - Removed hardcoded secret fallback in `lib/election.ts` (fail-closed `ELECTION_TOKEN_SECRET` or domain-separated HKDF-style HMAC key derived from `NEXTAUTH_SECRET`), shortened verification token TTL to 15 minutes, added `jti`-based single-use token consumption (`ConsumedElectionToken`, `lib/electionRateLimit.ts`), and upgraded ballot receipt codes to 64-bit random hex.
+  - Switched OTP storage to keyed HMAC-SHA256 hashes, enforced MongoDB-backed IP rate limits (`/otp`, `/vote`, `/candidates`), atomic 60-second resend cooldowns + hourly caps (`ElectionRateLimit`), constant-time `personalNumber` matching (`crypto.timingSafeEqual`), a 5-attempt lockout on shared-email personal number checks, and post-OTP `VoterParticipation` checks so unauthenticated callers cannot probe whether a member has voted.
+- **Secret Ballot Anonymity & Atomic Transactions**:
+  - Removed timing correlation between `VoterParticipation` and `Vote` by generating random 12-byte `Vote._id` values (no embedded timestamp/counter), storing UTC day-granularity `castAt`, and omitting `votedAt` from `/api/elections/[id]/voters`.
+  - Wrapped single-use token consumption, `VoterParticipation` claiming, and anonymous `Vote` creation in a MongoDB ACID transaction (with standalone-node rollback fallback).
+- **Election Phase Immutability, CSRF, Admin Verification & Audit Logs**:
+  - Locked `positions`, `eligibleVoterTypes`, `requireBrregVerified`, candidate roster edits/deletions, and backward phase transitions once voting begins or ballots are cast (`app/api/elections/[id]/route.ts`, `candidates/route.ts`), and strictly validated `tieBreakWinners` only when `closed` at an actual cutoff tie.
+  - Added same-origin & `application/json` CSRF enforcement (`lib/requestSecurity.ts`), atomic board-transition locking (`transition-board/route.ts`), a 5-minute same-phase notification cooldown (`notify/route.ts`), DB-backed admin role re-verification in `requireMembershipAdmin()`, and `AuditLog` tracking (`lib/electionAudit.ts`).
+  - Added minimal `/api/membership?scope=voting` directory projection (excluding `personalNumber`), post-vote kiosk state clearing in `ElectionVotingPortal.tsx`, and `Strict-Transport-Security` / baseline `Content-Security-Policy` headers in `next.config.mjs`.
 
 ### 1. Tenure Voting & Elections System
 - **Dedicated Admin, Member & Public Portals**:
@@ -137,8 +149,8 @@ pashupatinathnorway/
 │   │   └── vote/              # Public Email-OTP voting & nomination portal
 │   └── api/                   # Next.js API Route Handlers
 ├── components/                # UI, admin, booking, membership, pwa & voting components
-├── lib/                       # Roles, apiAuth, booking, election, eventPass, membership, email, encryption
-├── models/                    # Mongoose schemas (User, Membership, Election, Vote, Booking, Income, etc.)
+├── lib/                       # Roles, apiAuth, requestSecurity, booking, election, electionRateLimit, electionAudit, eventPass, membership, email, encryption
+├── models/                    # Mongoose schemas (User, Membership, Election, Vote, VoterParticipation, ConsumedElectionToken, ElectionRateLimit, Booking, Income, etc.)
 ├── messages/                  # i18n translations (en.json, no.json, ne.json)
 ├── public/                    # Static assets (including temple-loader.svg)
 ├── scripts/                   # Maintenance & migration scripts
@@ -186,6 +198,7 @@ Create `.env.local` with your database, NextAuth, Cloudinary, Stripe, email, and
 ```env
 MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/database
 NEXTAUTH_SECRET=your-secret-key
+ELECTION_TOKEN_SECRET=your-dedicated-election-hmac-secret # Optional; derives domain-separated key from NEXTAUTH_SECRET if omitted
 NEXTAUTH_URL=http://localhost:3000
 NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=your-cloud-name
 CLOUDINARY_API_KEY=your-api-key

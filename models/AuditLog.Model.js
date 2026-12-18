@@ -41,7 +41,15 @@ const auditLogSchema = new mongoose.Schema(
 			eventId: { type: String },
 			eventName: { type: String },
 			eventDate: { type: String },
-			recordCount: { type: Number }
+			recordCount: { type: Number },
+			electionId: { type: String },
+			electionTitle: { type: String },
+			candidateId: { type: String },
+			phase: { type: String },
+			targetEmail: { type: String },
+			promotedCount: { type: Number },
+			archivedCount: { type: Number },
+			summary: { type: String }
 		},
 		ipAddress: { type: String },
 		userAgent: { type: String },

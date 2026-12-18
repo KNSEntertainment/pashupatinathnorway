@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import {
 	computeElectionResults,
+	createReceiptCode,
 	getEffectiveElectionStatus,
+	hashOtpCode,
+	isElectionBallotStructureLocked,
 	isMemberEligibleToVote,
+	parseOptionalElectionDate,
 	selectSharedEmailVoter,
 	signElectionVerificationToken,
 	slugifyPositionId,
 	STANDARD_BOARD_POSITIONS,
 	validateBallotSelections,
+	validateElectionSchedule,
+	validateElectionStatusTransition,
+	validateTieBreakWinnersInput,
 	verifyElectionVerificationToken,
 	type ElectionCandidateDoc,
 	type ElectionPositionInput,
@@ -195,12 +202,105 @@ export function runElectionUnitTests(): void {
 		["c3", "c5"]
 	);
 
-	// 6. Signed OTP token verification
-	const token = signElectionVerificationToken({ electionId: "e1", memberId: "m1", purpose: "vote" });
-	const verified = verifyElectionVerificationToken(token);
-	assert.equal(verified?.electionId, "e1");
-	assert.equal(verified?.memberId, "m1");
-	assert.equal(verifyElectionVerificationToken(`${token}tampered`), null);
+	// 6. Fail-closed secret, keyed OTP hashing & signed OTP token verification
+	const prevElectionSecret = process.env.ELECTION_TOKEN_SECRET;
+	const prevNextAuthSecret = process.env.NEXTAUTH_SECRET;
+	try {
+		delete process.env.ELECTION_TOKEN_SECRET;
+		delete process.env.NEXTAUTH_SECRET;
+		assert.throws(() =>
+			signElectionVerificationToken({ electionId: "e1", memberId: "m1", purpose: "vote" })
+		);
+
+		process.env.ELECTION_TOKEN_SECRET = "unit-test-election-secret";
+		const token1 = signElectionVerificationToken({ electionId: "e1", memberId: "m1", purpose: "vote" });
+		const token2 = signElectionVerificationToken({ electionId: "e1", memberId: "m1", purpose: "vote" });
+		const verified = verifyElectionVerificationToken(token1);
+		const verified2 = verifyElectionVerificationToken(token2);
+		assert.equal(verified?.electionId, "e1");
+		assert.equal(verified?.memberId, "m1");
+		assert.ok(verified?.jti && verified2?.jti && verified.jti !== verified2.jti);
+		assert.equal(verifyElectionVerificationToken(`${token1}tampered`), null);
+
+		const otpHashA = hashOtpCode("123456", { electionId: "e1", memberId: "m1", purpose: "vote" });
+		const otpHashB = hashOtpCode("123456", { electionId: "e1", memberId: "m2", purpose: "vote" });
+		assert.notEqual(otpHashA, otpHashB);
+		assert.ok(createReceiptCode().startsWith("VOTE-"));
+		assert.equal(createReceiptCode().length, 21);
+	} finally {
+		if (prevElectionSecret === undefined) delete process.env.ELECTION_TOKEN_SECRET;
+		else process.env.ELECTION_TOKEN_SECRET = prevElectionSecret;
+		if (prevNextAuthSecret === undefined) delete process.env.NEXTAUTH_SECRET;
+		else process.env.NEXTAUTH_SECRET = prevNextAuthSecret;
+	}
+
+	// 6b. Phase immutability, schedule validation & tie-break validation
+	assert.equal(
+		validateElectionStatusTransition({
+			currentEffectiveStatus: "closed",
+			nextStatus: "voting",
+			totalBallotsCast: 10,
+		}).ok,
+		false
+	);
+	assert.equal(
+		validateElectionStatusTransition({
+			currentEffectiveStatus: "closed",
+			nextStatus: "results_published",
+			totalBallotsCast: 10,
+		}).ok,
+		true
+	);
+	assert.equal(
+		validateElectionStatusTransition({
+			currentEffectiveStatus: "results_published",
+			nextStatus: "voting",
+			totalBallotsCast: 10,
+		}).ok,
+		false
+	);
+	assert.equal(isElectionBallotStructureLocked("nomination", 0), false);
+	assert.equal(isElectionBallotStructureLocked("voting", 0), true);
+	assert.equal(isElectionBallotStructureLocked("nomination", 1), true);
+
+	assert.equal(parseOptionalElectionDate("not-a-date", "voting start").ok, false);
+	assert.equal(
+		validateElectionSchedule({
+			nominationStart: new Date("2027-03-10T00:00:00Z"),
+			nominationEnd: new Date("2027-03-05T00:00:00Z"),
+		}).ok,
+		false
+	);
+	assert.equal(
+		validateTieBreakWinnersInput({
+			effectiveStatus: "voting",
+			positions,
+			candidates,
+			votes,
+			rawTieBreaks: { exec: ["c5"] },
+		}).ok,
+		false
+	);
+	assert.equal(
+		validateTieBreakWinnersInput({
+			effectiveStatus: "closed",
+			positions,
+			candidates,
+			votes,
+			rawTieBreaks: { chair: ["c1"] },
+		}).ok,
+		false
+	);
+	assert.equal(
+		validateTieBreakWinnersInput({
+			effectiveStatus: "closed",
+			positions,
+			candidates,
+			votes,
+			rawTieBreaks: { exec: ["c5"] },
+		}).ok,
+		true
+	);
 
 	// 7. Shared-email voter disambiguation requires private 11-digit personal number
 	const household = [

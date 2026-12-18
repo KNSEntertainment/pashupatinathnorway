@@ -313,6 +313,13 @@ export default function ElectionVotingPortal({ mode }: { mode: "profile" | "publ
 				throw new Error(data.error || "Failed to record ballot");
 			}
 			setReceiptCode(data.receiptCode);
+			setVerificationToken(null);
+			setOtpMember(null);
+			setOtpEmail("");
+			setOtpIdentifier("");
+			setOtpCode("");
+			setOtpSent(false);
+			setNeedsIdentifier(false);
 			await loadElections();
 		} catch (err) {
 			setBallotError(err instanceof Error ? err.message : "Failed to record ballot");
@@ -346,6 +353,14 @@ export default function ElectionVotingPortal({ mode }: { mode: "profile" | "publ
 				text: data.message || "Nomination submitted for admin review.",
 			});
 			setNomManifesto("");
+			if (verificationToken) {
+				setVerificationToken(null);
+				setOtpMember(null);
+				setOtpCode("");
+				setOtpIdentifier("");
+				setOtpSent(false);
+				setNeedsIdentifier(false);
+			}
 			await loadElections();
 		} catch (err) {
 			setNomFeedback({

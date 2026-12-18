@@ -68,6 +68,7 @@ export async function GET(req: NextRequest) {
 	const email = searchParams.get("email");
 	const personalNumber = searchParams.get("personalNumber");
 	const type = searchParams.get("type");
+	const scope = searchParams.get("scope");
 	const portal = searchParams.get("portal") === "1";
 
 	if (email) {
@@ -149,6 +150,14 @@ export async function GET(req: NextRequest) {
 		query.membershipStatus = "approved";
 		const boardMembers = await Membership.find(query).select(PUBLIC_BOARD_FIELDS).sort(sortOptions);
 		return NextResponse.json(boardMembers);
+	}
+
+	if (isAdmin && scope === "voting") {
+		const votingDirectory = await Membership.find(query)
+			.select("_id firstName middleName lastName email membershipId membershipType membershipStatus position boardTermStart")
+			.sort(sortOptions)
+			.lean();
+		return NextResponse.json(votingDirectory);
 	}
 
 	const memberships = await Membership.find(query).select(SAFE_MEMBER_EXCLUDE).sort(sortOptions);

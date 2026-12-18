@@ -202,7 +202,7 @@ export default function AdminVotingDashboardPage() {
 			setLoading(true);
 			const [elRes, memRes] = await Promise.all([
 				fetch("/api/elections?scope=admin", { cache: "no-store" }),
-				fetch("/api/membership", { cache: "no-store" }),
+				fetch("/api/membership?scope=voting", { cache: "no-store" }),
 			]);
 			const elData = await elRes.json();
 			const memData = await memRes.json();

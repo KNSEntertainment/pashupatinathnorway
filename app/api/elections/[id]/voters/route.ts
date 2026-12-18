@@ -58,43 +58,29 @@ export async function GET(
 					}>
 				>(),
 			VoterParticipation.find({ electionId: election._id })
-				.select("memberId votedAt verificationMethod")
+				.select("memberId")
 				.lean<
 					Array<{
 						memberId: unknown;
-						votedAt?: Date;
-						verificationMethod?: string;
 					}>
 				>(),
 		]);
 
-		const participationByMemberId = new Map<
-			string,
-			{ votedAt: string | null; verificationMethod: string | null }
-		>();
-		for (const p of participations) {
-			participationByMemberId.set(String(p.memberId), {
-				votedAt: p.votedAt ? new Date(p.votedAt).toISOString() : null,
-				verificationMethod: p.verificationMethod || null,
-			});
-		}
+		const participatedMemberIds = new Set<string>(
+			participations.map((p) => String(p.memberId))
+		);
 
-		const voters = members.map((m) => {
-			const part = participationByMemberId.get(String(m._id));
-			return {
-				_id: String(m._id),
-				membershipId: m.membershipId,
-				fullName: [m.firstName, m.middleName, m.lastName].filter(Boolean).join(" "),
-				email: m.email || "",
-				phone: m.phone || "",
-				city: m.city || "",
-				membershipType: m.membershipType,
-				osloVerificationStatus: m.osloVerificationStatus || "pending",
-				hasVoted: Boolean(part),
-				votedAt: part?.votedAt || null,
-				verificationMethod: part?.verificationMethod || null,
-			};
-		});
+		const voters = members.map((m) => ({
+			_id: String(m._id),
+			membershipId: m.membershipId,
+			fullName: [m.firstName, m.middleName, m.lastName].filter(Boolean).join(" "),
+			email: m.email || "",
+			phone: m.phone || "",
+			city: m.city || "",
+			membershipType: m.membershipType,
+			osloVerificationStatus: m.osloVerificationStatus || "pending",
+			hasVoted: participatedMemberIds.has(String(m._id)),
+		}));
 
 		return NextResponse.json({
 			election: {

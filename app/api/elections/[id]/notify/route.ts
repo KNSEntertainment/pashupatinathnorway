@@ -5,7 +5,11 @@ import Election from "@/models/Election.Model";
 import Membership from "@/models/Membership.Model";
 import { requireMembershipAdmin } from "@/lib/apiAuth";
 import { buildEligibleVoterFilter } from "@/lib/electionServer";
+import { recordElectionAuditLog } from "@/lib/electionAudit";
+import { verifySameOriginMutation } from "@/lib/requestSecurity";
 import { sendElectionPhaseNotificationEmail } from "@/lib/email";
+
+const NOTIFY_SAME_PHASE_COOLDOWN_MS = 5 * 60 * 1000;
 
 function formatWindow(start?: Date | null, end?: Date | null): string | undefined {
 	if (!start && !end) return undefined;
@@ -25,6 +29,9 @@ export async function POST(
 	context: { params: Promise<{ id: string }> }
 ) {
 	try {
+		const originError = verifySameOriginMutation(request);
+		if (originError) return originError;
+
 		const auth = await requireMembershipAdmin();
 		if (auth.response) return auth.response;
 
@@ -34,17 +41,45 @@ export async function POST(
 		}
 
 		await connectDB();
-		const election = await Election.findById(id);
-		if (!election) {
-			return NextResponse.json({ error: "Election not found" }, { status: 404 });
-		}
-
 		const body = await request.json();
 		const phase = body.phase as "nomination" | "voting" | "results_published";
 		if (!["nomination", "voting", "results_published"].includes(phase)) {
 			return NextResponse.json(
 				{ error: "Notification phase must be nomination, voting, or results_published." },
 				{ status: 400 }
+			);
+		}
+
+		const cutoff = new Date(Date.now() - NOTIFY_SAME_PHASE_COOLDOWN_MS);
+		const election = await Election.findOneAndUpdate(
+			{
+				_id: id,
+				$or: [
+					{ lastNotificationSentAt: null },
+					{ lastNotificationSentAt: { $lte: cutoff } },
+					{ lastNotificationPhase: { $ne: phase } },
+				],
+			},
+			{
+				$set: {
+					lastNotificationSentAt: new Date(),
+					lastNotificationPhase: phase,
+				},
+			},
+			{ new: true }
+		);
+
+		if (!election) {
+			const exists = await Election.findById(id).select("_id").lean();
+			if (!exists) {
+				return NextResponse.json({ error: "Election not found" }, { status: 404 });
+			}
+			return NextResponse.json(
+				{
+					error:
+						"Voter notifications for this phase were already sent within the last 5 minutes. Please wait before resending.",
+				},
+				{ status: 429 }
 			);
 		}
 
@@ -114,9 +149,19 @@ export async function POST(
 			}
 		}
 
-		election.lastNotificationSentAt = new Date();
-		election.lastNotificationPhase = phase;
-		await election.save();
+		await recordElectionAuditLog({
+			request,
+			session: auth.session,
+			action: "election_notifications_sent",
+			status: failedCount > 0 && sentCount > 0 ? "partial_success" : failedCount > 0 ? "failed" : "completed",
+			details: {
+				electionId: String(election._id),
+				electionTitle: election.title,
+				phase,
+				recordCount: sentCount,
+				summary: `Sent ${phase} notifications to ${sentCount}/${uniqueRecipients.length} eligible email addresses`,
+			},
+		});
 
 		return NextResponse.json({
 			success: true,

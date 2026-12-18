@@ -13,6 +13,12 @@ import {
 	selectSharedEmailVoter,
 	signElectionVerificationToken,
 } from "@/lib/election";
+import {
+	checkAndConsumeRateLimit,
+	clearRateLimit,
+	isRateLimited,
+} from "@/lib/electionRateLimit";
+import { getClientIp, verifySameOriginMutation } from "@/lib/requestSecurity";
 import { sendElectionOtpEmail } from "@/lib/email";
 
 export async function POST(
@@ -20,12 +26,33 @@ export async function POST(
 	context: { params: Promise<{ id: string }> }
 ) {
 	try {
+		const originError = verifySameOriginMutation(request);
+		if (originError) return originError;
+
 		const { id } = await context.params;
 		if (!mongoose.Types.ObjectId.isValid(id)) {
 			return NextResponse.json({ error: "Invalid election ID" }, { status: 400 });
 		}
 
 		await connectDB();
+
+		const clientIp = getClientIp(request);
+		const ipLimit = await checkAndConsumeRateLimit({
+			namespace: "election-otp-ip",
+			identifier: `${id}:${clientIp}`,
+			maxAttempts: 25,
+			windowSeconds: 15 * 60,
+		});
+		if (!ipLimit.allowed) {
+			return NextResponse.json(
+				{ error: "Too many verification requests from your network. Please try again later." },
+				{
+					status: 429,
+					headers: { "Retry-After": String(ipLimit.retryAfterSeconds) },
+				}
+			);
+		}
+
 		const election = await Election.findById(id).lean<{
 			_id: unknown;
 			title: string;
@@ -48,8 +75,8 @@ export async function POST(
 		const email = String(body.email || "").trim().toLowerCase();
 		const identifier = String(body.memberIdentifier || "").trim();
 
-		if (!email) {
-			return NextResponse.json({ error: "Member email is required." }, { status: 400 });
+		if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+			return NextResponse.json({ error: "A valid member email is required." }, { status: 400 });
 		}
 
 		const effectiveStatus = getEffectiveElectionStatus(election);
@@ -80,6 +107,26 @@ export async function POST(
 			}>
 		>();
 
+		if (candidates.length > 1 && identifier) {
+			const pnLock = await isRateLimited({
+				namespace: "election-pn-fail",
+				identifier: `${id}:${email}`,
+				maxAttempts: 5,
+			});
+			if (pnLock.limited) {
+				return NextResponse.json(
+					{
+						requiresIdentifier: true,
+						error: "Too many incorrect personal number attempts. Please wait 30 minutes or sign in with your member account.",
+					},
+					{
+						status: 429,
+						headers: { "Retry-After": String(pnLock.retryAfterSeconds) },
+					}
+				);
+			}
+		}
+
 		const selection = selectSharedEmailVoter(candidates, identifier);
 		if (selection.status === "none") {
 			return NextResponse.json(
@@ -97,6 +144,24 @@ export async function POST(
 			);
 		}
 		if (selection.status === "not_matched") {
+			const pnFail = await checkAndConsumeRateLimit({
+				namespace: "election-pn-fail",
+				identifier: `${id}:${email}`,
+				maxAttempts: 5,
+				windowSeconds: 30 * 60,
+			});
+			if (!pnFail.allowed) {
+				return NextResponse.json(
+					{
+						requiresIdentifier: true,
+						error: "Too many incorrect personal number attempts. Please wait 30 minutes before trying again.",
+					},
+					{
+						status: 429,
+						headers: { "Retry-After": String(pnFail.retryAfterSeconds) },
+					}
+				);
+			}
 			return NextResponse.json(
 				{
 					requiresIdentifier: true,
@@ -107,37 +172,44 @@ export async function POST(
 		}
 
 		const member = selection.member;
+		const memberIdStr = String(member._id);
 		const eligibility = isMemberEligibleToVote(member, election);
 		if (!eligibility.eligible) {
 			return NextResponse.json({ error: eligibility.reason }, { status: 403 });
 		}
 
-		if (purpose === "vote") {
-			const alreadyVoted = await VoterParticipation.findOne({
-				electionId: election._id,
-				memberId: member._id,
-			}).lean();
-			if (alreadyVoted) {
-				return NextResponse.json(
-					{ error: "A ballot has already been cast for this membership." },
-					{ status: 409 }
-				);
-			}
-		}
-
 		if (action === "send") {
-			const recent = await ElectionOtp.findOne({
-				electionId: election._id,
-				memberId: member._id,
-				purpose,
-			})
-				.sort({ createdAt: -1 })
-				.lean<{ createdAt?: Date } | null>();
-
-			if (recent?.createdAt && Date.now() - new Date(recent.createdAt).getTime() < 60 * 1000) {
+			// Atomic 60s cooldown prevents parallel send races
+			const cooldown = await checkAndConsumeRateLimit({
+				namespace: "election-otp-cooldown",
+				identifier: `${id}:${memberIdStr}:${purpose}`,
+				maxAttempts: 1,
+				windowSeconds: 60,
+			});
+			if (!cooldown.allowed) {
 				return NextResponse.json(
 					{ error: "Please wait 60 seconds before requesting another verification code." },
-					{ status: 429 }
+					{
+						status: 429,
+						headers: { "Retry-After": String(cooldown.retryAfterSeconds) },
+					}
+				);
+			}
+
+			// Hourly cap per member prevents inbox flooding & OTP brute-force resets
+			const hourlyCap = await checkAndConsumeRateLimit({
+				namespace: "election-otp-hourly",
+				identifier: `${id}:${memberIdStr}:${purpose}`,
+				maxAttempts: 5,
+				windowSeconds: 60 * 60,
+			});
+			if (!hourlyCap.allowed) {
+				return NextResponse.json(
+					{ error: "Too many verification codes requested. Please try again later." },
+					{
+						status: 429,
+						headers: { "Retry-After": String(hourlyCap.retryAfterSeconds) },
+					}
 				);
 			}
 
@@ -153,7 +225,7 @@ export async function POST(
 				memberId: member._id,
 				email: member.email.toLowerCase(),
 				purpose,
-				codeHash: hashOtpCode(code),
+				codeHash: hashOtpCode(code, { electionId: id, memberId: memberIdStr, purpose }),
 				expiresAt,
 			});
 
@@ -167,7 +239,10 @@ export async function POST(
 			});
 
 			if (!sent) {
-				await ElectionOtp.deleteMany({ electionId: election._id, memberId: member._id, purpose });
+				await Promise.all([
+					ElectionOtp.deleteMany({ electionId: election._id, memberId: member._id, purpose }),
+					clearRateLimit("election-otp-cooldown", `${id}:${memberIdStr}:${purpose}`),
+				]);
 				return NextResponse.json(
 					{ error: "Failed to send verification code email. Please try again." },
 					{ status: 500 }
@@ -187,7 +262,7 @@ export async function POST(
 		}
 
 		const now = new Date();
-		const codeHash = hashOtpCode(code);
+		const codeHash = hashOtpCode(code, { electionId: id, memberId: memberIdStr, purpose });
 		const matchedOtp = await ElectionOtp.findOneAndDelete({
 			electionId: election._id,
 			memberId: member._id,
@@ -229,9 +304,27 @@ export async function POST(
 			return NextResponse.json({ error: "Invalid verification code." }, { status: 400 });
 		}
 
+		// Clear shared-email PN failure bucket once identity is proven via OTP
+		await clearRateLimit("election-pn-fail", `${id}:${email}`);
+
+		// Check participation ONLY after OTP verification so unauthenticated callers
+		// cannot enumerate whether a specific member has already voted.
+		if (purpose === "vote") {
+			const alreadyVoted = await VoterParticipation.findOne({
+				electionId: election._id,
+				memberId: member._id,
+			}).lean();
+			if (alreadyVoted) {
+				return NextResponse.json(
+					{ error: "A ballot has already been cast for this membership." },
+					{ status: 409 }
+				);
+			}
+		}
+
 		const token = signElectionVerificationToken({
 			electionId: String(election._id),
-			memberId: String(member._id),
+			memberId: memberIdStr,
 			purpose,
 		});
 
@@ -239,7 +332,7 @@ export async function POST(
 			success: true,
 			verificationToken: token,
 			member: {
-				_id: String(member._id),
+				_id: memberIdStr,
 				fullName: [member.firstName, member.middleName, member.lastName].filter(Boolean).join(" "),
 				membershipId: member.membershipId,
 				membershipType: member.membershipType,

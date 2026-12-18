@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import mongoose from "mongoose";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
+import User from "@/models/User.Model";
 import {
 	canAccessAttendance,
 	canAccessBookingsAndPujaris,
@@ -73,6 +75,27 @@ export async function requireMembershipAdmin() {
 			response: NextResponse.json(
 				{ error: "Unauthorized. Full admin access required for membership management." },
 				{ status: session?.user ? 403 : 401 },
+			),
+		};
+	}
+
+	// Re-verify admin role against DB so a revoked/demoted JWT cannot continue acting
+	await connectDB();
+	let dbUser: { role?: string } | null = null;
+	if (session.user.id && mongoose.Types.ObjectId.isValid(session.user.id)) {
+		dbUser = await User.findById(session.user.id).select("role").lean<{ role?: string } | null>();
+	} else if (session.user.email) {
+		dbUser = await User.findOne({ email: session.user.email.trim().toLowerCase() })
+			.select("role")
+			.lean<{ role?: string } | null>();
+	}
+
+	if (!dbUser || !canAccessMemberships(dbUser.role)) {
+		return {
+			session,
+			response: NextResponse.json(
+				{ error: "Unauthorized. Full admin access required for membership management." },
+				{ status: 403 },
 			),
 		};
 	}
