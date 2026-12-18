@@ -1,62 +1,63 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { canAccessCommunication } from "@/lib/roles";
+import { requireCommunicationAccess } from "@/lib/apiAuth";
 import Membership from "@/models/Membership.Model";
 import connectDB from "@/lib/mongodb";
+
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 // GET search members for broadcast recipients
 export async function GET(request) {
   try {
+    const auth = await requireCommunicationAccess();
+    if (auth.response) return auth.response;
+
     await connectDB();
-    const session = await getServerSession(authOptions);
-    
-    if (!session || !canAccessCommunication(session.user.role)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     const { searchParams } = new URL(request.url);
-    const query = searchParams.get("query");
+    const query = (searchParams.get("query") || "").trim();
     const membershipType = searchParams.get("membershipType");
-    const page = parseInt(searchParams.get("page")) || 1;
-    const limit = parseInt(searchParams.get("limit")) || 20;
+    const parsedPage = Number.parseInt(searchParams.get("page") || "1", 10);
+    const parsedLimit = Number.parseInt(searchParams.get("limit") || "20", 10);
+    const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 50) : 20;
 
     // Build search query
     const searchQuery = { membershipStatus: "approved" };
     
     if (query) {
-      // Split query into keywords for better search
-      const keywords = query.trim().split(/\s+/);
+      // Split query into keywords and escape regex characters to prevent wildcard scraping & ReDoS
+      const keywords = query.split(/\s+/).filter(Boolean).slice(0, 6);
       const searchConditions = [];
       
-      // Create conditions for each keyword
       keywords.forEach(keyword => {
-        if (keyword) {
-          searchConditions.push(
-            { firstName: { $regex: keyword, $options: "i" } },
-            { middleName: { $regex: keyword, $options: "i" } },
-            { lastName: { $regex: keyword, $options: "i" } },
-            { email: { $regex: keyword, $options: "i" } },
-            { membershipId: { $regex: keyword, $options: "i" } },
-            { phone: { $regex: keyword, $options: "i" } }
-          );
-        }
+        const escaped = escapeRegex(keyword);
+        searchConditions.push(
+          { firstName: { $regex: escaped, $options: "i" } },
+          { middleName: { $regex: escaped, $options: "i" } },
+          { lastName: { $regex: escaped, $options: "i" } },
+          { email: { $regex: escaped, $options: "i" } },
+          { membershipId: { $regex: escaped, $options: "i" } },
+          { phone: { $regex: escaped, $options: "i" } }
+        );
       });
       
-      // For multi-keyword search, use $and to match all keywords
       if (keywords.length > 1) {
-        searchQuery.$and = keywords.map(keyword => ({
-          $or: [
-            { firstName: { $regex: keyword, $options: "i" } },
-            { middleName: { $regex: keyword, $options: "i" } },
-            { lastName: { $regex: keyword, $options: "i" } },
-            { email: { $regex: keyword, $options: "i" } },
-            { membershipId: { $regex: keyword, $options: "i" } },
-            { phone: { $regex: keyword, $options: "i" } }
-          ]
-        }));
-      } else {
-        // For single keyword, use $or
+        searchQuery.$and = keywords.map(keyword => {
+          const escaped = escapeRegex(keyword);
+          return {
+            $or: [
+              { firstName: { $regex: escaped, $options: "i" } },
+              { middleName: { $regex: escaped, $options: "i" } },
+              { lastName: { $regex: escaped, $options: "i" } },
+              { email: { $regex: escaped, $options: "i" } },
+              { membershipId: { $regex: escaped, $options: "i" } },
+              { phone: { $regex: escaped, $options: "i" } }
+            ]
+          };
+        });
+      } else if (searchConditions.length > 0) {
         searchQuery.$or = searchConditions;
       }
     }
@@ -68,7 +69,7 @@ export async function GET(request) {
     const members = await Membership.find(searchQuery)
       .select("firstName middleName lastName email membershipType membershipId phone")
       .sort({ lastName: 1, firstName: 1 })
-      .limit(limit * 1)
+      .limit(limit)
       .skip((page - 1) * limit);
 
     const total = await Membership.countDocuments(searchQuery);

@@ -5,8 +5,9 @@ import EventRegistration from "@/models/EventRegistration.Model";
 import Membership from "@/models/Membership.Model";
 import mongoose from "mongoose";
 import { requireAuthenticatedMember } from "@/lib/apiAuth";
-import { hasAdminAccess } from "@/lib/roles";
+import { hasAdminAccess, isDashboardStaff } from "@/lib/roles";
 import { generateCheckInToken, generateRegistrationCode } from "@/lib/eventPass";
+import { EventMode, sanitizeEventForViewer } from "@/lib/eventFormat";
 
 // Define interfaces for better type safety
 interface PopulatedEventRegistration {
@@ -17,6 +18,10 @@ interface PopulatedEventRegistration {
     eventdate: Date;
     eventtime: string;
     eventvenue: string;
+    eventMode?: EventMode;
+    onlineMeetingLink?: string;
+    onlinePlatform?: string;
+    meetingLinkRestricted?: boolean;
     eventdescription?: string;
     eventposterUrl?: string;
     memberPrice?: number;
@@ -47,6 +52,10 @@ interface PopulatedEvent {
   eventdate: Date;
   eventtime: string;
   eventvenue: string;
+  eventMode?: EventMode;
+  onlineMeetingLink?: string;
+  onlinePlatform?: string;
+  meetingLinkRestricted?: boolean;
   eventdescription?: string;
   eventposterUrl?: string;
   memberPrice?: number;
@@ -88,7 +97,7 @@ export async function GET(request: Request) {
     }
 
     // Fetch all events sorted by date
-    const allEvents = await Event.find({}).sort({ eventdate: 1 });
+    const allEvents = await Event.find({}).sort({ eventdate: 1 }).lean();
 
     // Fetch user's registrations
     const userRegistrations = await EventRegistration.find({
@@ -97,7 +106,7 @@ export async function GET(request: Request) {
         { email: email }
       ]
     })
-    .populate('eventId', 'eventname eventdate eventtime eventvenue eventdescription eventposterUrl memberPrice guestPrice maxAttendees registrationDeadline')
+    .populate('eventId', 'eventname eventdate eventtime eventvenue eventMode onlineMeetingLink onlinePlatform eventdescription eventposterUrl memberPrice guestPrice maxAttendees registrationDeadline')
     .populate('membershipRef', 'firstName lastName email membershipId')
     .sort({ createdAt: -1 });
 
@@ -143,8 +152,13 @@ export async function GET(request: Request) {
       }
     });
 
-    // Process upcoming events (not registered yet)
-    const events = allEvents as unknown as PopulatedEvent[];
+    // Process upcoming events (not registered yet) — sanitize paid meeting links for non-staff
+    const isStaff = isDashboardStaff(auth.session?.user?.role);
+    const events = allEvents.map((rawEvent) =>
+      sanitizeEventForViewer(rawEvent as unknown as Record<string, unknown>, {
+        canViewPaidLink: isStaff,
+      }),
+    ) as unknown as PopulatedEvent[];
     events.forEach(event => {
       const eventDate = new Date(event.eventdate);
       if (eventDate >= now && !registeredEventIds.has(event._id.toString())) {

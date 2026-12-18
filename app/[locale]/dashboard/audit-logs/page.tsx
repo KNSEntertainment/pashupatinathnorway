@@ -45,6 +45,12 @@ interface AuditLog {
 		eventName?: string;
 		eventDate?: string;
 		recordCount?: number;
+		reason?: string;
+		verifiedPhoneMasked?: string;
+		otpVerifiedAt?: string;
+		exportType?: string;
+		electionTitle?: string;
+		summary?: string;
 	};
 	ipAddress: string;
 	userAgent: string;
@@ -172,6 +178,10 @@ export default function AuditLogsManagement() {
 			send_queued_approval_emails: "Send Queued Login Emails",
 			download_members_excel: "Download Members Excel",
 			download_members_csv: "Download Members CSV",
+			export_flagged_members: "Export BRREG Flagged Members",
+			download_voters_list_pdf: "Download Voters List PDF",
+			membership_export_otp_requested: "Export OTP Requested",
+			membership_export_otp_failed: "Export OTP Failed",
 			generate_tax_document: "Generate Tax Document",
 		};
 		return names[action] || action.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
@@ -228,6 +238,10 @@ export default function AuditLogsManagement() {
 										<SelectItem value="crosscheck_personal_numbers">Crosscheck Personal Numbers</SelectItem>
 										<SelectItem value="download_members_excel">Download Members Excel</SelectItem>
 										<SelectItem value="download_members_csv">Download Members CSV</SelectItem>
+										<SelectItem value="export_flagged_members">Export BRREG Flagged Members</SelectItem>
+										<SelectItem value="download_voters_list_pdf">Download Voters List PDF</SelectItem>
+										<SelectItem value="membership_export_otp_requested">Export OTP Requested</SelectItem>
+										<SelectItem value="membership_export_otp_failed">Export OTP Failed</SelectItem>
 										<SelectItem value="generate_tax_document">Generate Tax Document</SelectItem>
 									</SelectContent>
 								</Select>
@@ -341,9 +355,26 @@ export default function AuditLogsManagement() {
 															{log.details.totalRows !== undefined && <div className="text-xs text-gray-600">Total: {log.details.totalRows} members checked</div>}
 															{log.details.verificationFileRows !== undefined && <div className="text-xs text-gray-500">Verification file: {log.details.verificationFileRows} rows</div>}
 														</>
-													) : log.action === "download_members_excel" || log.action === "download_members_csv" ? (
+													) : log.action === "download_members_excel" || log.action === "download_members_csv" || log.action === "export_flagged_members" || log.action === "download_voters_list_pdf" || log.action === "membership_export_otp_requested" || log.action === "membership_export_otp_failed" ? (
 														<>
-															{log.details.totalRows !== undefined && <div className="text-xs text-blue-600">📊 {log.details.totalRows} members downloaded</div>}
+															{log.details.reason && (
+																<div className="text-xs text-stone-800 font-medium">
+																	Reason: {log.details.reason}
+																</div>
+															)}
+															{log.details.verifiedPhoneMasked && (
+																<div className="text-xs text-emerald-700">
+																	OTP Phone: {log.details.verifiedPhoneMasked}
+																</div>
+															)}
+															{log.details.electionTitle && (
+																<div className="text-xs text-stone-600">
+																	Election: {log.details.electionTitle}
+																</div>
+															)}
+															{log.details.totalRows !== undefined && <div className="text-xs text-blue-600">{log.details.totalRows} member record(s)</div>}
+															{log.details.summary && <div className="text-xs text-stone-600">{log.details.summary}</div>}
+															{log.ipAddress && <div className="text-xs text-stone-500">IP: {log.ipAddress}</div>}
 															{log.details.filters && (
 																<div className="text-xs text-gray-500">
 																	Filters:{" "}

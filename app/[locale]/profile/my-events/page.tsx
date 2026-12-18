@@ -7,11 +7,14 @@ import {
 	Calendar,
 	CheckCircle2,
 	Clock,
+	ExternalLink,
+	Globe,
 	MapPin,
 	Maximize2,
 	RefreshCw,
 	Ticket,
 	Users,
+	Video,
 } from "lucide-react";
 import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
@@ -26,6 +29,15 @@ import {
 } from "@/components/ui/dialog";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import LinkifiedText from "@/components/ui/LinkifiedText";
+import {
+	EventMode,
+	getEventFormatLabel,
+	getEventLocationSummary,
+	getSafeMeetingLink,
+	hasOnlineAccess,
+	isOnlineOnlyEvent,
+	normalizeEventMode,
+} from "@/lib/eventFormat";
 
 interface Event {
 	_id: string;
@@ -33,6 +45,10 @@ interface Event {
 	eventdate: string;
 	eventtime: string;
 	eventvenue: string;
+	eventMode?: EventMode;
+	onlineMeetingLink?: string;
+	onlinePlatform?: string;
+	meetingLinkRestricted?: boolean;
 	eventdescription?: string;
 	eventposterUrl?: string;
 	memberPrice?: number;
@@ -250,7 +266,14 @@ export default function MemberEventsPage() {
 				<>
 					{activeEvents.length > 0 ? (
 						<div className="space-y-4">
-							{activeEvents.map((registration) => (
+							{activeEvents.map((registration) => {
+								const ev = registration.eventId;
+								const mode = normalizeEventMode(ev.eventMode);
+								const onlineOnly = isOnlineOnlyEvent(ev);
+								const hasOnline = hasOnlineAccess(ev);
+								const safeLink = getSafeMeetingLink(ev);
+								const formatLabel = getEventFormatLabel(ev);
+								return (
 								<article
 									key={registration._id}
 									className="bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden flex flex-col sm:flex-row"
@@ -266,24 +289,26 @@ export default function MemberEventsPage() {
 													</span>
 												) : (
 													<span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 text-sm font-medium text-amber-900">
-														<Ticket className="w-3.5 h-3.5" />
-														Confirmed
+														{onlineOnly ? <Video className="w-3.5 h-3.5" /> : mode === "hybrid" ? <Globe className="w-3.5 h-3.5" /> : <Ticket className="w-3.5 h-3.5" />}
+														{onlineOnly ? "Online Confirmed" : "Confirmed"}
 													</span>
 												)}
+												<span className="text-sm text-stone-600">{formatLabel}</span>
+												<span className="text-sm text-stone-400" aria-hidden="true">·</span>
 												<span className="text-sm text-stone-500 capitalize">
 													{registration.paymentStatus}
 												</span>
 											</div>
 
 											<h2 className="mt-3 text-lg sm:text-xl font-semibold text-stone-900">
-												{registration.eventId.eventname}
+												{ev.eventname}
 											</h2>
 
 											<div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-y-2.5 gap-x-6 text-sm text-stone-600">
 												<div className="flex items-center gap-2">
 													<Calendar className="w-4 h-4 text-stone-400 shrink-0" />
 													<span className="tabular-nums">
-														{formatEventDate(registration.eventId.eventdate, {
+														{formatEventDate(ev.eventdate, {
 															weekday: "short",
 															day: "numeric",
 															month: "long",
@@ -293,11 +318,17 @@ export default function MemberEventsPage() {
 												</div>
 												<div className="flex items-center gap-2">
 													<Clock className="w-4 h-4 text-stone-400 shrink-0" />
-													<span className="tabular-nums">{registration.eventId.eventtime}</span>
+													<span className="tabular-nums">{ev.eventtime}</span>
 												</div>
 												<div className="flex items-center gap-2 sm:col-span-2">
-													<MapPin className="w-4 h-4 text-stone-400 shrink-0" />
-													<span className="truncate">{registration.eventId.eventvenue}</span>
+													{onlineOnly ? (
+														<Video className="w-4 h-4 text-amber-700 shrink-0" />
+													) : mode === "hybrid" ? (
+														<Globe className="w-4 h-4 text-stone-500 shrink-0" />
+													) : (
+														<MapPin className="w-4 h-4 text-stone-400 shrink-0" />
+													)}
+													<span className="truncate">{getEventLocationSummary(ev) || ev.eventvenue}</span>
 												</div>
 												<div className="flex items-center gap-2">
 													<Users className="w-4 h-4 text-stone-400 shrink-0" />
@@ -309,42 +340,76 @@ export default function MemberEventsPage() {
 											</div>
 										</div>
 
-										<div className="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-sm">
+										<div className="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3 text-sm">
 											<span className="text-stone-500">
 												Registration ID{" "}
 												<span className="font-mono text-stone-900 font-medium">
 													{registration.registrationId}
 												</span>
 											</span>
+											{hasOnline && safeLink && !onlineOnly && (
+												<a
+													href={safeLink}
+													target="_blank"
+													rel="noopener noreferrer"
+													className="inline-flex items-center gap-1.5 font-medium text-brand_secondary hover:underline"
+												>
+													<ExternalLink className="w-4 h-4" />
+													Join Online
+												</a>
+											)}
 										</div>
 									</div>
 
-									{/* QR Code Stub */}
-									<div className="sm:w-52 shrink-0 border-t sm:border-t-0 sm:border-l border-dashed border-stone-200 bg-stone-50/70 p-5 flex flex-col items-center justify-center text-center gap-2.5">
-										<button
-											type="button"
-											onClick={() => setSelectedTicket(registration)}
-											aria-label={`Enlarge QR code for ${registration.eventId.eventname}`}
-											className="group relative bg-white border border-stone-200 rounded-md p-2.5 hover:border-stone-300 transition-colors"
-										>
-											<QRCodeSVG
-												value={getEventPassQrValue(registration)}
-												size={116}
-												level="M"
-												includeMargin={false}
-											/>
-										</button>
-										<button
-											type="button"
-											onClick={() => setSelectedTicket(registration)}
-											className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors"
-										>
-											<Maximize2 className="w-3.5 h-3.5" />
-											Enlarge pass
-										</button>
-									</div>
+									{/* Right Stub: Join Meeting for online-only (NO QR), QR pass for physical/hybrid */}
+									{onlineOnly ? (
+										<div className="sm:w-56 shrink-0 border-t sm:border-t-0 sm:border-l border-dashed border-stone-200 bg-amber-50/40 p-5 flex flex-col items-center justify-center text-center gap-3">
+											<Video className="w-7 h-7 text-amber-800" />
+											<p className="text-sm font-medium text-stone-800">
+												Online Event
+											</p>
+											{safeLink ? (
+												<a
+													href={safeLink}
+													target="_blank"
+													rel="noopener noreferrer"
+													className="w-full inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-lg bg-brand_secondary text-white hover:bg-red-800 text-sm font-medium transition-colors"
+												>
+													<ExternalLink className="w-4 h-4" />
+													Join Meeting
+												</a>
+											) : (
+												<p className="text-xs text-stone-500">Link will appear here once available.</p>
+											)}
+										</div>
+									) : (
+										<div className="sm:w-52 shrink-0 border-t sm:border-t-0 sm:border-l border-dashed border-stone-200 bg-stone-50/70 p-5 flex flex-col items-center justify-center text-center gap-2.5">
+											<button
+												type="button"
+												onClick={() => setSelectedTicket(registration)}
+												aria-label={`Enlarge QR code for ${ev.eventname}`}
+												className="group relative bg-white border border-stone-200 rounded-md p-2.5 hover:border-stone-300 transition-colors"
+											>
+												<QRCodeSVG
+													value={getEventPassQrValue(registration)}
+													size={116}
+													level="M"
+													includeMargin={false}
+												/>
+											</button>
+											<button
+												type="button"
+												onClick={() => setSelectedTicket(registration)}
+												className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900 transition-colors"
+											>
+												<Maximize2 className="w-3.5 h-3.5" />
+												Enlarge pass
+											</button>
+										</div>
+									)}
 								</article>
-							))}
+								);
+							})}
 						</div>
 					) : (
 						<div className="bg-white border border-dashed border-stone-300 rounded-lg py-12 px-6 text-center">
@@ -412,8 +477,14 @@ export default function MemberEventsPage() {
 										</h2>
 
 										<p className="mt-2 flex items-start gap-1.5 text-sm text-stone-600">
-											<MapPin className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
-											<span>{event.eventvenue}</span>
+											{isOnlineOnlyEvent(event) ? (
+												<Video className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+											) : normalizeEventMode(event.eventMode) === "hybrid" ? (
+												<Globe className="w-4 h-4 text-stone-500 shrink-0 mt-0.5" />
+											) : (
+												<MapPin className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
+											)}
+											<span>{getEventLocationSummary(event) || event.eventvenue}</span>
 										</p>
 
 										{event.eventdescription && (
@@ -483,7 +554,7 @@ export default function MemberEventsPage() {
 										<p className="mt-1 text-sm text-stone-500 tabular-nums">
 											{formatEventDate(registration.eventId.eventdate)}
 											{registration.eventId.eventtime ? ` · ${registration.eventId.eventtime}` : ""}
-											{registration.eventId.eventvenue ? ` · ${registration.eventId.eventvenue}` : ""}
+											{getEventLocationSummary(registration.eventId) ? ` · ${getEventLocationSummary(registration.eventId)}` : ""}
 											{" · "}
 											{registration.attendeeCount}{" "}
 											{registration.attendeeCount === 1 ? "attendee" : "attendees"}

@@ -813,7 +813,18 @@
 		"total_income": "Total Inntekt",
 		"total_expenses": "Total Utgifter",
 		"net_result": "Netto Resultat",
-		"no_other_events": "Ingen andre arrangementer tilgjengelig for øyeblikket."
+		"no_other_events": "Ingen andre arrangementer tilgjengelig for øyeblikket.",
+		"filter_all": "Alle arrangementer",
+		"filter_in_person": "Fysisk",
+		"filter_online": "Nettbasert",
+		"filter_hybrid": "Hybrid",
+		"no_matching_events": "Ingen arrangementer samsvarer med dette formatet akkurat nå.",
+		"online_event": "Nettbasert arrangement",
+		"hybrid_online_access": "Nettilgang",
+		"join_meeting": "Bli med i nettmøtet",
+		"meeting_link_after_registration": "Møtelenken for dette betalte arrangementet sendes på e-post etter registrering og vises i Mine arrangementer når du er logget inn.",
+		"online_details_tba": "Nettmøtedetaljer deles med påmeldte deltakere.",
+		"hybrid_note": "Dette arrangementet tilbys både fysisk og på nett."
 	},
 	"registration": {
 		"title": "Arrangementsregistrering",

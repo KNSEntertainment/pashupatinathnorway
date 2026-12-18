@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildGoogleCalendarUrl, buildNoticeIcs, parseNoticeTime } from "./calendar";
+import { buildEventIcs, buildGoogleCalendarUrl, buildNoticeIcs, parseNoticeTime } from "./calendar";
 
 export function runCalendarUnitTests(): void {
 	// 1. Time parsing
@@ -73,4 +73,37 @@ export function runCalendarUnitTests(): void {
 		url: "https://nepalihindu.no/en/notices?noticeId=6b0d24d73f2944e0dcb51430",
 	});
 	assert.ok(longUrl.length <= 1800, `Expected <= 1800 chars, got ${longUrl.length}`);
+
+	// 7. Online event .ics includes meeting link in LOCATION, URL, and DESCRIPTION
+	const onlineEventIcs = buildEventIcs({
+		id: "evt-online-1",
+		title: "Online Bhagavad Gita Class",
+		date: "2026-12-20",
+		time: "18:00",
+		eventMode: "online",
+		onlinePlatform: "Zoom",
+		onlineMeetingLink: "https://zoom.us/j/123456789",
+		registrationId: "REG-ABC123",
+	});
+	const unfoldedOnline = onlineEventIcs.replace(/\r\n /g, "");
+	assert.ok(unfoldedOnline.includes("UID:event-evt-online-1@nepalihindu.no\r\n"));
+	assert.ok(unfoldedOnline.includes("LOCATION:https://zoom.us/j/123456789\r\n"));
+	assert.ok(unfoldedOnline.includes("URL:https://zoom.us/j/123456789\r\n"));
+	assert.ok(unfoldedOnline.includes("Registration ID: REG-ABC123"));
+	assert.ok(unfoldedOnline.includes("Format: Online (Zoom)"));
+
+	// 8. Hybrid event .ics includes both venue and online link
+	const hybridEventIcs = buildEventIcs({
+		id: "evt-hybrid-1",
+		title: "Shiva Ratri Discourse",
+		date: "2026-12-22",
+		time: "17:00",
+		eventMode: "hybrid",
+		venue: "Pashupatinath Temple Oslo",
+		onlinePlatform: "Google Meet",
+		onlineMeetingLink: "https://meet.google.com/abc-defg-hij",
+	});
+	const unfoldedHybrid = hybridEventIcs.replace(/\r\n /g, "");
+	assert.ok(unfoldedHybrid.includes("Pashupatinath Temple Oslo"));
+	assert.ok(unfoldedHybrid.includes("https://meet.google.com/abc-defg-hij"));
 }

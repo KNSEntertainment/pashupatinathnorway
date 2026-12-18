@@ -2,21 +2,25 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { canAccessAttendance, hasAdminAccess } from "@/lib/roles";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 import connectDB from "@/lib/mongodb";
 import AuditLog from "@/models/AuditLog.Model";
 
+const PROTECTED_EXPORT_AUDIT_ACTIONS = new Set([
+  "download_members_csv",
+  "download_members_excel",
+  "export_flagged_members",
+  "download_voters_list_pdf",
+  "membership_export_otp_requested",
+  "membership_export_otp_failed",
+]);
+
 export async function GET(request: Request) {
   try {
-    await connectDB();
+    const auth = await requireMembershipAdmin();
+    if (auth.response) return auth.response;
 
-    // Check authentication and admin role
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !hasAdminAccess(session.user.role)) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized. Admin access required." },
-        { status: 401 }
-      );
-    }
+    await connectDB();
 
     // Parse query parameters for filtering and pagination
     const { searchParams } = new URL(request.url);
@@ -124,6 +128,13 @@ export async function POST(request: Request) {
 
     const { action, details } = await request.json();
 
+    if (PROTECTED_EXPORT_AUDIT_ACTIONS.has(action)) {
+      return NextResponse.json(
+        { success: false, error: "Export audit logs are managed strictly by the server." },
+        { status: 403 }
+      );
+    }
+
     if (!hasAdminAccess(session.user.role) && !(action === "export_attendance" && canAccessAttendance(session.user.role))) {
       return NextResponse.json(
         { success: false, error: "Unauthorized. Admin access required." },
@@ -192,6 +203,13 @@ export async function PUT(request: Request) {
     }
 
     const { action, status, errorMessage, details } = await request.json();
+
+    if (PROTECTED_EXPORT_AUDIT_ACTIONS.has(action)) {
+      return NextResponse.json(
+        { success: false, error: "Export audit logs are immutable and cannot be modified." },
+        { status: 403 }
+      );
+    }
 
     if (!hasAdminAccess(session.user.role) && !(action === "export_attendance" && canAccessAttendance(session.user.role))) {
       return NextResponse.json(

@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { canAccessMemberships } from "@/lib/roles";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 import Membership from "@/models/Membership.Model";
 import AuditLog from "@/models/AuditLog.Model";
 import connectDB from "@/lib/mongodb";
@@ -143,13 +141,12 @@ export async function POST(request: NextRequest) {
 	let auditLog = null;
 
 	try {
-		await connectDB();
+		// Check authentication and DB-verified full admin role
+		const auth = await requireMembershipAdmin();
+		if (auth.response) return auth.response;
+		const session = auth.session!;
 
-		// Check authentication and full admin role
-		const session = await getServerSession(authOptions);
-		if (!session?.user || !canAccessMemberships(session.user.role)) {
-			return NextResponse.json({ error: "Unauthorized. Full admin access required." }, { status: session?.user ? 403 : 401 });
-		}
+		await connectDB();
 
 		const formData = await request.formData();
 		const file = formData.get("file") as File;

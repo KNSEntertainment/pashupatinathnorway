@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { sendSMS } from "@/lib/sms";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 
 export async function POST(request) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   try {
-    const auth = await requireAdmin();
+    const auth = await requireMembershipAdmin();
     if (auth.response) return auth.response;
 
     const { to, message } = await request.json();

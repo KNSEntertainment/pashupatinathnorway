@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
+import mongoose from "mongoose";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { canAccessMemberships } from "@/lib/roles";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
+import User from "@/models/User.Model";
 import generateMembershipId from "@/lib/membershipIdGenerator";
 import {
 	normalizePersonalNumber,
@@ -58,10 +60,27 @@ const RESTRICTED_SIGNUP_FIELDS = [
 	"lastBirthdayEmailSentAt",
 ];
 
+async function isDbVerifiedMembershipAdmin(
+	session: { user?: { id?: string; email?: string | null; role?: string | null } } | null,
+): Promise<boolean> {
+	if (!session?.user || !canAccessMemberships(session.user.role)) {
+		return false;
+	}
+	let dbUser: { role?: string } | null = null;
+	if (session.user.id && mongoose.Types.ObjectId.isValid(session.user.id)) {
+		dbUser = await User.findById(session.user.id).select("role").lean<{ role?: string } | null>();
+	} else if (session.user.email) {
+		dbUser = await User.findOne({ email: session.user.email.trim().toLowerCase() })
+			.select("role")
+			.lean<{ role?: string } | null>();
+	}
+	return Boolean(dbUser && canAccessMemberships(dbUser.role));
+}
+
 export async function GET(req: NextRequest) {
 	await connectDB();
 	const session = await getServerSession(authOptions);
-	const isAdmin = canAccessMemberships(session?.user?.role);
+	const isAdmin = await isDbVerifiedMembershipAdmin(session);
 	const sessionEmail = session?.user?.email?.trim().toLowerCase() || "";
 
 	const { searchParams } = new URL(req.url);
@@ -170,7 +189,7 @@ export async function POST(req: NextRequest) {
 
 	try {
 		const session = await getServerSession(authOptions);
-		const isAdmin = canAccessMemberships(session?.user?.role);
+		const isAdmin = await isDbVerifiedMembershipAdmin(session);
 
 		// Extract family members from the main application data
 		const { familyMembers = [], ...rawApplicantData } = data;

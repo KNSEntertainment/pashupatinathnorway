@@ -3,11 +3,20 @@
 import React, { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { Calendar, MapPin, Clock, Users, ArrowLeft, Share2 } from "lucide-react";
+import { Calendar, MapPin, Video, Globe, ExternalLink, Lock, Clock, Users, ArrowLeft, Share2 } from "lucide-react";
 import Image from "next/image";
 import { Link } from "@/i18n/navigation";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import LinkifiedText from "@/components/ui/LinkifiedText";
+import {
+	EventMode,
+	getEventFormatLabel,
+	getResolvedPlatform,
+	getSafeMeetingLink,
+	hasOnlineAccess,
+	isOnlineOnlyEvent,
+	normalizeEventMode,
+} from "@/lib/eventFormat";
 
 interface Event {
 	_id: string;
@@ -15,6 +24,10 @@ interface Event {
 	eventdate: string;
 	eventtime: string;
 	eventvenue: string;
+	eventMode?: EventMode;
+	onlineMeetingLink?: string;
+	onlinePlatform?: string;
+	meetingLinkRestricted?: boolean;
 	eventdescription?: string;
 	eventposterUrl?: string;
 }
@@ -158,10 +171,26 @@ export default function EventDetailPage() {
 				<div className="absolute bottom-0 left-0 right-0 p-4 md:p-12">
 					<div className="container mx-auto">
 						<h1 className="text-3xl md:text-5xl font-bold text-white mb-4">{event.eventname}</h1>
-						<div className="flex flex-wrap gap-4 text-white/90">
+						<div className="flex flex-wrap items-center gap-3 text-white/90">
+							{(() => {
+								const mode = normalizeEventMode(event.eventMode);
+								const formatLabel = getEventFormatLabel(event);
+								return (
+									<span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-white/15 border border-white/25 text-sm font-medium text-white backdrop-blur-sm">
+										{mode === "online" ? (
+											<Video className="w-4 h-4" />
+										) : mode === "hybrid" ? (
+											<Globe className="w-4 h-4" />
+										) : (
+											<MapPin className="w-4 h-4" />
+										)}
+										{formatLabel}
+									</span>
+								);
+							})()}
 							<div className="flex items-center gap-2">
 								<Calendar className="w-5 h-5" />
-								<span>
+								<span className="tabular-nums">
 									{new Date(event.eventdate).toLocaleDateString("en-US", {
 										weekday: "long",
 										year: "numeric",
@@ -172,7 +201,7 @@ export default function EventDetailPage() {
 							</div>
 							<div className="flex items-center gap-2">
 								<Clock className="w-5 h-5" />
-								<span>{event.eventtime}</span>
+								<span className="tabular-nums">{event.eventtime}</span>
 							</div>
 						</div>
 					</div>
@@ -215,13 +244,74 @@ export default function EventDetailPage() {
 							<div className="bg-white rounded-xl p-4 md:p-8 shadow-sm">
 								<h3 className="text-xl font-bold text-gray-900 mb-4">{t("additional_info") || "Additional Information"}</h3>
 								<div className="space-y-4">
-									<div className="flex items-start gap-3">
-										<MapPin className="w-5 h-5 text-brand_secondary mt-1" />
-										<div>
-											<h4 className="font-semibold text-gray-900">{t("location") || "Location"}</h4>
-											<p className="text-gray-600">{event.eventvenue}</p>
-										</div>
-									</div>
+									{(() => {
+										const mode = normalizeEventMode(event.eventMode);
+										const onlineOnly = isOnlineOnlyEvent(event);
+										const hasOnline = hasOnlineAccess(event);
+										const safeLink = getSafeMeetingLink(event);
+										const platform = getResolvedPlatform(event);
+
+										return (
+											<>
+												{!onlineOnly && (
+													<div className="flex items-start gap-3">
+														<MapPin className="w-5 h-5 text-brand_secondary mt-1 shrink-0" />
+														<div>
+															<h4 className="font-semibold text-gray-900">{t("location") || "Location"}</h4>
+															<p className="text-gray-600">{event.eventvenue || "Pashupatinath Norway Temple"}</p>
+														</div>
+													</div>
+												)}
+
+												{hasOnline && (
+													<div className="flex items-start gap-3">
+														{onlineOnly ? (
+															<Video className="w-5 h-5 text-brand_secondary mt-1 shrink-0" />
+														) : (
+															<Globe className="w-5 h-5 text-brand_secondary mt-1 shrink-0" />
+														)}
+														<div className="min-w-0 flex-1">
+															<h4 className="font-semibold text-gray-900">
+																{onlineOnly ? t("online_event") || "Online Event" : t("hybrid_online_access") || "Online Access"}
+																{platform ? ` · ${platform}` : ""}
+															</h4>
+															{safeLink ? (
+																<div className="mt-2 space-y-2">
+																	<a
+																		href={safeLink}
+																		target="_blank"
+																		rel="noopener noreferrer"
+																		className="inline-flex items-center gap-2 px-4 py-2 bg-brand_secondary text-white text-sm font-medium rounded-lg hover:bg-red-800 transition-colors"
+																	>
+																		<ExternalLink className="w-4 h-4" />
+																		{t("join_meeting") || "Join Online Meeting"}
+																	</a>
+																	<p className="text-xs text-stone-500 break-all">{safeLink}</p>
+																</div>
+															) : event.meetingLinkRestricted ? (
+																<p className="text-sm text-stone-600 mt-1 flex items-start gap-1.5">
+																	<Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+																	<span>
+																		{t("meeting_link_after_registration") ||
+																			"The meeting link for this paid event is sent by email after registration and visible in My Events once logged in."}
+																	</span>
+																</p>
+															) : (
+																<p className="text-sm text-stone-500 mt-1">
+																	{t("online_details_tba") || "Online meeting details will be shared with registered attendees."}
+																</p>
+															)}
+															{mode === "hybrid" && (
+																<p className="text-sm text-stone-500 mt-1">
+																	{t("hybrid_note") || "This event is offered both in person and online."}
+																</p>
+															)}
+														</div>
+													</div>
+												)}
+											</>
+										);
+									})()}
 
 									<div className="flex items-start gap-3">
 										<Calendar className="w-5 h-5 text-brand_secondary mt-1" />

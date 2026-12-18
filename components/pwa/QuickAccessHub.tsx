@@ -43,6 +43,8 @@ export interface QuickEventSummary {
 	eventdate: string;
 	eventtime?: string;
 	eventvenue?: string;
+	eventMode?: string;
+	onlinePlatform?: string;
 }
 
 interface QuickAccessHubProps {
@@ -457,7 +459,13 @@ export default function QuickAccessHub({ notices, events }: QuickAccessHubProps)
 											<p className="text-sm text-stone-600 mt-0.5 tabular-nums">
 												{formatDate(eventItem.eventdate)}
 												{eventItem.eventtime ? ` · ${eventItem.eventtime}` : ""}
-												{eventItem.eventvenue ? ` · ${eventItem.eventvenue}` : ""}
+												{eventItem.eventMode === "online"
+													? ` · Online${eventItem.onlinePlatform ? ` (${eventItem.onlinePlatform})` : ""}`
+													: eventItem.eventMode === "hybrid"
+														? ` · ${eventItem.eventvenue ? `${eventItem.eventvenue} · ` : ""}Hybrid`
+														: eventItem.eventvenue
+															? ` · ${eventItem.eventvenue}`
+															: ""}
 											</p>
 										</Link>
 									</li>

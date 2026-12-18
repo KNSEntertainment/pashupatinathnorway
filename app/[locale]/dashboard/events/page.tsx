@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Calendar, MapPin, Clock, Plus, Edit, Trash2, Search, Users } from "lucide-react";
+import { Calendar, MapPin, Video, Globe, ExternalLink, Clock, Plus, Edit, Trash2, Search, Users } from "lucide-react";
 import Image from "next/image";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
@@ -15,6 +15,7 @@ import EventForm from "@/components/EventForm";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import LinkifiedText from "@/components/ui/LinkifiedText";
 import { hasAdminAccess } from "@/lib/roles";
+import { EventMode, getEventFormatLabel, getSafeMeetingLink, normalizeEventMode } from "@/lib/eventFormat";
 
 interface Event {
 	_id: string;
@@ -22,6 +23,9 @@ interface Event {
 	eventdate: string;
 	eventtime: string;
 	eventvenue: string;
+	eventMode?: EventMode;
+	onlineMeetingLink?: string;
+	onlinePlatform?: string;
 	eventdescription?: string;
 	eventposterUrl?: string;
 	memberPrice?: number;
@@ -54,6 +58,7 @@ export default function EventsManagementPage() {
 	const [error, setError] = useState<string | null>(null);
 	const [searchTerm, setSearchTerm] = useState("");
 	const [filterStatus, setFilterStatus] = useState<"all" | "upcoming" | "past">("all");
+	const [filterMode, setFilterMode] = useState<"all" | EventMode>("all");
 	const [showEventForm, setShowEventForm] = useState(false);
 	const [editingEvent, setEditingEvent] = useState<Event | null>(null);
 
@@ -106,14 +111,21 @@ export default function EventsManagementPage() {
 	}, [fetchRegistrationCounts]);
 
 	const filteredEvents = events.filter((event) => {
-		const matchesSearch = event.eventname.toLowerCase().includes(searchTerm.toLowerCase()) || event.eventvenue.toLowerCase().includes(searchTerm.toLowerCase());
+		const mode = normalizeEventMode(event.eventMode);
+		const q = searchTerm.toLowerCase();
+		const matchesSearch =
+			event.eventname.toLowerCase().includes(q) ||
+			(event.eventvenue || "").toLowerCase().includes(q) ||
+			(event.onlinePlatform || "").toLowerCase().includes(q) ||
+			mode.includes(q);
 
 		const eventDate = new Date(event.eventdate);
 		const now = new Date();
 
 		const matchesFilter = filterStatus === "all" || (filterStatus === "upcoming" && eventDate >= now) || (filterStatus === "past" && eventDate < now);
+		const matchesMode = filterMode === "all" || mode === filterMode;
 
-		return matchesSearch && matchesFilter;
+		return matchesSearch && matchesFilter && matchesMode;
 	});
 
 	const handleDeleteEvent = async (eventId: string) => {
@@ -181,7 +193,7 @@ export default function EventsManagementPage() {
 							<Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
 							<Input placeholder="Search events..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-10" />
 						</div>
-						<div className="flex gap-2">
+						<div className="flex flex-wrap gap-2">
 							<Button variant={filterStatus === "all" ? "default" : "outline"} size="sm" onClick={() => setFilterStatus("all")}>
 								All
 							</Button>
@@ -190,6 +202,22 @@ export default function EventsManagementPage() {
 							</Button>
 							<Button variant={filterStatus === "past" ? "default" : "outline"} size="sm" onClick={() => setFilterStatus("past")}>
 								Past
+							</Button>
+							<span className="hidden sm:inline-block w-px h-6 bg-stone-200 self-center mx-1" aria-hidden="true" />
+							<Button variant={filterMode === "all" ? "secondary" : "outline"} size="sm" onClick={() => setFilterMode("all")}>
+								All Formats
+							</Button>
+							<Button variant={filterMode === "physical" ? "secondary" : "outline"} size="sm" onClick={() => setFilterMode("physical")}>
+								<MapPin className="w-3.5 h-3.5 mr-1" />
+								Physical
+							</Button>
+							<Button variant={filterMode === "online" ? "secondary" : "outline"} size="sm" onClick={() => setFilterMode("online")}>
+								<Video className="w-3.5 h-3.5 mr-1" />
+								Online
+							</Button>
+							<Button variant={filterMode === "hybrid" ? "secondary" : "outline"} size="sm" onClick={() => setFilterMode("hybrid")}>
+								<Globe className="w-3.5 h-3.5 mr-1" />
+								Hybrid
 							</Button>
 						</div>
 					</div>
@@ -218,7 +246,7 @@ export default function EventsManagementPage() {
 									<TableHead className="font-semibold text-gray-900">Event Name</TableHead>
 									<TableHead className="font-semibold text-gray-900">Date</TableHead>
 									<TableHead className="font-semibold text-gray-900">Time</TableHead>
-									<TableHead className="font-semibold text-gray-900">Venue</TableHead>
+									<TableHead className="font-semibold text-gray-900">Format &amp; Location</TableHead>
 									<TableHead className="font-semibold text-gray-900">Festival</TableHead>
 									<TableHead className="font-semibold text-gray-900">Pricing</TableHead>
 									{canViewRegistrations && <TableHead className="font-semibold text-gray-900">Registrations</TableHead>}
@@ -257,10 +285,68 @@ export default function EventsManagementPage() {
 											</div>
 										</TableCell>
 										<TableCell>
-											<div className="flex items-center gap-2 text-gray-900">
-												<MapPin className="w-4 h-4 text-gray-400" />
-												<span className="text-sm line-clamp-1 max-w-xs">{event.eventvenue || "Not set"}</span>
-											</div>
+											{(() => {
+												const mode = normalizeEventMode(event.eventMode);
+												const safeLink = getSafeMeetingLink(event);
+												const label = getEventFormatLabel(event);
+
+												if (mode === "online") {
+													return (
+														<div className="space-y-1">
+															<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-amber-50 border border-amber-200/80 text-amber-900">
+																<Video className="w-3.5 h-3.5" />
+																{label}
+															</span>
+															{safeLink && (
+																<a
+																	href={safeLink}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																	className="flex items-center gap-1 text-xs text-brand_secondary hover:underline max-w-[200px] truncate"
+																>
+																	<ExternalLink className="w-3 h-3 shrink-0" />
+																	<span className="truncate">Open meeting link</span>
+																</a>
+															)}
+														</div>
+													);
+												}
+
+												if (mode === "hybrid") {
+													return (
+														<div className="space-y-1">
+															<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-stone-100 border border-stone-200 text-stone-800">
+																<Globe className="w-3.5 h-3.5" />
+																{label}
+															</span>
+															{event.eventvenue && (
+																<div className="flex items-center gap-1.5 text-xs text-stone-600 max-w-[220px]">
+																	<MapPin className="w-3 h-3 text-stone-400 shrink-0" />
+																	<span className="truncate">{event.eventvenue}</span>
+																</div>
+															)}
+															{safeLink && (
+																<a
+																	href={safeLink}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																	className="flex items-center gap-1 text-xs text-brand_secondary hover:underline"
+																>
+																	<ExternalLink className="w-3 h-3 shrink-0" />
+																	<span>Open meeting link</span>
+																</a>
+															)}
+														</div>
+													);
+												}
+
+												return (
+													<div className="flex items-center gap-2 text-gray-900">
+														<MapPin className="w-4 h-4 text-gray-400 shrink-0" />
+														<span className="text-sm line-clamp-1 max-w-xs">{event.eventvenue || "Not set"}</span>
+													</div>
+												);
+											})()}
 										</TableCell>
 										<TableCell>
 											<div className="space-y-1">

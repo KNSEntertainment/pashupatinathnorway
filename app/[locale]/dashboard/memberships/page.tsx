@@ -14,6 +14,9 @@ import { Membership } from "@/types";
 import { Link } from "@/i18n/navigation";
 import ExecutiveMemberReorder from "@/components/ExecutiveMemberReorder";
 import BrregDashboardPanel from "@/components/membership/BrregDashboardPanel";
+import MembershipExportVerificationModal, {
+	EXPORT_VERIFICATION_HEADER,
+} from "@/components/membership/MembershipExportVerificationModal";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import { canAccessMemberships } from "@/lib/roles";
 import {
@@ -59,6 +62,7 @@ export default function MembershipsPage() {
 	const [bulkBrregStatus, setBulkBrregStatus] = useState("");
 	const [bulkBrregNote, setBulkBrregNote] = useState("");
 	const [csvExportMode, setCsvExportMode] = useState<"filtered" | "followup" | "needs_action" | "brreg_submission">("filtered");
+	const [exportModalOpen, setExportModalOpen] = useState(false);
 	const [viewingMember, setViewingMember] = useState<Membership | null>(null);
 	const [editingMember, setEditingMember] = useState<Membership | null>(null);
 	const [editFormData, setEditFormData] = useState<Partial<Membership>>({});
@@ -835,13 +839,17 @@ export default function MembershipsPage() {
 		return params;
 	};
 
-	const downloadCSV = async () => {
+	const downloadCSV = async (verificationToken: string) => {
 		try {
 			const params = buildExportParams();
-			const response = await fetch(`/api/membership/download-csv?${params}`);
+			const response = await fetch(`/api/membership/download-csv?${params}`, {
+				headers: {
+					[EXPORT_VERIFICATION_HEADER]: verificationToken,
+				},
+			});
 
 			if (!response.ok) {
-				const errorData = await response.json();
+				const errorData = await response.json().catch(() => ({}));
 				throw new Error(errorData.error || "Failed to download CSV file");
 			}
 
@@ -873,6 +881,7 @@ export default function MembershipsPage() {
 				description: error instanceof Error ? error.message : "Failed to download CSV file",
 				variant: "destructive",
 			});
+			throw error;
 		}
 	};
 
@@ -1046,51 +1055,49 @@ export default function MembershipsPage() {
 									<Plus className="w-4 h-4" />
 									Add Member
 								</Button>
-								<AlertDialog>
-									<AlertDialogTrigger asChild>
-										<Button size="sm" variant="outline" className="flex items-center gap-2">
-											<Download className="w-4 h-4" />
-											Export CSV
-										</Button>
-									</AlertDialogTrigger>
-									<AlertDialogContent>
-										<AlertDialogHeader>
-											<AlertDialogTitle>Export Members CSV</AlertDialogTitle>
-											<AlertDialogDescription asChild>
-												<div className="space-y-3">
-													<div>
-														<label className="block text-xs font-medium text-gray-700 mb-1">Dataset</label>
-														<select
-															value={csvExportMode}
-															onChange={(e) => setCsvExportMode(e.target.value as "filtered" | "followup" | "needs_action" | "brreg_submission")}
-															className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md bg-white text-gray-900"
-														>
-															<option value="filtered">Current Filtered View ({filteredMemberships.length})</option>
-															<option value="followup">Follow-up Needed Only</option>
-															<option value="needs_action">Follow-up + Rejected</option>
-															<option value="brreg_submission">BRREG Submission List (Non-blocked)</option>
-														</select>
-													</div>
-													{(search || statusFilter || typeFilter || osloStatusFilter || brregReasonFilter || yearFilter) && (
-														<p className="text-xs text-gray-600">
-															Active filters applied:
-															{search && ` Search="${search}"`}
-															{statusFilter && ` Status=${statusFilter}`}
-															{typeFilter && ` Type=${typeFilter}`}
-															{osloStatusFilter && ` BRREG=${osloStatusFilter}`}
-															{brregReasonFilter && ` Reason=${brregReasonFilter}`}
-															{yearFilter && ` Year=${yearFilter}`}
-														</p>
-													)}
-												</div>
-											</AlertDialogDescription>
-										</AlertDialogHeader>
-										<AlertDialogFooter>
-											<AlertDialogCancel>Cancel</AlertDialogCancel>
-											<AlertDialogAction onClick={downloadCSV}>Download</AlertDialogAction>
-										</AlertDialogFooter>
-									</AlertDialogContent>
-								</AlertDialog>
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => setExportModalOpen(true)}
+									className="flex items-center gap-2"
+								>
+									<Download className="w-4 h-4" />
+									Export CSV
+								</Button>
+								<MembershipExportVerificationModal
+									open={exportModalOpen}
+									onOpenChange={setExportModalOpen}
+									exportType="download_members_csv"
+									title="Export Members CSV"
+									description="This export contains personal member data. State your reason and verify your mobile number via SMS OTP to download."
+									confirmButtonLabel="Verify & Download CSV"
+									onVerified={downloadCSV}
+								>
+									<div className="space-y-2 rounded-lg border border-stone-200 bg-white p-3.5">
+										<label className="block text-sm font-medium text-stone-900">Dataset</label>
+										<select
+											value={csvExportMode}
+											onChange={(e) => setCsvExportMode(e.target.value as "filtered" | "followup" | "needs_action" | "brreg_submission")}
+											className="w-full h-11 px-3 text-base border border-stone-300 rounded-md bg-white text-stone-900"
+										>
+											<option value="filtered">Current Filtered View ({filteredMemberships.length})</option>
+											<option value="followup">Follow-up Needed Only</option>
+											<option value="needs_action">Follow-up + Rejected</option>
+											<option value="brreg_submission">BRREG Submission List (Non-blocked)</option>
+										</select>
+										{(search || statusFilter || typeFilter || osloStatusFilter || brregReasonFilter || yearFilter) && (
+											<p className="text-sm text-stone-600">
+												Active filters applied:
+												{search && ` Search="${search}"`}
+												{statusFilter && ` Status=${statusFilter}`}
+												{typeFilter && ` Type=${typeFilter}`}
+												{osloStatusFilter && ` BRREG=${osloStatusFilter}`}
+												{brregReasonFilter && ` Reason=${brregReasonFilter}`}
+												{yearFilter && ` Year=${yearFilter}`}
+											</p>
+										)}
+									</div>
+								</MembershipExportVerificationModal>
 								<Button asChild size="sm" variant="outline">
 									<Link href="/dashboard/bulk-upload" className="flex items-center gap-2">
 										<Upload className="w-4 h-4" />

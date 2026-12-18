@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Calendar, MapPin, Clock, Users, Ticket, ArrowRight, CreditCard, Star, CheckCircle2 } from "lucide-react";
+import { Calendar, MapPin, Video, Globe, ExternalLink, Clock, Users, Ticket, ArrowRight, CreditCard, Star, CheckCircle2 } from "lucide-react";
 import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "@/i18n/navigation";
@@ -9,6 +9,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import DashboardPageLayout from "@/components/layout/DashboardPageLayout";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import LinkifiedText from "@/components/ui/LinkifiedText";
+import {
+	EventMode,
+	getEventFormatLabel,
+	getEventLocationSummary,
+	getSafeMeetingLink,
+	hasOnlineAccess,
+	isOnlineOnlyEvent,
+	normalizeEventMode,
+} from "@/lib/eventFormat";
 
 interface Event {
 	_id: string;
@@ -16,6 +25,9 @@ interface Event {
 	eventdate: string;
 	eventtime: string;
 	eventvenue: string;
+	eventMode?: EventMode;
+	onlineMeetingLink?: string;
+	onlinePlatform?: string;
 	eventdescription?: string;
 	eventposterUrl?: string;
 	memberPrice?: number;
@@ -152,51 +164,87 @@ export default function MemberEventsPage() {
 						Active Events
 					</h2>
 					<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-						{activeEvents.map((registration) => (
+						{activeEvents.map((registration) => {
+							const ev = registration.eventId;
+							const mode = normalizeEventMode(ev.eventMode);
+							const onlineOnly = isOnlineOnlyEvent(ev);
+							const hasOnline = hasOnlineAccess(ev);
+							const safeLink = getSafeMeetingLink(ev);
+							return (
 							<Card key={registration._id} className="overflow-hidden hover:shadow-lg transition-shadow">
 								<CardHeader className="bg-gradient-to-r from-green-600 to-green-700 text-white">
-									<CardTitle className="text-lg">{registration.eventId.eventname}</CardTitle>
+									<div className="flex items-start justify-between gap-2">
+										<CardTitle className="text-lg">{ev.eventname}</CardTitle>
+										<span className="shrink-0 text-xs font-medium bg-white/20 px-2 py-0.5 rounded">
+											{getEventFormatLabel(ev)}
+										</span>
+									</div>
 									<div className="flex items-center gap-2 text-green-100 text-sm">
 										<Calendar className="w-4 h-4" />
-										{new Date(registration.eventId.eventdate).toLocaleDateString()}
+										{new Date(ev.eventdate).toLocaleDateString()}
 									</div>
 								</CardHeader>
 								<CardContent className="p-6">
 									<div className="space-y-3">
 										<div className="flex items-center gap-2 text-gray-600">
-											<Clock className="w-4 h-4" />
-											<span className="text-sm">{registration.eventId.eventtime}</span>
+											<Clock className="w-4 h-4 shrink-0" />
+											<span className="text-sm">{ev.eventtime}</span>
 										</div>
 										<div className="flex items-center gap-2 text-gray-600">
-											<MapPin className="w-4 h-4" />
-											<span className="text-sm">{registration.eventId.eventvenue}</span>
+											{onlineOnly ? (
+												<Video className="w-4 h-4 shrink-0 text-amber-700" />
+											) : mode === "hybrid" ? (
+												<Globe className="w-4 h-4 shrink-0 text-stone-600" />
+											) : (
+												<MapPin className="w-4 h-4 shrink-0" />
+											)}
+											<span className="text-sm">{getEventLocationSummary(ev) || ev.eventvenue}</span>
 										</div>
 										<div className="flex items-center gap-2 text-gray-600">
-											<Users className="w-4 h-4" />
+											<Users className="w-4 h-4 shrink-0" />
 											<span className="text-sm">{registration.attendeeCount} Attendees</span>
 										</div>
 										<div className="flex items-center gap-2 text-gray-600">
-											<CreditCard className="w-4 h-4" />
+											<CreditCard className="w-4 h-4 shrink-0" />
 											<span className="text-sm capitalize">{registration.paymentStatus}</span>
 										</div>
 									</div>
 
-									{/* QR Code Section */}
-									<div className="mt-6 text-center">
-										<div className="inline-block p-4 bg-white rounded-lg shadow-sm border">
-											<QRCodeSVG value={getEventPassQrValue(registration)} size={140} level="M" includeMargin={false} />
-											<p className="text-xs text-gray-500 mt-2 font-mono">Registration ID: {registration.registrationId}</p>
-											{registration.checkedIn && (
-												<span className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-													<CheckCircle2 className="w-3.5 h-3.5" />
-													Checked In
-												</span>
-											)}
+									{/* Online Meeting Link for Online & Hybrid events */}
+									{hasOnline && safeLink && (
+										<div className="mt-5 p-3.5 bg-amber-50 border border-amber-200/80 rounded-lg text-center">
+											<a
+												href={safeLink}
+												target="_blank"
+												rel="noopener noreferrer"
+												className="inline-flex items-center justify-center gap-2 w-full h-10 bg-brand_secondary text-white hover:bg-red-800 rounded-lg text-sm font-medium transition-colors"
+											>
+												<ExternalLink className="w-4 h-4" />
+												Join Online Meeting
+											</a>
+											<p className="text-xs text-stone-500 mt-2 font-mono">Registration ID: {registration.registrationId}</p>
 										</div>
-									</div>
+									)}
+
+									{/* QR Code Section — skipped for online-only events */}
+									{!onlineOnly && (
+										<div className="mt-6 text-center">
+											<div className="inline-block p-4 bg-white rounded-lg shadow-sm border">
+												<QRCodeSVG value={getEventPassQrValue(registration)} size={140} level="M" includeMargin={false} />
+												<p className="text-xs text-gray-500 mt-2 font-mono">Registration ID: {registration.registrationId}</p>
+												{registration.checkedIn && (
+													<span className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+														<CheckCircle2 className="w-3.5 h-3.5" />
+														Checked In
+													</span>
+												)}
+											</div>
+										</div>
+									)}
 								</CardContent>
 							</Card>
-						))}
+							);
+						})}
 					</div>
 				</section>
 			)}
@@ -225,8 +273,14 @@ export default function MemberEventsPage() {
 											<span className="text-sm">{registration.eventId.eventtime}</span>
 										</div>
 										<div className="flex items-center gap-2 text-gray-600">
-											<MapPin className="w-4 h-4" />
-											<span className="text-sm">{registration.eventId.eventvenue}</span>
+											{isOnlineOnlyEvent(registration.eventId) ? (
+												<Video className="w-4 h-4 shrink-0 text-amber-700" />
+											) : normalizeEventMode(registration.eventId.eventMode) === "hybrid" ? (
+												<Globe className="w-4 h-4 shrink-0 text-stone-600" />
+											) : (
+												<MapPin className="w-4 h-4 shrink-0" />
+											)}
+											<span className="text-sm">{getEventLocationSummary(registration.eventId) || registration.eventId.eventvenue}</span>
 										</div>
 										<div className="flex items-center gap-2 text-gray-600">
 											<Users className="w-4 h-4" />
@@ -279,8 +333,14 @@ export default function MemberEventsPage() {
 											<span className="text-sm">{event.eventtime}</span>
 										</div>
 										<div className="flex items-center gap-2 text-gray-600">
-											<MapPin className="w-4 h-4" />
-											<span className="text-sm">{event.eventvenue}</span>
+											{isOnlineOnlyEvent(event) ? (
+												<Video className="w-4 h-4 shrink-0 text-amber-700" />
+											) : normalizeEventMode(event.eventMode) === "hybrid" ? (
+												<Globe className="w-4 h-4 shrink-0 text-stone-600" />
+											) : (
+												<MapPin className="w-4 h-4 shrink-0" />
+											)}
+											<span className="text-sm">{getEventLocationSummary(event) || event.eventvenue}</span>
 										</div>
 										{(event.memberPrice || event.guestPrice) && (
 											<div className="flex items-center gap-2 text-gray-600">

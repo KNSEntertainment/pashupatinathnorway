@@ -805,7 +805,18 @@
 		"total_income": "Total Income",
 		"total_expenses": "Total Expenses",
 		"net_result": "Net Result",
-		"no_other_events": "No other events available at the moment."
+		"no_other_events": "No other events available at the moment.",
+		"filter_all": "All Events",
+		"filter_in_person": "In-Person",
+		"filter_online": "Online",
+		"filter_hybrid": "Hybrid",
+		"no_matching_events": "No events match this format right now.",
+		"online_event": "Online Event",
+		"hybrid_online_access": "Online Access",
+		"join_meeting": "Join Online Meeting",
+		"meeting_link_after_registration": "The meeting link for this paid event is sent by email after registration and visible in My Events once logged in.",
+		"online_details_tba": "Online meeting details will be shared with registered attendees.",
+		"hybrid_note": "This event is offered both in person and online."
 	},
 	"registration": {
 		"title": "Event Registration",

@@ -14,6 +14,10 @@ import {
 	XCircle,
 	Trash2,
 	RotateCcw,
+	Video,
+	Globe,
+	MapPin,
+	ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,11 +41,17 @@ import {
 } from "@/components/ui/alert-dialog";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import { toast } from "@/hooks/use-toast";
+import { EventMode, getEventFormatLabel, getSafeMeetingLink, normalizeEventMode } from "@/lib/eventFormat";
 
 interface EventSummary {
 	_id: string;
 	eventname: string;
 	eventdate?: string;
+	eventtime?: string;
+	eventvenue?: string;
+	eventMode?: EventMode;
+	onlineMeetingLink?: string;
+	onlinePlatform?: string;
 	memberPrice?: number;
 	guestPrice?: number;
 }
@@ -611,8 +621,25 @@ export default function EventRegistrationsManager({ initialEventId = "" }: Event
 												<div className="font-medium text-sm text-stone-900">
 													{eventObj?.eventname || "Unknown Event"}
 												</div>
-												<div className="text-sm text-stone-500 tabular-nums">
-													{formatDate(eventObj?.eventdate)}
+												<div className="text-sm text-stone-500 tabular-nums flex flex-wrap items-center gap-1.5">
+													<span>{formatDate(eventObj?.eventdate)}</span>
+													{eventObj && (() => {
+														const mode = normalizeEventMode(eventObj.eventMode);
+														const label = getEventFormatLabel(eventObj);
+														return (
+															<span className="inline-flex items-center gap-1 text-stone-600">
+																<span aria-hidden="true">·</span>
+																{mode === "online" ? (
+																	<Video className="w-3.5 h-3.5 text-amber-700" />
+																) : mode === "hybrid" ? (
+																	<Globe className="w-3.5 h-3.5 text-stone-600" />
+																) : (
+																	<MapPin className="w-3.5 h-3.5 text-stone-400" />
+																)}
+																{label}
+															</span>
+														);
+													})()}
 												</div>
 											</TableCell>
 											<TableCell>
@@ -805,6 +832,34 @@ export default function EventRegistrationsManager({ initialEventId = "" }: Event
 											{detailItem.attendeeCount || 1}
 										</span>
 									</div>
+									{(() => {
+										const ev = getEventObj(detailItem.eventId);
+										if (!ev) return null;
+										const mode = normalizeEventMode(ev.eventMode);
+										const safeLink = getSafeMeetingLink(ev);
+										return (
+											<div className="col-span-2 pt-2 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
+												<div>
+													<span className="text-stone-500 block">Event Format</span>
+													<span className="font-medium text-stone-900">{getEventFormatLabel(ev)}</span>
+													{mode !== "online" && ev.eventvenue ? (
+														<span className="block text-stone-600 mt-0.5">{ev.eventvenue}</span>
+													) : null}
+												</div>
+												{safeLink && (
+													<a
+														href={safeLink}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="inline-flex items-center gap-1.5 text-sm font-medium text-brand_secondary hover:underline"
+													>
+														<ExternalLink className="w-4 h-4" />
+														Open meeting link
+													</a>
+												)}
+											</div>
+										);
+									})()}
 								</div>
 
 								{detailItem.selectedFamilyMembers && detailItem.selectedFamilyMembers.length > 0 && (

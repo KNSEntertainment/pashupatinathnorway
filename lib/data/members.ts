@@ -1,9 +1,12 @@
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 
+const SAFE_MEMBER_EXCLUDE =
+	"-password -passwordSetupToken -passwordSetupTokenExpiry -passwordResetToken -emailVerificationToken -emailVerificationTokenExpiry";
+
 export async function getMembers() {
 	await connectDB();
-	return Membership.find().lean();
+	return Membership.find().select(SAFE_MEMBER_EXCLUDE).lean();
 }
 
 /**

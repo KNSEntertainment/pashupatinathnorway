@@ -44,6 +44,8 @@ export default async function QuickAccessPage() {
 		eventdate: item.eventdate instanceof Date ? item.eventdate.toISOString() : String(item.eventdate ?? ""),
 		eventtime: item.eventtime ? String(item.eventtime) : undefined,
 		eventvenue: item.eventvenue ? String(item.eventvenue) : undefined,
+		eventMode: item.eventMode ? String(item.eventMode) : undefined,
+		onlinePlatform: item.onlinePlatform ? String(item.onlinePlatform) : undefined,
 	}));
 
 	return <QuickAccessHub notices={notices} events={events} />;

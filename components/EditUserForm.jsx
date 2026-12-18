@@ -1,7 +1,7 @@
 "use client";
 import React, { memo, useCallback, useState } from "react";
 import { Label } from "./ui/label";
-import { Eye, EyeOff, Mail, User, UserPlus, Lock } from "lucide-react";
+import { Eye, EyeOff, Mail, Phone, User, UserPlus, Lock } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { USER_ROLE_OPTIONS, normalizeUserRole } from "@/lib/roles";
@@ -22,6 +22,7 @@ const EditUserForm = ({ user, handleCloseEditModal, fetchUsers }) => {
 		fullName: user.fullName || "",
 		email: user.email || "",
 		userName: user.userName || "",
+		phone: user.phone || "",
 		role: normalizeUserRole(user.role) || "user",
 		password: "",
 		newPassword: "",
@@ -55,6 +56,7 @@ const EditUserForm = ({ user, handleCloseEditModal, fetchUsers }) => {
 				fullName: formData.fullName,
 				email: formData.email,
 				userName: formData.userName,
+				phone: formData.phone.trim(),
 				role: formData.role,
 			};
 
@@ -148,6 +150,18 @@ const EditUserForm = ({ user, handleCloseEditModal, fetchUsers }) => {
 						placeholder="Enter username"
 						value={formData.userName}
 						onChange={(e) => setFormData({ ...formData, userName: e.target.value })}
+					/>
+				</div>
+				<div className="space-y-2">
+					<Label htmlFor="edit-phone">Mobile Number (Norwegian, 8 digits — required for member export OTP)</Label>
+					<InputField
+						id="edit-phone"
+						icon={Phone}
+						name="phone"
+						type="tel"
+						placeholder="e.g. 91234567"
+						value={formData.phone}
+						onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
 					/>
 				</div>
 

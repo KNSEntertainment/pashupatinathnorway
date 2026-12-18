@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Membership from "@/models/Membership.Model";
 import connectDB from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/apiAuth";
+import { canAccessMemberships } from "@/lib/roles";
 import { performEventCheckIn } from "@/lib/attendanceCheckin";
 
 export async function GET(
@@ -24,7 +25,7 @@ export async function GET(
 		if (!member && mongoose.Types.ObjectId.isValid(membershipNumber)) {
 			member = await Membership.findById(membershipNumber);
 		}
-		if (!member) {
+		if (!member && /^\d{11}$/.test(membershipNumber) && canAccessMemberships(auth.session?.user?.role)) {
 			member = await Membership.findOne({ personalNumber: membershipNumber });
 		}
 

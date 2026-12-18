@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import Membership from '@/models/Membership.Model';
-import { requireAdmin } from '@/lib/apiAuth';
+import { requireMembershipAdmin } from '@/lib/apiAuth';
 
 export async function GET() {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
   try {
-    const auth = await requireAdmin();
+    const auth = await requireMembershipAdmin();
     if (auth.response) return auth.response;
 
     // Connect to database

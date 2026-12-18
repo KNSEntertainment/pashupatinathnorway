@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User.Model";
-import { requireAdmin } from "@/lib/apiAuth";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 
 const SAFE_USER_PROJECTION =
 	"-password -resetToken -resetTokenExpiry -setupToken -setupTokenExpiry -emailVerificationToken -emailVerificationTokenExpiry";
 
 export async function GET(req) {
 	try {
-		const auth = await requireAdmin();
+		const auth = await requireMembershipAdmin();
 		if (auth.response) return auth.response;
 
 		await connectDB();

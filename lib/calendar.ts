@@ -8,6 +8,20 @@ export interface NoticeCalendarInput {
 	url?: string;
 }
 
+export interface EventCalendarInput {
+	id: string;
+	title: string;
+	description?: string;
+	date: string | Date;
+	time?: string;
+	eventMode?: "physical" | "online" | "hybrid";
+	venue?: string;
+	onlineMeetingLink?: string;
+	onlinePlatform?: string;
+	eventUrl?: string;
+	registrationId?: string;
+}
+
 interface ParsedTime {
 	hours: number;
 	minutes: number;
@@ -312,6 +326,128 @@ export function buildNoticeIcs(input: NoticeCalendarInput): string {
 
 	if (input.url?.trim()) {
 		lines.push(`URL:${input.url.trim()}`);
+	}
+
+	lines.push(
+		"STATUS:CONFIRMED",
+		"BEGIN:VALARM",
+		"ACTION:DISPLAY",
+		`DESCRIPTION:${escapeIcsText(input.title)}`,
+		parsedTime ? "TRIGGER:-PT1H" : "TRIGGER:-PT12H",
+		"END:VALARM",
+		"END:VEVENT",
+		"END:VCALENDAR",
+	);
+
+	return lines.map(foldIcsLine).join("\r\n") + "\r\n";
+}
+
+/**
+ * Builds an RFC 5545 iCalendar (.ics) invite for a registered event.
+ * Handles physical, online, and hybrid events including online meeting links.
+ */
+export function buildEventIcs(input: EventCalendarInput): string {
+	const mode = input.eventMode || "physical";
+	const dateParts = extractCalendarDate(input.date) ?? {
+		year: new Date().getUTCFullYear(),
+		month: new Date().getUTCMonth() + 1,
+		day: new Date().getUTCDate(),
+	};
+
+	const parsedTime = parseNoticeTime(input.time);
+	const now = new Date();
+	const dtStamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}T${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}${pad2(now.getUTCSeconds())}Z`;
+
+	const lines: string[] = [
+		"BEGIN:VCALENDAR",
+		"VERSION:2.0",
+		"PRODID:-//Pashupatinath Norway Temple//Events//EN",
+		"CALSCALE:GREGORIAN",
+		"METHOD:PUBLISH",
+		"X-WR-CALNAME:Pashupatinath Norway Temple",
+	];
+
+	if (parsedTime) {
+		lines.push(
+			"BEGIN:VTIMEZONE",
+			`TZID:${OSLO_TZ}`,
+			"BEGIN:STANDARD",
+			"DTSTART:19701025T030000",
+			"RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+			"TZOFFSETFROM:+0200",
+			"TZOFFSETTO:+0100",
+			"TZNAME:CET",
+			"END:STANDARD",
+			"BEGIN:DAYLIGHT",
+			"DTSTART:19700329T020000",
+			"RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+			"TZOFFSETFROM:+0100",
+			"TZOFFSETTO:+0200",
+			"TZNAME:CEST",
+			"END:DAYLIGHT",
+			"END:VTIMEZONE",
+		);
+	}
+
+	lines.push("BEGIN:VEVENT", `UID:event-${input.id}@nepalihindu.no`, `DTSTAMP:${dtStamp}`);
+
+	if (parsedTime) {
+		const startStr = `${formatDateCompact(dateParts.year, dateParts.month, dateParts.day)}T${pad2(parsedTime.hours)}${pad2(parsedTime.minutes)}00`;
+		const end = addHoursAndMinutes(dateParts.year, dateParts.month, dateParts.day, parsedTime.hours, parsedTime.minutes, 60);
+		const endStr = `${formatDateCompact(end.year, end.month, end.day)}T${pad2(end.hours)}${pad2(end.minutes)}00`;
+		lines.push(`DTSTART;TZID=${OSLO_TZ}:${startStr}`, `DTEND;TZID=${OSLO_TZ}:${endStr}`);
+	} else {
+		const startDate = formatDateCompact(dateParts.year, dateParts.month, dateParts.day);
+		const nextDay = addDays(dateParts.year, dateParts.month, dateParts.day, 1);
+		const endDate = formatDateCompact(nextDay.year, nextDay.month, nextDay.day);
+		lines.push(`DTSTART;VALUE=DATE:${startDate}`, `DTEND;VALUE=DATE:${endDate}`);
+	}
+
+	lines.push(`SUMMARY:${escapeIcsText(input.title)}`);
+
+	const descParts: string[] = [];
+	if (input.registrationId?.trim()) {
+		descParts.push(`Registration ID: ${input.registrationId.trim()}`);
+	}
+	if (mode === "online") {
+		descParts.push(`Format: Online${input.onlinePlatform ? ` (${input.onlinePlatform})` : ""}`);
+	} else if (mode === "hybrid") {
+		descParts.push(`Format: Hybrid (In-Person & Online${input.onlinePlatform ? ` · ${input.onlinePlatform}` : ""})`);
+	}
+	if ((mode === "online" || mode === "hybrid") && input.onlineMeetingLink?.trim()) {
+		descParts.push(`Join Online Meeting: ${input.onlineMeetingLink.trim()}`);
+	}
+	if (mode === "hybrid" && input.venue?.trim()) {
+		descParts.push(`Venue: ${input.venue.trim()}`);
+	}
+	if (input.description?.trim()) {
+		descParts.push(input.description.trim());
+	}
+	if (input.eventUrl?.trim()) {
+		descParts.push(`Event Details: ${input.eventUrl.trim()}`);
+	}
+
+	if (descParts.length > 0) {
+		lines.push(`DESCRIPTION:${escapeIcsText(descParts.join("\n\n"))}`);
+	}
+
+	const location =
+		mode === "online"
+			? input.onlineMeetingLink?.trim() || (input.onlinePlatform ? `Online (${input.onlinePlatform})` : "Online Event")
+			: mode === "hybrid"
+				? [input.venue?.trim(), input.onlineMeetingLink?.trim() ? `Online: ${input.onlineMeetingLink.trim()}` : "Online"]
+						.filter(Boolean)
+						.join(" | ")
+				: input.venue?.trim() || DEFAULT_LOCATION;
+
+	lines.push(`LOCATION:${escapeIcsText(location)}`);
+
+	const urlField =
+		(mode === "online" || mode === "hybrid") && input.onlineMeetingLink?.trim()
+			? input.onlineMeetingLink.trim()
+			: input.eventUrl?.trim();
+	if (urlField) {
+		lines.push(`URL:${urlField}`);
 	}
 
 	lines.push(

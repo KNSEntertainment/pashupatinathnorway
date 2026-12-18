@@ -3,6 +3,7 @@ import connectDB from "@/lib/mongodb";
 import Event from "@/models/Event.Model";
 import { uploadToCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 import { requireWebContentAccess } from "@/lib/apiAuth";
+import { detectOnlinePlatform, isValidHttpUrl, normalizeEventMode } from "@/lib/eventFormat";
 
 export const config = {
 	api: {
@@ -22,9 +23,34 @@ export async function POST(request) {
 		const eventname = formData.get("eventname");
 		const eventdescription = formData.get("eventdescription");
 		const eventvenue = formData.get("eventvenue");
+		const eventMode = normalizeEventMode(formData.get("eventMode"));
+		const rawMeetingLink = formData.get("onlineMeetingLink");
+		const rawPlatform = formData.get("onlinePlatform");
 		const eventdate = formData.get("eventdate");
 		const eventtime = formData.get("eventtime");
 		const eventposter = formData.get("eventposter");
+
+		const trimmedMeetingLink = typeof rawMeetingLink === "string" ? rawMeetingLink.trim() : "";
+		if (eventMode === "online" || eventMode === "hybrid") {
+			if (!trimmedMeetingLink) {
+				return NextResponse.json(
+					{ success: false, error: "An online meeting link is required for online and hybrid events." },
+					{ status: 400 },
+				);
+			}
+			if (!isValidHttpUrl(trimmedMeetingLink)) {
+				return NextResponse.json(
+					{ success: false, error: "Online meeting link must be a valid URL starting with http:// or https://." },
+					{ status: 400 },
+				);
+			}
+		}
+
+		const onlineMeetingLink = eventMode === "physical" ? "" : trimmedMeetingLink;
+		const onlinePlatform =
+			eventMode === "physical"
+				? ""
+				: (typeof rawPlatform === "string" ? rawPlatform.trim() : "") || detectOnlinePlatform(onlineMeetingLink);
 		
 		// New pricing and registration fields
 		const memberPrice = formData.get("memberPrice");
@@ -56,7 +82,10 @@ export async function POST(request) {
 		const event = await Event.create({
 			eventname,
 			eventdescription,
-			eventvenue,
+			eventvenue: eventMode === "online" ? "" : eventvenue,
+			eventMode,
+			onlineMeetingLink,
+			onlinePlatform,
 			eventdate: formattedDate,
 			eventtime,
 			eventposterUrl,

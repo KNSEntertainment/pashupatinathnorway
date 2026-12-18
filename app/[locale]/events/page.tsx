@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { Calendar, MapPin, Clock, Users, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar, MapPin, Video, Globe, Clock, Users, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Image from "next/image";
 import { Link } from "@/i18n/navigation";
 import UniversalLoader from "@/components/ui/UniversalLoader";
 import LinkifiedText from "@/components/ui/LinkifiedText";
+import { EventMode, getEventFormatLabel, getEventLocationSummary, normalizeEventMode } from "@/lib/eventFormat";
 
 interface Event {
 	_id: string;
@@ -14,6 +15,10 @@ interface Event {
 	eventdate: string;
 	eventtime: string;
 	eventvenue: string;
+	eventMode?: EventMode;
+	onlinePlatform?: string;
+	onlineMeetingLink?: string;
+	meetingLinkRestricted?: boolean;
 	eventdescription?: string;
 	eventposterUrl?: string;
 }
@@ -32,6 +37,7 @@ export default function EventsPage() {
 	const [events, setEvents] = useState<Event[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
+	const [modeFilter, setModeFilter] = useState<"all" | EventMode>("all");
 	const [currentPage, setCurrentPage] = useState(1);
 	const eventsPerPage = 6;
 
@@ -57,11 +63,15 @@ export default function EventsPage() {
 		}
 	};
 
-	// Pagination logic
+	// Filter & Pagination logic
+	const filteredEvents = events.filter((event) => {
+		if (modeFilter === "all") return true;
+		return normalizeEventMode(event.eventMode) === modeFilter;
+	});
 	const indexOfLastEvent = currentPage * eventsPerPage;
 	const indexOfFirstEvent = indexOfLastEvent - eventsPerPage;
-	const currentEvents = events.slice(indexOfFirstEvent, indexOfLastEvent);
-	const totalPages = Math.ceil(events.length / eventsPerPage);
+	const currentEvents = filteredEvents.slice(indexOfFirstEvent, indexOfLastEvent);
+	const totalPages = Math.ceil(filteredEvents.length / eventsPerPage);
 
 	const paginate = (pageNumber: number) => setCurrentPage(pageNumber);
 
@@ -122,21 +132,75 @@ export default function EventsPage() {
 					</div>
 				) : (
 					<>
+						{/* Format Filter Bar */}
+						<div className="flex flex-wrap items-center justify-center gap-2 mb-8">
+							{(
+								[
+									{ value: "all", label: t("filter_all") || "All Events" },
+									{ value: "physical", label: t("filter_in_person") || "In-Person" },
+									{ value: "online", label: t("filter_online") || "Online" },
+									{ value: "hybrid", label: t("filter_hybrid") || "Hybrid" },
+								] as const
+							).map((option) => {
+								const active = modeFilter === option.value;
+								return (
+									<button
+										key={option.value}
+										type="button"
+										onClick={() => {
+											setModeFilter(option.value);
+											setCurrentPage(1);
+										}}
+										aria-pressed={active}
+										className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium border transition-colors ${
+											active
+												? "bg-brand_secondary text-white border-brand_secondary"
+												: "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+										}`}
+									>
+										{option.value === "physical" && <MapPin className="w-4 h-4" />}
+										{option.value === "online" && <Video className="w-4 h-4" />}
+										{option.value === "hybrid" && <Globe className="w-4 h-4" />}
+										{option.label}
+									</button>
+								);
+							})}
+						</div>
+
+						{filteredEvents.length === 0 ? (
+							<div className="text-center py-12 bg-white border border-stone-200 rounded-xl">
+								<p className="text-stone-600 text-base">{t("no_matching_events") || "No events match this format right now."}</p>
+							</div>
+						) : (
+							<>
 						{/* Events Grid */}
 						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
-							{currentEvents.map((event) => (
-								<div key={event._id} className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow duration-300">
+							{currentEvents.map((event) => {
+								const mode = normalizeEventMode(event.eventMode);
+								const formatLabel = getEventFormatLabel(event);
+								return (
+								<div key={event._id} className="bg-white rounded-xl border border-stone-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow duration-200">
 									{/* Event Image */}
-									<div className="relative h-48 bg-gray-200">
+									<div className="relative h-48 bg-stone-100">
 										<Image src={event.eventposterUrl || "/pashupatinath.png"} alt={event.eventname} fill className="object-cover" sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw" />
-										{/* <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full">
-                      <span className="text-sm font-medium text-brand_secondary">
-                        {new Date(event.eventdate).toLocaleDateString('en-US', { 
-                          month: 'short', 
-                          day: 'numeric' 
-                        })}
-                      </span>
-                    </div> */}
+										<span
+											className={`absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
+												mode === "online"
+													? "bg-amber-50 border-amber-200/80 text-amber-900"
+													: mode === "hybrid"
+														? "bg-stone-100/95 border-stone-300 text-stone-800"
+														: "bg-white/95 border-stone-200 text-stone-700"
+											}`}
+										>
+											{mode === "online" ? (
+												<Video className="w-3.5 h-3.5" />
+											) : mode === "hybrid" ? (
+												<Globe className="w-3.5 h-3.5" />
+											) : (
+												<MapPin className="w-3.5 h-3.5" />
+											)}
+											{formatLabel}
+										</span>
 									</div>
 
 									{/* Event Content */}
@@ -145,8 +209,8 @@ export default function EventsPage() {
 
 										<div className="space-y-2 mb-4">
 											<div className="flex items-center gap-2 text-gray-600">
-												<Calendar className="w-4 h-4" />
-												<span className="text-sm">
+												<Calendar className="w-4 h-4 shrink-0" />
+												<span className="text-sm tabular-nums">
 													{new Date(event.eventdate).toLocaleDateString("en-US", {
 														weekday: "long",
 														year: "numeric",
@@ -157,13 +221,19 @@ export default function EventsPage() {
 											</div>
 
 											<div className="flex items-center gap-2 text-gray-600">
-												<Clock className="w-4 h-4" />
-												<span className="text-sm">{event.eventtime}</span>
+												<Clock className="w-4 h-4 shrink-0" />
+												<span className="text-sm tabular-nums">{event.eventtime}</span>
 											</div>
 
 											<div className="flex items-center gap-2 text-gray-600">
-												<MapPin className="w-4 h-4" />
-												<span className="text-sm">{event.eventvenue}</span>
+												{mode === "online" ? (
+													<Video className="w-4 h-4 shrink-0 text-amber-700" />
+												) : mode === "hybrid" ? (
+													<Globe className="w-4 h-4 shrink-0 text-stone-600" />
+												) : (
+													<MapPin className="w-4 h-4 shrink-0" />
+												)}
+												<span className="text-sm line-clamp-1">{getEventLocationSummary(event)}</span>
 											</div>
 										</div>
 
@@ -189,7 +259,8 @@ export default function EventsPage() {
 										</div>
 									</div>
 								</div>
-							))}
+								);
+							})}
 						</div>
 
 						{/* Pagination */}
@@ -213,6 +284,8 @@ export default function EventsPage() {
 									<ChevronRight className="w-4 h-4" />
 								</button>
 							</div>
+						)}
+						</>
 						)}
 					</>
 				)}

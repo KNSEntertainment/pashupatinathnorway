@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/button";
+import { MapPin, Video, Globe } from "lucide-react";
 import Image from "next/image";
 import { useState, useEffect } from "react";
+import { ONLINE_PLATFORMS, detectOnlinePlatform, normalizeEventMode, isValidHttpUrl } from "@/lib/eventFormat";
 
 const toSafeString = (value) => (value === null || value === undefined ? "" : String(value));
 
@@ -18,6 +20,9 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 		eventname: "",
 		eventdescription: "",
 		eventvenue: "",
+		eventMode: "physical",
+		onlineMeetingLink: "",
+		onlinePlatform: "",
 		eventdate: "",
 		eventtime: "",
 		eventposter: null,
@@ -72,6 +77,9 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 			setFormData((prev) => ({
 				...prev,
 				...sanitizedStrings,
+				eventMode: normalizeEventMode(eventToEdit.eventMode),
+				onlineMeetingLink: toSafeString(eventToEdit.onlineMeetingLink),
+				onlinePlatform: toSafeString(eventToEdit.onlinePlatform),
 				eventdate: eventDateValue,
 				eventposter: null,
 				// New pricing and registration fields
@@ -86,20 +94,50 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 		}
 	}, [eventToEdit]);
 
+	const isOnlineMode = formData.eventMode === "online" || formData.eventMode === "hybrid";
+	const isPhysicalMode = formData.eventMode === "physical" || formData.eventMode === "hybrid";
+	const isPaid = Number(formData.memberPrice) > 0 || Number(formData.guestPrice) > 0;
+
 	const handleSubmit = async (e) => {
 		e.preventDefault();
 		setError("");
+
+		if (isOnlineMode) {
+			const trimmedLink = (formData.onlineMeetingLink || "").trim();
+			if (!trimmedLink) {
+				setError("Please enter the online meeting link for online or hybrid events.");
+				return;
+			}
+			if (!isValidHttpUrl(trimmedLink)) {
+				setError("Online meeting link must be a valid URL starting with http:// or https://.");
+				return;
+			}
+		}
+
 		setSubmitting(true);
 
 		try {
 			const form = new FormData();
 			const payload = {
 				...formData,
+				eventvenue: formData.eventMode === "online" ? "" : formData.eventvenue,
+				onlineMeetingLink: isOnlineMode ? (formData.onlineMeetingLink || "").trim() : "",
+				onlinePlatform: isOnlineMode
+					? (formData.onlinePlatform || "").trim() || detectOnlinePlatform(formData.onlineMeetingLink)
+					: "",
 				festivalId: extractFestivalId(formData.festivalId),
 			};
 			Object.keys(payload).forEach((key) => {
-				// Always include festivalId (even empty, to clear to null) and boolean allowGuestRegistration
-				if (key === "festivalId" || key === "allowGuestRegistration" || (payload[key] !== null && payload[key] !== undefined && payload[key] !== "")) {
+				// Always include festivalId, eventMode, onlineMeetingLink, onlinePlatform, eventvenue, and allowGuestRegistration
+				if (
+					key === "festivalId" ||
+					key === "allowGuestRegistration" ||
+					key === "eventMode" ||
+					key === "onlineMeetingLink" ||
+					key === "onlinePlatform" ||
+					key === "eventvenue" ||
+					(payload[key] !== null && payload[key] !== undefined && payload[key] !== "")
+				) {
 					form.append(key, payload[key]);
 				}
 			});
@@ -122,6 +160,9 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 					eventname: "",
 					eventdescription: "",
 					eventvenue: "",
+					eventMode: "physical",
+					onlineMeetingLink: "",
+					onlinePlatform: "",
 					eventdate: "",
 					eventtime: "",
 					eventposter: null,
@@ -153,24 +194,130 @@ export default function EventForm({ handleCloseEventModal, eventToEdit = null })
 	return (
 		<div className="max-h-[calc(100vh-200px)] overflow-y-auto">
 			<form onSubmit={handleSubmit} className="space-y-1 grid grid-cols-1 md:grid-cols-2 gap-6">
-				{error && <div className="bg-red-50 border border-red-6000 text-red-600 px-4 py-3 rounded">{error}</div>}
-				<div>
-					<label htmlFor="eventname" className="block mb-2 font-bold">
-						Name of Event
+				{error && <div className="md:col-span-2 bg-red-50 border border-red-300 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
+				<div className="md:col-span-2">
+					<label htmlFor="eventname" className="block mb-2 font-semibold text-stone-900 text-sm">
+						Name of Event <span className="text-brand_secondary">*</span>
 					</label>
-					<input type="text" id="eventname" value={formData.eventname} onChange={(e) => setFormData({ ...formData, eventname: e.target.value })} className="w-full p-2 border rounded" required />
+					<input type="text" id="eventname" value={formData.eventname} onChange={(e) => setFormData({ ...formData, eventname: e.target.value })} className="w-full h-11 px-3 border border-stone-300 rounded-lg text-base" required />
 				</div>
-				<div>
-					<label htmlFor="eventvenue" className="block mb-2 font-bold">
-						Event Venue
-					</label>
-					<input id="eventvenue" value={formData.eventvenue} onChange={(e) => setFormData({ ...formData, eventvenue: e.target.value })} className="w-full p-2 border rounded" />
+
+				{/* Event Format Selector */}
+				<div className="md:col-span-2 rounded-lg border border-stone-200 bg-stone-50/70 p-4 space-y-4">
+					<div>
+						<span className="block mb-2 font-semibold text-stone-900 text-sm">
+							Event Format <span className="text-brand_secondary">*</span>
+						</span>
+						<div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Event format">
+							{[
+								{ value: "physical", label: "Physical Venue", desc: "In-person at temple or hall", Icon: MapPin },
+								{ value: "online", label: "Online Event", desc: "Meeting link only (no QR pass)", Icon: Video },
+								{ value: "hybrid", label: "Hybrid", desc: "Both in-person & online", Icon: Globe },
+							].map(({ value, label, desc, Icon }) => {
+								const active = formData.eventMode === value;
+								return (
+									<button
+										key={value}
+										type="button"
+										role="radio"
+										aria-checked={active}
+										onClick={() => setFormData({ ...formData, eventMode: value })}
+										className={`flex items-start gap-2.5 p-3 rounded-lg border text-left transition-colors ${
+											active
+												? "border-brand_secondary bg-amber-50/50 text-stone-900"
+												: "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+										}`}
+									>
+										<Icon className={`w-4 h-4 mt-0.5 shrink-0 ${active ? "text-brand_secondary" : "text-stone-400"}`} />
+										<span className="min-w-0">
+											<span className="block text-sm font-semibold">{label}</span>
+											<span className="block text-xs text-stone-500 mt-0.5">{desc}</span>
+										</span>
+									</button>
+								);
+							})}
+						</div>
+					</div>
+
+					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+						{isPhysicalMode && (
+							<div className={isOnlineMode ? "md:col-span-2" : "md:col-span-2"}>
+								<label htmlFor="eventvenue" className="block mb-1.5 font-semibold text-stone-900 text-sm">
+									Physical Venue Address
+								</label>
+								<input
+									id="eventvenue"
+									value={formData.eventvenue}
+									onChange={(e) => setFormData({ ...formData, eventvenue: e.target.value })}
+									placeholder="e.g., Pashupatinath Temple, Oslo"
+									className="w-full h-11 px-3 border border-stone-300 bg-white rounded-lg text-base"
+								/>
+							</div>
+						)}
+
+						{isOnlineMode && (
+							<>
+								<div>
+									<label htmlFor="onlinePlatform" className="block mb-1.5 font-semibold text-stone-900 text-sm">
+										Online Platform
+									</label>
+									<select
+										id="onlinePlatform"
+										value={formData.onlinePlatform}
+										onChange={(e) => setFormData({ ...formData, onlinePlatform: e.target.value })}
+										className="w-full h-11 px-3 border border-stone-300 bg-white rounded-lg text-base"
+									>
+										<option value="">Auto-detect from link</option>
+										{ONLINE_PLATFORMS.map((platform) => (
+											<option key={platform} value={platform}>
+												{platform}
+											</option>
+										))}
+									</select>
+								</div>
+								<div>
+									<label htmlFor="onlineMeetingLink" className="block mb-1.5 font-semibold text-stone-900 text-sm">
+										Online Meeting Link <span className="text-brand_secondary">*</span>
+									</label>
+									<input
+										type="url"
+										id="onlineMeetingLink"
+										value={formData.onlineMeetingLink}
+										onChange={(e) => {
+											const nextLink = e.target.value;
+											const detected = detectOnlinePlatform(nextLink);
+											setFormData((prev) => ({
+												...prev,
+												onlineMeetingLink: nextLink,
+												onlinePlatform: prev.onlinePlatform || detected,
+											}));
+										}}
+										placeholder="https://zoom.us/j/..."
+										className="w-full h-11 px-3 border border-stone-300 bg-white rounded-lg text-base"
+										required={isOnlineMode}
+									/>
+								</div>
+								<div className="md:col-span-2 text-sm text-stone-600 bg-white border border-stone-200 rounded-md px-3 py-2">
+									{isPaid ? (
+										<span>
+											<strong className="text-stone-900">Link visibility: Paid event.</strong> This meeting link will stay hidden publicly and will only be sent in confirmation emails and shown to registered logged-in users.
+										</span>
+									) : (
+										<span>
+											<strong className="text-stone-900">Link visibility: Free event.</strong> This meeting link will be visible publicly and included in confirmation emails and calendar invites.
+										</span>
+									)}
+								</div>
+							</>
+						)}
+					</div>
 				</div>
-				<div>
-					<label htmlFor="eventdescription" className="block mb-2 font-bold">
+
+				<div className="md:col-span-2">
+					<label htmlFor="eventdescription" className="block mb-2 font-semibold text-stone-900 text-sm">
 						Description of Event
 					</label>
-					<textarea id="eventdescription" value={formData.eventdescription} onChange={(e) => setFormData({ ...formData, eventdescription: e.target.value })} className="w-full p-2 border rounded" rows={1} required />
+					<textarea id="eventdescription" value={formData.eventdescription} onChange={(e) => setFormData({ ...formData, eventdescription: e.target.value })} className="w-full p-3 border border-stone-300 rounded-lg text-base" rows={2} required />
 				</div>
 
 				<div>

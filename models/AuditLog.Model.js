@@ -49,7 +49,12 @@ const auditLogSchema = new mongoose.Schema(
 			targetEmail: { type: String },
 			promotedCount: { type: Number },
 			archivedCount: { type: Number },
-			summary: { type: String }
+			summary: { type: String },
+			reason: { type: String },
+			verifiedPhoneMasked: { type: String },
+			otpVerifiedAt: { type: Date },
+			exportGrantId: { type: String },
+			exportType: { type: String }
 		},
 		ipAddress: { type: String },
 		userAgent: { type: String },

@@ -9,6 +9,7 @@ import mongoose from "mongoose";
 import { requireAdmin, requireAttendanceAccess } from "@/lib/apiAuth";
 import { generateCheckInToken, generateRegistrationCode } from "@/lib/eventPass";
 import { sendEventRegistrationConfirmationEmail } from "@/lib/email";
+import { normalizeEventMode } from "@/lib/eventFormat";
 
 export async function GET(request: Request) {
 	try {
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
 		
 		const registrations = await EventRegistration.find(query)
 			.select("-checkInToken")
-			.populate('eventId', 'eventname eventdate memberPrice guestPrice')
+			.populate('eventId', 'eventname eventdate eventtime eventvenue eventMode onlineMeetingLink onlinePlatform memberPrice guestPrice')
 			.populate('membershipRef', 'firstName lastName email membershipId')
 			.sort({ createdAt: -1 });
 			
@@ -228,8 +229,10 @@ export async function POST(request: Request) {
 		}
 		
 		const populatedRegistration = await EventRegistration.findById(registration._id)
-			.populate('eventId', 'eventname eventdate eventtime eventvenue memberPrice guestPrice')
+			.populate('eventId', 'eventname eventdate eventtime eventvenue eventMode onlineMeetingLink onlinePlatform memberPrice guestPrice')
 			.populate('membershipRef', 'firstName lastName email membershipId');
+
+		const eventMode = normalizeEventMode(event.eventMode);
 
 		let emailSent = false;
 		try {
@@ -240,9 +243,13 @@ export async function POST(request: Request) {
 				checkInToken: generatedCheckInToken,
 				eventId: event._id.toString(),
 				eventName: event.eventname,
+				eventDescription: event.eventdescription ?? undefined,
 				eventDate: event.eventdate ?? undefined,
 				eventTime: event.eventtime ?? undefined,
 				eventVenue: event.eventvenue ?? undefined,
+				eventMode,
+				onlineMeetingLink: eventMode !== "physical" ? event.onlineMeetingLink ?? undefined : undefined,
+				onlinePlatform: eventMode !== "physical" ? event.onlinePlatform ?? undefined : undefined,
 				registrationType: registrationType === "member" ? "member" : "guest",
 				attendeeCount,
 				selectedFamilyMembers,
@@ -289,7 +296,7 @@ export async function PUT(request: Request) {
 			id,
 			updateData,
 			{ new: true, runValidators: true }
-		).populate('eventId', 'eventname eventdate memberPrice guestPrice')
+		).populate('eventId', 'eventname eventdate eventtime eventvenue eventMode onlineMeetingLink onlinePlatform memberPrice guestPrice')
 		 .populate('membershipRef', 'firstName lastName email membershipId');
 		
 		if (!registration) {

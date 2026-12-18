@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Membership from '@/models/Membership.Model';
+import AuditLog from '@/models/AuditLog.Model';
 import { requireMembershipAdmin } from '@/lib/apiAuth';
+import { verifySameOriginMutation } from '@/lib/requestSecurity';
 import { DEFAULT_BRREG_REJECTION_NOTE, normalizePersonalNumber, toCsv } from '@/lib/membership';
+import {
+  EXPORT_VERIFICATION_HEADER,
+  consumeExportGrant,
+  getRequestMetadata,
+  recordExportAuditEvent,
+  resolveAdminVerificationActor,
+} from '@/lib/membership/exportVerification';
 
 interface ExportFlaggedItem {
   personalNumber: string;
@@ -10,9 +19,49 @@ interface ExportFlaggedItem {
 }
 
 export async function POST(request: NextRequest) {
+  let auditLog = null;
+
   try {
+    const csrfError = verifySameOriginMutation(request);
+    if (csrfError) return csrfError;
+
     const auth = await requireMembershipAdmin();
     if (auth.response) return auth.response;
+
+    const actor = await resolveAdminVerificationActor(auth.session!.user);
+    if (!actor) {
+      return NextResponse.json({ error: 'Admin account not found.' }, { status: 404 });
+    }
+
+    const { ipAddress, userAgent } = getRequestMetadata(request);
+    const verificationToken = request.headers.get(EXPORT_VERIFICATION_HEADER);
+
+    const grant = await consumeExportGrant({
+      token: verificationToken,
+      userId: actor.id,
+      allowedTypes: ['export_flagged_members'],
+    });
+
+    if (!grant) {
+      await recordExportAuditEvent({
+        action: 'export_flagged_members',
+        actor,
+        status: 'failed',
+        ipAddress,
+        userAgent,
+        details: {
+          summary: 'Blocked BRREG flagged members export without valid OTP verification grant',
+        },
+        errorMessage: 'Missing, expired, or already-used OTP verification token',
+      });
+      return NextResponse.json(
+        {
+          error: 'Reason and mobile OTP verification are required before exporting member data.',
+          requiresVerification: true,
+        },
+        { status: 403 },
+      );
+    }
 
     await connectDB();
 
@@ -43,6 +92,28 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    auditLog = new AuditLog({
+      action: 'export_flagged_members',
+      user: {
+        id: actor.id,
+        name: actor.name,
+        email: actor.email,
+        role: actor.role,
+      },
+      details: {
+        reason: grant.reason,
+        verifiedPhoneMasked: grant.verifiedPhoneMasked,
+        otpVerifiedAt: grant.otpVerifiedAt,
+        exportGrantId: grant._id,
+        exportType: grant.exportType,
+        summary: `Requested ${normalizedPNs.length} flagged member(s)`,
+      },
+      ipAddress,
+      userAgent,
+      status: 'initiated',
+    });
+    await auditLog.save();
+
     const flaggedMembers = await Membership.find({
       personalNumber: { $in: normalizedPNs },
       membershipStatus: { $ne: 'blocked' },
@@ -51,6 +122,10 @@ export async function POST(request: NextRequest) {
       .lean();
 
     if (flaggedMembers.length === 0) {
+      await AuditLog.findByIdAndUpdate(auditLog._id, {
+        status: 'failed',
+        errorMessage: 'No flagged members found',
+      });
       return NextResponse.json(
         { error: 'No flagged members found' },
         { status: 404 }
@@ -79,17 +154,37 @@ export async function POST(request: NextRequest) {
       RegistrationDate: member.createdAt ? new Date(member.createdAt).toISOString().split('T')[0] : '',
     }));
 
-    const csvContent = toCsv(csvRows);
+    const filename = `brreg-rejected-members-${new Date().toISOString().split('T')[0]}.csv`;
+    const csvContent = '\uFEFF' + toCsv(csvRows);
     const buffer = Buffer.from(csvContent, 'utf-8');
+
+    await AuditLog.findByIdAndUpdate(auditLog._id, {
+      status: 'completed',
+      'details.totalRows': flaggedMembers.length,
+      'details.fileName': filename,
+      'details.fileSize': buffer.length,
+    });
 
     return new NextResponse(buffer, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="brreg-rejected-members-${new Date().toISOString().split('T')[0]}.csv"`,
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+        Pragma: 'no-cache',
       },
     });
   } catch (error) {
     console.error('Export flagged members error:', error);
+    try {
+      if (auditLog && auditLog._id) {
+        await AuditLog.findByIdAndUpdate(auditLog._id, {
+          status: 'failed',
+          errorMessage: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    } catch (auditError) {
+      console.error('Failed to update audit log:', auditError);
+    }
     return NextResponse.json(
       { error: 'Internal server error while exporting flagged members' },
       { status: 500 }

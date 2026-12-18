@@ -13,7 +13,9 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
 
 	await connectDB();
 
-	const membership = await Membership.findById(id);
+	const membership = await Membership.findById(id).select(
+		"-password -passwordSetupToken -passwordSetupTokenExpiry -passwordResetToken -emailVerificationToken -emailVerificationTokenExpiry",
+	);
 
 	if (!membership) {
 		return NextResponse.json({ error: "Not found" }, { status: 404 });

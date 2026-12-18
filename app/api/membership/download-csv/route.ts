@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { canAccessMemberships } from "@/lib/roles";
 import Membership from "@/models/Membership.Model";
 import AuditLog from "@/models/AuditLog.Model";
 import connectDB from "@/lib/mongodb";
+import { requireMembershipAdmin } from "@/lib/apiAuth";
 import {
 	ExportableMemberDoc,
 	buildMemberExportMongoQuery,
@@ -12,36 +10,75 @@ import {
 	parseMemberExportFilters,
 	toCsv,
 } from "@/lib/membership";
+import {
+	EXPORT_VERIFICATION_HEADER,
+	consumeExportGrant,
+	getRequestMetadata,
+	recordExportAuditEvent,
+	resolveAdminVerificationActor,
+} from "@/lib/membership/exportVerification";
 
 export async function GET(request: NextRequest) {
 	let auditLog = null;
 
 	try {
-		await connectDB();
+		const auth = await requireMembershipAdmin();
+		if (auth.response) return auth.response;
 
-		const session = await getServerSession(authOptions);
-		if (!session?.user || !canAccessMemberships(session.user.role)) {
-			return NextResponse.json({ error: "Unauthorized. Full admin access required." }, { status: session?.user ? 403 : 401 });
+		const actor = await resolveAdminVerificationActor(auth.session!.user);
+		if (!actor) {
+			return NextResponse.json({ error: "Admin account not found." }, { status: 404 });
 		}
+
+		const { ipAddress, userAgent } = getRequestMetadata(request);
+		const verificationToken = request.headers.get(EXPORT_VERIFICATION_HEADER);
+
+		const grant = await consumeExportGrant({
+			token: verificationToken,
+			userId: actor.id,
+			allowedTypes: ["download_members_csv"],
+		});
+
+		if (!grant) {
+			await recordExportAuditEvent({
+				action: "download_members_csv",
+				actor,
+				status: "failed",
+				ipAddress,
+				userAgent,
+				details: {
+					summary: "Blocked CSV download attempt without valid OTP verification grant",
+				},
+				errorMessage: "Missing, expired, or already-used OTP verification token",
+			});
+			return NextResponse.json(
+				{
+					error: "Reason and mobile OTP verification are required before downloading membership data.",
+					requiresVerification: true,
+				},
+				{ status: 403 },
+			);
+		}
+
+		await connectDB();
 
 		const { searchParams } = new URL(request.url);
 		const filters = parseMemberExportFilters(searchParams);
 
-		const userAgent = request.headers.get("user-agent") || "Unknown";
-		const ipAddress =
-			request.headers.get("x-forwarded-for") ||
-			request.headers.get("x-real-ip") ||
-			"Unknown";
-
 		auditLog = new AuditLog({
 			action: "download_members_csv",
 			user: {
-				id: session.user.id,
-				name: session.user.fullName,
-				email: session.user.email,
-				role: session.user.role,
+				id: actor.id,
+				name: actor.name,
+				email: actor.email,
+				role: actor.role,
 			},
 			details: {
+				reason: grant.reason,
+				verifiedPhoneMasked: grant.verifiedPhoneMasked,
+				otpVerifiedAt: grant.otpVerifiedAt,
+				exportGrantId: grant._id,
+				exportType: grant.exportType,
 				filters: {
 					search: filters.search,
 					statusFilter: filters.statusFilter,
@@ -88,6 +125,8 @@ export async function GET(request: NextRequest) {
 			headers: {
 				"Content-Type": "text/csv;charset=utf-8;",
 				"Content-Disposition": `attachment; filename="${filename}"`,
+				"Cache-Control": "no-store, no-cache, must-revalidate, private",
+				Pragma: "no-cache",
 			},
 		});
 	} catch (error) {

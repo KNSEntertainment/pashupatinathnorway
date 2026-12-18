@@ -20,16 +20,32 @@ import {
 	Heart,
 	Target,
 	LogIn,
+	Video,
+	Globe,
+	MapPin,
+	Lock,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import CustomCaptcha from "@/components/ui/custom-captcha";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import {
+	EventMode,
+	getEventFormatLabel,
+	getEventLocationSummary,
+	hasOnlineAccess,
+	isOnlineOnlyEvent,
+	normalizeEventMode,
+} from "@/lib/eventFormat";
 
 interface Event {
 	_id: string;
 	eventname: string;
 	eventdescription: string;
 	eventvenue: string;
+	eventMode?: EventMode;
+	onlineMeetingLink?: string;
+	onlinePlatform?: string;
+	meetingLinkRestricted?: boolean;
 	eventdate: string;
 	eventtime: string;
 	memberPrice: number;
@@ -807,6 +823,39 @@ export default function EventRegistrationFlow({ eventId, onRegistrationComplete,
 							</span>
 						</div>
 
+						{event && (
+							<div className="flex flex-col sm:flex-row sm:justify-between gap-1">
+								<span className="text-stone-600 text-sm">Format:</span>
+								<span className="font-medium text-base text-stone-900 sm:text-right inline-flex items-center sm:justify-end gap-1.5">
+									{isOnlineOnlyEvent(event) ? (
+										<Video size={15} className="text-amber-700" />
+									) : normalizeEventMode(event.eventMode) === "hybrid" ? (
+										<Globe size={15} className="text-stone-600" />
+									) : (
+										<MapPin size={15} className="text-stone-400" />
+									)}
+									{getEventFormatLabel(event)}
+								</span>
+							</div>
+						)}
+
+						{event && !isOnlineOnlyEvent(event) && event.eventvenue && (
+							<div className="flex flex-col sm:flex-row sm:justify-between gap-1">
+								<span className="text-stone-600 text-sm">Venue:</span>
+								<span className="font-medium text-base text-stone-900 sm:text-right">{event.eventvenue}</span>
+							</div>
+						)}
+
+						{event && hasOnlineAccess(event) && (
+							<div className="flex flex-col sm:flex-row sm:justify-between gap-1">
+								<span className="text-stone-600 text-sm">Online Meeting Link:</span>
+								<span className="text-sm text-stone-700 sm:text-right inline-flex items-center sm:justify-end gap-1.5">
+									<Lock size={14} className="text-amber-700 shrink-0" />
+									<span>{event.meetingLinkRestricted ? "Sent to your email after registration" : "Shown after registration & emailed"}</span>
+								</span>
+							</div>
+						)}
+
 						<div className="flex flex-col sm:flex-row sm:justify-between gap-1">
 							<span className="text-stone-600 text-sm">Registration Type:</span>
 							<span className="font-medium text-base text-stone-900 sm:text-right capitalize">{registrationData.registrationType}</span>
@@ -955,8 +1004,14 @@ export default function EventRegistrationFlow({ eventId, onRegistrationComplete,
 							</div>
 							<span className="text-stone-300" aria-hidden="true">·</span>
 							<div className="flex items-center gap-1.5">
-								<Target size={15} className="text-stone-400" />
-								<span>{event.eventvenue}</span>
+								{isOnlineOnlyEvent(event) ? (
+									<Video size={15} className="text-amber-700" />
+								) : normalizeEventMode(event.eventMode) === "hybrid" ? (
+									<Globe size={15} className="text-stone-600" />
+								) : (
+									<Target size={15} className="text-stone-400" />
+								)}
+								<span>{getEventLocationSummary(event) || event.eventvenue || "Online event"}</span>
 							</div>
 							{event.maxAttendees && (
 								<>

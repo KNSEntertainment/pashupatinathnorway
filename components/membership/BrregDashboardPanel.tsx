@@ -31,6 +31,10 @@ import {
 	Send,
 } from "lucide-react";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import MembershipExportVerificationModal, {
+	EXPORT_VERIFICATION_HEADER,
+	type MembershipExportType,
+} from "@/components/membership/MembershipExportVerificationModal";
 import {
 	ADULT_MINIMUM_AGE,
 	BRREG_REASON_CODES,
@@ -314,6 +318,13 @@ export default function BrregDashboardPanel({
 	const [editingLogRemark, setEditingLogRemark] = useState<string>("");
 	const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
 
+	// Pending OTP-protected export request
+	const [pendingExport, setPendingExport] = useState<{
+		exportType: MembershipExportType;
+		title: string;
+		execute: (verificationToken: string) => Promise<void>;
+	} | null>(null);
+
 	const fetchDashboard = useCallback(async () => {
 		setDashboardLoading(true);
 		try {
@@ -333,9 +344,13 @@ export default function BrregDashboardPanel({
 		fetchDashboard();
 	}, [fetchDashboard]);
 
-	const triggerCsvDownload = async (url: string, fallbackName: string) => {
+	const executeCsvDownload = async (url: string, fallbackName: string, verificationToken: string) => {
 		try {
-			const res = await fetch(url);
+			const res = await fetch(url, {
+				headers: {
+					[EXPORT_VERIFICATION_HEADER]: verificationToken,
+				},
+			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
 				throw new Error(data.error || "Download failed");
@@ -357,7 +372,16 @@ export default function BrregDashboardPanel({
 			document.body.removeChild(a);
 		} catch (err) {
 			setVerificationError(err instanceof Error ? err.message : "CSV download failed");
+			throw err;
 		}
+	};
+
+	const triggerCsvDownload = (url: string, fallbackName: string) => {
+		setPendingExport({
+			exportType: "download_members_csv",
+			title: `Export ${fallbackName}`,
+			execute: (token) => executeCsvDownload(url, fallbackName, token),
+		});
 	};
 
 	const downloadYearlySummaryCsv = () => {
@@ -631,39 +655,49 @@ export default function BrregDashboardPanel({
 		}
 	};
 
-	const handleExportFlagged = async (
+	const handleExportFlagged = (
 		subset?: Array<{ personalNumber: string; reason?: string; remark?: string }>,
 		filenamePrefix: string = "brreg-flagged",
 	) => {
 		const targetList = subset || verificationResult?.flaggedList || [];
 		if (targetList.length === 0) return;
 
-		try {
-			const flaggedMembers = targetList.map((m) => ({
-				personalNumber: m.personalNumber,
-				reason: ("remark" in m ? m.remark : undefined) || ("reason" in m ? m.reason : undefined) || "",
-			}));
-			const res = await fetch("/api/membership/export-unverified", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ flaggedMembers }),
-			});
-			if (!res.ok) {
-				const data = await res.json().catch(() => ({}));
-				throw new Error(data.error || "Export failed");
-			}
-			const blob = await res.blob();
-			const url = window.URL.createObjectURL(blob);
-			const a = document.createElement("a");
-			a.href = url;
-			a.download = `${filenamePrefix}-${new Date().toISOString().split("T")[0]}.csv`;
-			document.body.appendChild(a);
-			a.click();
-			window.URL.revokeObjectURL(url);
-			document.body.removeChild(a);
-		} catch (err) {
-			setVerificationError(err instanceof Error ? err.message : "Export failed");
-		}
+		setPendingExport({
+			exportType: "export_flagged_members",
+			title: "Export BRREG Flagged Members",
+			execute: async (verificationToken: string) => {
+				try {
+					const flaggedMembers = targetList.map((m) => ({
+						personalNumber: m.personalNumber,
+						reason: ("remark" in m ? m.remark : undefined) || ("reason" in m ? m.reason : undefined) || "",
+					}));
+					const res = await fetch("/api/membership/export-unverified", {
+						method: "POST",
+						headers: {
+							"Content-Type": "application/json",
+							[EXPORT_VERIFICATION_HEADER]: verificationToken,
+						},
+						body: JSON.stringify({ flaggedMembers }),
+					});
+					if (!res.ok) {
+						const data = await res.json().catch(() => ({}));
+						throw new Error(data.error || "Export failed");
+					}
+					const blob = await res.blob();
+					const url = window.URL.createObjectURL(blob);
+					const a = document.createElement("a");
+					a.href = url;
+					a.download = `${filenamePrefix}-${new Date().toISOString().split("T")[0]}.csv`;
+					document.body.appendChild(a);
+					a.click();
+					window.URL.revokeObjectURL(url);
+					document.body.removeChild(a);
+				} catch (err) {
+					setVerificationError(err instanceof Error ? err.message : "Export failed");
+					throw err;
+				}
+			},
+		});
 	};
 
 	const handleCopyChildrenPNs = async (childrenList: FlaggedMemberRow[]) => {
@@ -1604,6 +1638,22 @@ export default function BrregDashboardPanel({
 					)}
 				</CardContent>
 			</Card>
+
+			<MembershipExportVerificationModal
+				open={Boolean(pendingExport)}
+				onOpenChange={(nextOpen) => {
+					if (!nextOpen) setPendingExport(null);
+				}}
+				exportType={pendingExport?.exportType || "download_members_csv"}
+				title={pendingExport?.title || "Export Member Data"}
+				description="This export contains personal member data. State your reason and verify your mobile number via SMS OTP to download."
+				confirmButtonLabel="Verify & Download CSV"
+				onVerified={async (token) => {
+					if (pendingExport) {
+						await pendingExport.execute(token);
+					}
+				}}
+			/>
 		</div>
 	);
 }

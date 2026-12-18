@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
 import mongoose from "mongoose";
 import connectDB from "@/lib/mongodb";
 import Event from "@/models/Event.Model";
+import EventRegistration from "@/models/EventRegistration.Model";
 import { attachFestivalToEvent } from "@/lib/attachEventFestivals";
 import { uploadToCloudinary, deleteFromCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 import { requireWebContentAccess } from "@/lib/apiAuth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { isDashboardStaff } from "@/lib/roles";
+import { detectOnlinePlatform, isValidHttpUrl, normalizeEventMode, sanitizeEventForViewer } from "@/lib/eventFormat";
 
 export const config = {
 	api: {
@@ -40,6 +45,47 @@ export async function PUT(request, { params }) {
 				} else if (value !== null && value !== undefined) {
 					eventData[key] = String(value);
 				}
+			}
+		}
+
+		// Handle event mode, online meeting link, and platform
+		const nextEventMode = formData.has("eventMode")
+			? normalizeEventMode(formData.get("eventMode"))
+			: normalizeEventMode(event.eventMode);
+
+		if (formData.has("eventMode") || formData.has("onlineMeetingLink") || formData.has("onlinePlatform")) {
+			eventData.eventMode = nextEventMode;
+
+			const rawMeetingLink = formData.has("onlineMeetingLink")
+				? formData.get("onlineMeetingLink")
+				: event.onlineMeetingLink;
+			const trimmedMeetingLink = typeof rawMeetingLink === "string" ? rawMeetingLink.trim() : "";
+
+			if (nextEventMode === "online" || nextEventMode === "hybrid") {
+				if (!trimmedMeetingLink) {
+					return NextResponse.json(
+						{ success: false, error: "An online meeting link is required for online and hybrid events." },
+						{ status: 400 },
+					);
+				}
+				if (!isValidHttpUrl(trimmedMeetingLink)) {
+					return NextResponse.json(
+						{ success: false, error: "Online meeting link must be a valid URL starting with http:// or https://." },
+						{ status: 400 },
+					);
+				}
+				eventData.onlineMeetingLink = trimmedMeetingLink;
+				const rawPlatform = formData.has("onlinePlatform")
+					? formData.get("onlinePlatform")
+					: event.onlinePlatform;
+				eventData.onlinePlatform =
+					(typeof rawPlatform === "string" ? rawPlatform.trim() : "") || detectOnlinePlatform(trimmedMeetingLink);
+				if (nextEventMode === "online") {
+					eventData.eventvenue = "";
+				}
+			} else {
+				eventData.onlineMeetingLink = "";
+				eventData.onlinePlatform = "";
 			}
 		}
 
@@ -151,10 +197,42 @@ export async function GET(request, { params }) {
 	try {
 		await connectDB();
 
-		const event = await Event.findById(id);
-		if (!event) {
+		const [rawEvent, session] = await Promise.all([
+			Event.findById(id).lean(),
+			getServerSession(authOptions),
+		]);
+		if (!rawEvent) {
 			return NextResponse.json({ success: false, error: "Event not found" }, { status: 404 });
 		}
+
+		const isStaff = isDashboardStaff(session?.user?.role);
+		let isRegistered = false;
+
+		if (!isStaff && (session?.user?.email || session?.user?.id)) {
+			const matchConditions = [];
+			if (session.user.email) {
+				const email = String(session.user.email).trim();
+				const escaped = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+				matchConditions.push({ email: new RegExp(`^${escaped}$`, "i") });
+			}
+			if (session.user.id && mongoose.Types.ObjectId.isValid(session.user.id)) {
+				matchConditions.push({ userId: new mongoose.Types.ObjectId(session.user.id) });
+			}
+			if (matchConditions.length > 0) {
+				const reg = await EventRegistration.findOne({
+					eventId: rawEvent._id,
+					registrationStatus: "registered",
+					$or: matchConditions,
+				})
+					.select("_id")
+					.lean();
+				isRegistered = Boolean(reg);
+			}
+		}
+
+		const event = sanitizeEventForViewer(rawEvent, {
+			canViewPaidLink: isStaff || isRegistered,
+		});
 
 		return NextResponse.json({ success: true, event }, { status: 200 });
 	} catch (error) {

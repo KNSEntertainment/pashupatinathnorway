@@ -1,17 +1,20 @@
 "use client";
 
-import { Calendar, MapPin, Clock, ArrowRight } from "lucide-react";
+import { Calendar, MapPin, Video, Globe, Clock, ArrowRight } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "@/i18n/navigation";
 import LinkifiedText from "@/components/ui/LinkifiedText";
+import { EventMode, getEventFormatLabel, getEventLocationSummary, normalizeEventMode } from "@/lib/eventFormat";
 
 interface Event {
 	_id: string;
 	eventname: string;
 	eventdescription: string;
 	eventvenue: string;
+	eventMode?: EventMode;
+	onlinePlatform?: string;
 	eventdate: string;
 	eventtime: string;
 	eventposterUrl: string;
@@ -237,12 +240,32 @@ export default function EventsTimeline() {
 														<span className="tabular-nums">{event.eventtime}</span>
 													</div>
 												)}
-												{event.eventvenue && (
-													<div className="flex items-center gap-2.5">
-														<MapPin className="w-4 h-4 text-brand_secondary shrink-0" />
-														<span className="line-clamp-1">{event.eventvenue}</span>
-													</div>
-												)}
+												{(() => {
+													const mode = normalizeEventMode(event.eventMode);
+													const locationSummary = getEventLocationSummary(event);
+													if (mode === "online") {
+														return (
+															<div className="flex items-center gap-2.5">
+																<Video className="w-4 h-4 text-brand_secondary shrink-0" />
+																<span className="font-medium text-stone-800 line-clamp-1">{getEventFormatLabel(event)}</span>
+															</div>
+														);
+													}
+													if (mode === "hybrid") {
+														return (
+															<div className="flex items-center gap-2.5">
+																<Globe className="w-4 h-4 text-brand_secondary shrink-0" />
+																<span className="line-clamp-1">{locationSummary}</span>
+															</div>
+														);
+													}
+													return event.eventvenue ? (
+														<div className="flex items-center gap-2.5">
+															<MapPin className="w-4 h-4 text-brand_secondary shrink-0" />
+															<span className="line-clamp-1">{event.eventvenue}</span>
+														</div>
+													) : null;
+												})()}
 											</div>
 										</div>
 

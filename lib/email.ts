@@ -3,6 +3,8 @@ import QRCode from "qrcode";
 import { addEmailFooter } from "./emailUtils";
 import { buildGeneralMemberWelcomeEmailContent } from "./membership/welcomeEmailContent";
 import { buildEventPassQrPayload } from "./eventPass";
+import { buildEventIcs } from "./calendar";
+import { EventMode, getResolvedPlatform, normalizeEventMode, normalizeMeetingLink } from "./eventFormat";
 
 // Create Resend client
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -2039,9 +2041,13 @@ export interface EventRegistrationEmailPayload {
 	checkInToken: string;
 	eventId: string;
 	eventName: string;
+	eventDescription?: string;
 	eventDate?: string;
 	eventTime?: string;
 	eventVenue?: string;
+	eventMode?: EventMode;
+	onlineMeetingLink?: string;
+	onlinePlatform?: string;
 	registrationType: "member" | "guest";
 	attendeeCount: number;
 	selectedFamilyMembers?: Array<{ name?: string; relationship?: string }>;
@@ -2056,18 +2062,63 @@ export async function sendEventRegistrationConfirmationEmail(
 	if (!payload.email) return false;
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 
-	const qrPayload = buildEventPassQrPayload({
-		registrationId: payload.registrationId,
-		eventId: payload.eventId,
-		checkInToken: payload.checkInToken,
-	});
+	const eventMode = normalizeEventMode(payload.eventMode);
+	const isOnlineOnly = eventMode === "online";
+	const isHybrid = eventMode === "hybrid";
+	const hasOnline = isOnlineOnly || isHybrid;
+	const includeQrPass = !isOnlineOnly;
+	const safeMeetingLink = hasOnline ? normalizeMeetingLink(payload.onlineMeetingLink) : "";
+	const resolvedPlatform = hasOnline
+		? getResolvedPlatform({
+				eventMode,
+				onlineMeetingLink: safeMeetingLink,
+				onlinePlatform: payload.onlinePlatform,
+		  })
+		: "";
+	const formatLabel = isOnlineOnly
+		? resolvedPlatform
+			? `Online · ${resolvedPlatform}`
+			: "Online"
+		: isHybrid
+			? resolvedPlatform
+				? `Hybrid (In-Person & Online · ${resolvedPlatform})`
+				: "Hybrid (In-Person & Online)"
+			: "In-Person";
 
-	const qrBuffer = await QRCode.toBuffer(qrPayload, {
-		type: "png",
-		width: 280,
-		margin: 2,
-		color: { dark: "#1c1917", light: "#ffffff" },
-	});
+	const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://nepalihindu.no").replace(/\/$/, "");
+	const eventUrl = `${baseUrl}/en/events/${payload.eventId}`;
+
+	const qrBuffer = includeQrPass
+		? await QRCode.toBuffer(
+				buildEventPassQrPayload({
+					registrationId: payload.registrationId,
+					eventId: payload.eventId,
+					checkInToken: payload.checkInToken,
+				}),
+				{
+					type: "png",
+					width: 280,
+					margin: 2,
+					color: { dark: "#1c1917", light: "#ffffff" },
+				},
+		  )
+		: null;
+
+	const icsContent = payload.eventDate
+		? buildEventIcs({
+				id: payload.eventId,
+				title: payload.eventName,
+				description: payload.eventDescription,
+				date: payload.eventDate,
+				time: payload.eventTime,
+				eventMode,
+				venue: payload.eventVenue,
+				onlineMeetingLink: safeMeetingLink || undefined,
+				onlinePlatform: resolvedPlatform || undefined,
+				eventUrl,
+				registrationId: payload.registrationId,
+		  })
+		: null;
 
 	const formattedDate = payload.eventDate
 		? new Date(payload.eventDate).toLocaleDateString("en-GB", {
@@ -2089,6 +2140,37 @@ export async function sendEventRegistrationConfirmationEmail(
 					.join("<br/>")}</td></tr>`
 			: "";
 
+	const introCopy = isOnlineOnly
+		? `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. This is an <strong>online event</strong>—use the meeting link below when it is time to join.`
+		: isHybrid
+			? `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. You can attend in person using the QR pass below, or join online using the meeting link.`
+			: `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. Please present the QR pass below at the temple entrance for quick check-in.`;
+
+	const onlineBlockHtml = safeMeetingLink
+		? `<div style="text-align:center;margin:22px 0;padding:18px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;">
+				<p style="margin:0 0 6px;font-size:12px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:0.04em;">${isHybrid ? "Attend Online" : "Join Online Meeting"}${resolvedPlatform ? ` · ${escapeHtml(resolvedPlatform)}` : ""}</p>
+				<p style="margin:0 0 14px;font-size:13px;color:#57534e;">Save this link to join at the scheduled date and time.</p>
+				<a href="${escapeHtml(safeMeetingLink)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#CC0000;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;">Join Online Meeting</a>
+				<p style="margin:12px 0 0;font-size:12px;color:#78716c;word-break:break-all;">Or open: <a href="${escapeHtml(safeMeetingLink)}" style="color:#CC0000;">${escapeHtml(safeMeetingLink)}</a></p>
+			</div>`
+		: "";
+
+	const qrBlockHtml = includeQrPass
+		? `<div style="text-align:center;margin:22px 0;padding:18px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:10px;">
+				<p style="margin:0 0 10px;font-size:13px;font-weight:700;color:#1c1917;text-transform:uppercase;letter-spacing:0.04em;">${isHybrid ? "In-Person Check-In QR Pass" : "Check-In QR Pass"}</p>
+				<img src="cid:event-pass-qr" alt="Event Check-In QR Pass" width="220" height="220" style="display:block;margin:0 auto;border-radius:6px;background:#ffffff;padding:6px;border:1px solid #e7e5e4;" />
+				<p style="margin:10px 0 0;font-size:12px;color:#57534e;font-family:monospace;">Registration ID: ${escapeHtml(payload.registrationId)}</p>
+			</div>`
+		: `<div style="text-align:center;margin:18px 0;padding:12px 16px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:8px;">
+				<p style="margin:0;font-size:13px;color:#57534e;font-family:monospace;">Registration ID: <strong style="color:#1c1917;">${escapeHtml(payload.registrationId)}</strong></p>
+			</div>`;
+
+	const footerCopy = isOnlineOnly
+		? `Keep this email handy when joining online.${icsContent ? " A calendar invite (.ics) is attached so you can add this event to your calendar." : ""}`
+		: isHybrid
+			? `Keep this email handy—use the QR code if attending in person, or the link above to join online.${icsContent ? " A calendar invite (.ics) is attached." : ""}`
+			: `Keep this email handy when arriving at the venue. Your QR code is also attached as a PNG image.${icsContent ? " A calendar invite (.ics) is attached." : ""}`;
+
 	const html = `
 	<!DOCTYPE html>
 	<html>
@@ -2101,47 +2183,97 @@ export async function sendEventRegistrationConfirmationEmail(
 			</div>
 			<div style="padding:24px;font-size:14px;line-height:1.6;">
 				<p>Namaste <strong>${escapeHtml(payload.name)}</strong>,</p>
-				<p>Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. Please present the QR pass below at the temple entrance for quick check-in.</p>
+				<p>${introCopy}</p>
 
-				<div style="text-align:center;margin:22px 0;padding:18px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:10px;">
-					<p style="margin:0 0 10px;font-size:13px;font-weight:700;color:#1c1917;text-transform:uppercase;letter-spacing:0.04em;">Check-In QR Pass</p>
-					<img src="cid:event-pass-qr" alt="Event Check-In QR Pass" width="220" height="220" style="display:block;margin:0 auto;border-radius:6px;background:#ffffff;padding:6px;border:1px solid #e7e5e4;" />
-					<p style="margin:10px 0 0;font-size:12px;color:#57534e;font-family:monospace;">Registration ID: ${escapeHtml(payload.registrationId)}</p>
-				</div>
+				${onlineBlockHtml}
+				${qrBlockHtml}
 
 				<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
 					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Event</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventName)}</td></tr>
+					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Format</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(formatLabel)}</td></tr>
 					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Date &amp; Time</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(formattedDate)}${payload.eventTime ? ` · ${escapeHtml(payload.eventTime)}` : ""}</td></tr>
-					${payload.eventVenue ? `<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Venue</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventVenue)}</td></tr>` : ""}
+					${!isOnlineOnly && payload.eventVenue ? `<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Venue</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventVenue)}</td></tr>` : ""}
 					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Registration Type</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;text-transform:capitalize;">${escapeHtml(payload.registrationType)}</td></tr>
 					<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Attendees</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${payload.attendeeCount}</td></tr>
 					${familyHtml}
 					<tr><td style="padding:8px 0;color:#57534e;">Total Amount</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#CC0000;">${totalAmount} NOK (${escapeHtml(payload.paymentStatus)})</td></tr>
 				</table>
 
-				<p style="font-size:12px;color:#78716c;margin-top:18px;">Keep this email handy when arriving at the venue. Your QR code is also attached as a PNG image.</p>
+				<p style="font-size:12px;color:#78716c;margin-top:18px;">${footerCopy}</p>
 			</div>
 		</div>
 	</body>
 	</html>`;
 
-	const text = `Namaste ${payload.name},\n\nYour registration for ${payload.eventName} is confirmed!\nRegistration ID: ${payload.registrationId}\nDate: ${formattedDate}${payload.eventTime ? ` ${payload.eventTime}` : ""}${payload.eventVenue ? `\nVenue: ${payload.eventVenue}` : ""}\nType: ${payload.registrationType}\nAttendees: ${payload.attendeeCount}${familyNames.length > 0 ? `\nFamily Members: ${familyNames.join(", ")}` : ""}\nTotal Amount: ${totalAmount} NOK (${payload.paymentStatus})\n\nPlease show the attached QR code (event-pass-${payload.registrationId}.png) at the entrance for quick check-in.\n\nPashupatinath Norway Temple`;
+	const textLines = [
+		`Namaste ${payload.name},`,
+		"",
+		`Your registration for ${payload.eventName} is confirmed!`,
+		`Registration ID: ${payload.registrationId}`,
+		`Format: ${formatLabel}`,
+		`Date: ${formattedDate}${payload.eventTime ? ` ${payload.eventTime}` : ""}`,
+	];
+	if (!isOnlineOnly && payload.eventVenue) {
+		textLines.push(`Venue: ${payload.eventVenue}`);
+	}
+	if (safeMeetingLink) {
+		textLines.push(`Join Online Meeting: ${safeMeetingLink}`);
+	}
+	textLines.push(`Type: ${payload.registrationType}`);
+	textLines.push(`Attendees: ${payload.attendeeCount}`);
+	if (familyNames.length > 0) {
+		textLines.push(`Family Members: ${familyNames.join(", ")}`);
+	}
+	textLines.push(`Total Amount: ${totalAmount} NOK (${payload.paymentStatus})`);
+	textLines.push("");
+	if (isOnlineOnly) {
+		textLines.push("Please use the online meeting link above when the event starts.");
+	} else if (isHybrid) {
+		textLines.push(`Use the attached QR code (event-pass-${payload.registrationId}.png) if attending in person, or join via the link above.`);
+	} else {
+		textLines.push(`Please show the attached QR code (event-pass-${payload.registrationId}.png) at the entrance for quick check-in.`);
+	}
+	if (icsContent) {
+		textLines.push("A calendar invite (.ics) is attached to this email.");
+	}
+	textLines.push("", "Pashupatinath Norway Temple");
+
+	const attachments: Array<{
+		filename: string;
+		content: Buffer;
+		contentType: string;
+		contentId?: string;
+	}> = [];
+
+	if (qrBuffer) {
+		attachments.push({
+			filename: `event-pass-${payload.registrationId}.png`,
+			content: qrBuffer,
+			contentType: "image/png",
+			contentId: "event-pass-qr",
+		});
+	}
+
+	if (icsContent) {
+		attachments.push({
+			filename: `event-${payload.registrationId}.ics`,
+			content: Buffer.from(icsContent, "utf-8"),
+			contentType: "text/calendar; charset=utf-8",
+		});
+	}
 
 	try {
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
 			to: [payload.email],
-			subject: `Event Pass & Confirmation: ${payload.eventName} (${payload.registrationId})`,
-			text,
+			subject: isOnlineOnly
+				? `Online Event Link & Confirmation: ${payload.eventName} (${payload.registrationId})`
+				: isHybrid
+					? `Event Pass, Online Link & Confirmation: ${payload.eventName} (${payload.registrationId})`
+					: `Event Pass & Confirmation: ${payload.eventName} (${payload.registrationId})`,
+			text: textLines.join("\n"),
 			html,
-			attachments: [
-				{
-					filename: `event-pass-${payload.registrationId}.png`,
-					content: qrBuffer,
-					contentType: "image/png",
-					contentId: "event-pass-qr",
-				},
-			],
+			attachments,
 		});
 
 		if (error) {

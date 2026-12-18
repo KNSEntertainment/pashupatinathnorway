@@ -45,6 +45,9 @@ import {
 	type VoterSortMode,
 } from "@/lib/votersList";
 import { generateVotersListPdf } from "@/lib/votersListPdf";
+import MembershipExportVerificationModal, {
+	EXPORT_VERIFICATION_HEADER,
+} from "@/components/membership/MembershipExportVerificationModal";
 
 interface ElectionCandidate {
 	_id: string;
@@ -185,6 +188,7 @@ export default function AdminVotingDashboardPage() {
 	const [fallbackOldStart, setFallbackOldStart] = useState("");
 
 	// Voters List PDF Export modal
+	const [showVotersOtpModal, setShowVotersOtpModal] = useState(false);
 	const [showVotersPdfModal, setShowVotersPdfModal] = useState(false);
 	const [loadingVotersRoll, setLoadingVotersRoll] = useState(false);
 	const [votersRoll, setVotersRoll] = useState<VoterRollItem[]>([]);
@@ -515,26 +519,35 @@ export default function AdminVotingDashboardPage() {
 		toast({ title: "Link Copied", description: url });
 	};
 
-	const openVotersPdfModal = async () => {
+	const openVotersPdfModal = () => {
 		if (!selectedElection) return;
-		setPdfVoterTypes([...selectedElection.eligibleVoterTypes]);
-		setPdfBrregOnly(Boolean(selectedElection.requireBrregVerified));
-		setPdfParticipation("all");
-		setShowVotersPdfModal(true);
+		setShowVotersOtpModal(true);
+	};
+
+	const loadVotersRollWithToken = async (verificationToken: string) => {
+		if (!selectedElection) return;
 		setLoadingVotersRoll(true);
 		try {
 			const res = await fetch(`/api/elections/${selectedElection._id}/voters`, {
 				cache: "no-store",
+				headers: {
+					[EXPORT_VERIFICATION_HEADER]: verificationToken,
+				},
 			});
-			const data = await res.json();
+			const data = await res.json().catch(() => ({}));
 			if (!res.ok) throw new Error(data.error || "Failed to load voters list");
 			setVotersRoll(Array.isArray(data.voters) ? data.voters : []);
+			setPdfVoterTypes([...selectedElection.eligibleVoterTypes]);
+			setPdfBrregOnly(Boolean(selectedElection.requireBrregVerified));
+			setPdfParticipation("all");
+			setShowVotersPdfModal(true);
 		} catch (err) {
 			toast({
 				title: "Error",
 				description: err instanceof Error ? err.message : "Failed to load voters list",
 				variant: "destructive",
 			});
+			throw err;
 		} finally {
 			setLoadingVotersRoll(false);
 		}
@@ -1637,6 +1650,15 @@ export default function AdminVotingDashboardPage() {
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+			<MembershipExportVerificationModal
+				open={showVotersOtpModal}
+				onOpenChange={setShowVotersOtpModal}
+				exportType="download_voters_list_pdf"
+				title="Export Election Voters List"
+				description="The voters roll contains member contact details. State your reason and verify your mobile number via SMS OTP to access and export it."
+				confirmButtonLabel="Verify & Load Voters List"
+				onVerified={loadVotersRollWithToken}
+			/>
 		</DashboardPageLayout>
 	);
 }
