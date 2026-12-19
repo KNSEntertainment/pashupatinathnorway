@@ -22,12 +22,11 @@ export async function GET() {
       }
     ]);
     
-    // Get total donated amount from completed donations
+    // Get total donated amount from all completed donations
     const donationsResult = await Donation.aggregate([
       {
-        $match: { 
-          paymentStatus: "completed",
-          causeId: { $exists: true } // Only include donations that have a cause
+        $match: {
+          paymentStatus: "completed"
         }
       },
       {

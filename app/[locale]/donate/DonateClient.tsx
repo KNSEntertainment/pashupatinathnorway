@@ -41,19 +41,19 @@ export default function DonatePageClient({ locale }: DonatePageClientProps) {
 	useEffect(() => {
 		const fetchData = async () => {
 			try {
-				// Fetch total donations
+				// Fetch total donations (amount and count across all completed donations)
 				const totalResponse = await fetch('/api/donations/total');
 				if (totalResponse.ok) {
 					const totalData = await totalResponse.json();
 					setTotalAmount(totalData.totalAmount);
+					setTotalDonations(totalData.totalDonations);
 				}
 
-				// Fetch total goals and donations for progress bar
+				// Fetch total goals for progress bar
 				const goalsResponse = await fetch('/api/causes/total');
 				if (goalsResponse.ok) {
 					const goalsData = await goalsResponse.json();
 					setTotalGoalAmount(goalsData.totalGoalAmount);
-					setTotalDonations(goalsData.totalDonations);
 				}
 
 				// Fetch donors
