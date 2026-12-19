@@ -440,7 +440,7 @@ export async function createVippsPayment(accessToken: string, params: VippsCreat
 			"Ocp-Apim-Subscription-Key": SUBSCRIPTION_KEY,
 			"Merchant-Serial-Number": MSN,
 			"Idempotency-Key": reference,
-			"Vipps-System-Name": "rsp-norway-donation",
+			"Vipps-System-Name": "pashupatinath-norway-donation",
 			"Vipps-System-Version": "1.0.0",
 			"Vipps-System-Plugin-Name": "custom-nextjs",
 			"Vipps-System-Plugin-Version": "1.0.0",
@@ -479,7 +479,7 @@ export async function getVippsPaymentStatus(accessToken: string, reference: stri
 			Authorization: `Bearer ${accessToken}`,
 			"Ocp-Apim-Subscription-Key": SUBSCRIPTION_KEY,
 			"Merchant-Serial-Number": MSN,
-			"Vipps-System-Name": "rsp-norway-donation",
+			"Vipps-System-Name": "pashupatinath-norway-donation",
 			"Vipps-System-Version": "1.0.0",
 		},
 	});
@@ -505,7 +505,7 @@ export async function captureVippsPayment(accessToken: string, reference: string
 			"Ocp-Apim-Subscription-Key": SUBSCRIPTION_KEY,
 			"Merchant-Serial-Number": MSN,
 			"Idempotency-Key": `capture-${reference}`,
-			"Vipps-System-Name": "rsp-norway-donation",
+			"Vipps-System-Name": "pashupatinath-norway-donation",
 			"Vipps-System-Version": "1.0.0",
 		},
 		body: JSON.stringify({

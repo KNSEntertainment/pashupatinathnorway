@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
 		// Create pending donation record
 		const pendingDonation = await Donation.create({
 			donorName: isAnonymous ? "Anonymous" : donorName,
-			donorEmail: isAnonymous ? "anonymous@rspnorway.org" : donorEmail,
+			donorEmail: isAnonymous ? "anonymous@nepalihindu.no" : donorEmail,
 			donorPhone: normaliseMSISDN(donorPhone),
 			personalNumber: encryptedPersonalNumber,
 			membershipId: membershipId || undefined,
@@ -112,14 +112,13 @@ export async function POST(request: NextRequest) {
 		console.log("[Vipps] Pending donation created:", pendingDonation._id);
 
 		// ── Build donationData for sessionStorage ──────────────────
-		// Matches what your form stores: sessionStorage.setItem(`donation_${reference}`, JSON.stringify(result.donationData))
+		// Never store personalNumber in browser sessionStorage; it is already encrypted server-side in MongoDB.
 		const donationData = {
 			amount,
 			donorName: isAnonymous ? "Anonymous" : donorName,
-			donorEmail: isAnonymous ? "anonymous@rspnorway.org" : donorEmail,
-			donorPhone: normaliseMSISDN(donorPhone),
-			personalNumber: personalNumber || null,
-			address: address || null,
+			donorEmail: isAnonymous ? "anonymous@nepalihindu.no" : donorEmail,
+			donorPhone: isAnonymous ? null : normaliseMSISDN(donorPhone),
+			address: isAnonymous ? null : address || null,
 			message: message || null,
 			isAnonymous: !!isAnonymous,
 			causeId: causeId || null,

@@ -823,7 +823,11 @@ export async function sendDonationAccountingNotificationEmail(payload: DonationA
 	});
 	const displayDonorName = payload.isAnonymous ? "Anonymous Donor" : payload.donorName || "Unknown Donor";
 	const validDonorEmail =
-		payload.donorEmail && payload.donorEmail !== "anonymous@rspnorway.org" ? payload.donorEmail : undefined;
+		payload.donorEmail &&
+		payload.donorEmail !== "anonymous@rspnorway.org" &&
+		payload.donorEmail !== "anonymous@nepalihindu.no"
+			? payload.donorEmail
+			: undefined;
 
 	const detailRows: Array<[string, string]> = [
 		["Donor Name", payload.isAnonymous ? `${displayDonorName} (Anonymous on website)` : displayDonorName],
@@ -893,7 +897,11 @@ export async function sendDonationAccountingNotificationEmail(payload: DonationA
 
 export async function sendDonationSuccessEmails(payload: DonationAccountingNotificationPayload) {
 	const validDonorEmail =
-		payload.donorEmail && payload.donorEmail !== "anonymous@rspnorway.org" ? payload.donorEmail : undefined;
+		payload.donorEmail &&
+		payload.donorEmail !== "anonymous@rspnorway.org" &&
+		payload.donorEmail !== "anonymous@nepalihindu.no"
+			? payload.donorEmail
+			: undefined;
 
 	if (validDonorEmail) {
 		try {

@@ -95,7 +95,7 @@ export async function POST(request: Request) {
 		console.log("[VIPPS Confirm] Creating fallback donation record...");
 		const donation = await Donation.create({
 			donorName: donationData.isAnonymous ? "Anonymous" : donationData.donorName,
-			donorEmail: donationData.isAnonymous ? "anonymous@rspnorway.org" : donationData.donorEmail,
+			donorEmail: donationData.isAnonymous ? "anonymous@nepalihindu.no" : donationData.donorEmail,
 			donorPhone: donationData.donorPhone,
 			personalNumber: encryptedPersonalNumber,
 			membershipId: donationData.membershipId || undefined,

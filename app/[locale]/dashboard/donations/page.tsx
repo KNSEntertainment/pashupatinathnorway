@@ -724,7 +724,11 @@ export default function DonationsManagement() {
 													<div className="space-y-1">
 														<p className="font-medium text-gray-900">{donation.isAnonymous ? "Anonymous" : donation.donorName}</p>
 														<div className="text-xs text-gray-500 space-y-0.5">
-															{donation.donorEmail && donation.donorEmail !== "anonymous@rspnorway.org" && <p>✉️ {donation.donorEmail}</p>}
+															{donation.donorEmail &&
+																donation.donorEmail !== "anonymous@rspnorway.org" &&
+																donation.donorEmail !== "anonymous@nepalihindu.no" && (
+																	<p>✉️ {donation.donorEmail}</p>
+																)}
 															{donation.donorPhone && <p>📱 {donation.donorPhone}</p>}
 															{donation.address && <p>📍 {donation.address}</p>}
 														</div>

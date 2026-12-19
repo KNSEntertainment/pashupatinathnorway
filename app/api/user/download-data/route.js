@@ -1,217 +1,293 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import Subscriber from "@/models/Subscriber.Model";
 import Donation from "@/models/Donation.Model";
 import EventRegistration from "@/models/EventRegistration.Model";
 import Message from "@/models/Message.Model";
+import InternalMessage from "@/models/InternalMessage.Model";
 import Order from "@/models/Order.Model";
 import Attendance from "@/models/Attendance.Model";
-import connectDB from "@/lib/mongodb";
+import Booking from "@/models/Booking.Model";
+import Pujari from "@/models/Pujari.Model";
+import VoterParticipation from "@/models/VoterParticipation.Model";
+import Election from "@/models/Election.Model";
+import { findPortalMemberByEmail } from "@/lib/data/members";
+
+function escapeRegex(value) {
+	return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function escapeCsvCell(rawValue) {
+	let value = rawValue === null || rawValue === undefined ? "" : String(rawValue);
+	// Neutralize CSV formula injection in spreadsheet tools
+	if (/^[=+\-@\t\r]/.test(value)) {
+		value = `'${value}`;
+	}
+	return `"${value.replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+}
 
 export async function GET() {
-  try {
-    const session = await getServerSession(authOptions);
-    
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+	try {
+		const session = await getServerSession(authOptions);
 
-    await connectDB();
+		if (!session?.user?.email) {
+			return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+		}
 
-    // Get user's membership data
-    const membership = await Membership.findOne({ email: session.user.email });
-    if (!membership) {
-      return NextResponse.json({ error: "User data not found" }, { status: 404 });
-    }
+		await connectDB();
 
-    // Check if user is subscribed
-    const isSubscribed = await Subscriber.findOne({ subscriber: session.user.email });
+		const normalizedEmail = session.user.email.trim().toLowerCase();
+		const emailRegex = new RegExp(`^${escapeRegex(normalizedEmail)}$`, "i");
 
-    // Fetch additional user data
-    const donations = await Donation.find({ donorEmail: session.user.email }).sort({ createdAt: -1 });
-    const eventRegistrations = await EventRegistration.find({ email: session.user.email })
-      .populate('eventId', 'title date location')
-      .sort({ createdAt: -1 });
-    const messages = await Message.find({ email: session.user.email }).sort({ createdAt: -1 });
-    const orders = await Order.find({ 'customerInfo.email': session.user.email }).sort({ createdAt: -1 });
-    const attendance = await Attendance.find({ email: session.user.email })
-      .populate('eventId', 'title date location')
-      .sort({ createdAt: -1 });
+		// Use the portal-eligible (adult) membership record when emails are shared with children
+		const membership =
+			(await findPortalMemberByEmail(normalizedEmail)) ||
+			(await Membership.findOne({ email: emailRegex }));
 
-    // Prepare comprehensive user data
-    const userData = {
-      "Personal Information": {
-        "First Name": membership.firstName || "",
-        "Middle Name": membership.middleName || "",
-        "Last Name": membership.lastName || "",
-        "Email": membership.email || "",
-        "Phone": membership.phone || "",
-        "Address": membership.address || "",
-        "City": membership.city || "",
-        "Postal Code": membership.postalCode || "",
-        "Fylke": membership.fylke || "",
-        "Kommune": membership.kommune || "",
-        "Personal Number": membership.personalNumber || "",
-        "Gender": membership.gender || "",
-      },
-      "Membership Details": {
-        "Membership Type": membership.membershipType || "",
-        "Membership Status": membership.membershipStatus || "",
-        "BRREG Verification Status": membership.osloVerificationStatus || "",
-        "Member Since": membership.createdAt ? new Date(membership.createdAt).toISOString() : "",
-        "Profile Photo": membership.profilePhoto || "",
-      },
-      "Account Settings": {
-        "Email Subscription": isSubscribed ? "Active" : "Not Subscribed",
-        "Terms Agreed": membership.agreeTerms ? "Yes" : "No",
-        "Last Updated": membership.updatedAt ? new Date(membership.updatedAt).toISOString() : "",
-      },
-      "Family Members": membership.familyMembers ? membership.familyMembers.map((member, index) => ({
-        [`Family Member ${index + 1} - First Name`]: member.firstName || "",
-        [`Family Member ${index + 1} - Middle Name`]: member.middleName || "",
-        [`Family Member ${index + 1} - Last Name`]: member.lastName || "",
-        [`Family Member ${index + 1} - Personal Number`]: member.personalNumber || "",
-        [`Family Member ${index + 1} - Email`]: member.email || "",
-        [`Family Member ${index + 1} - Phone`]: member.phone || "",
-      })) : {},
-      "Donations": donations.length > 0 ? donations.map((donation, index) => ({
-        [`Donation ${index + 1} - Amount`]: `${donation.amount} ${donation.currency}`,
-        [`Donation ${index + 1} - Date`]: donation.createdAt ? new Date(donation.createdAt).toISOString() : "",
-        [`Donation ${index + 1} - Status`]: donation.paymentStatus || "",
-        [`Donation ${index + 1} - Type`]: donation.donationType || "",
-        [`Donation ${index + 1} - Purpose`]: donation.donationPurpose || "",
-        [`Donation ${index + 1} - Message`]: donation.message || "",
-        [`Donation ${index + 1} - Is Anonymous`]: donation.isAnonymous ? "Yes" : "No",
-      })) : {},
-      "Event Registrations": eventRegistrations.length > 0 ? eventRegistrations.map((registration, index) => ({
-        [`Registration ${index + 1} - Event`]: registration.eventId?.title || "",
-        [`Registration ${index + 1} - Date`]: registration.createdAt ? new Date(registration.createdAt).toISOString() : "",
-        [`Registration ${index + 1} - Event Date`]: registration.eventId?.date ? new Date(registration.eventId.date).toISOString() : "",
-        [`Registration ${index + 1} - Location`]: registration.eventId?.location || "",
-        [`Registration ${index + 1} - Type`]: registration.registrationType || "",
-        [`Registration ${index + 1} - Status`]: registration.registrationStatus || "",
-        [`Registration ${index + 1} - Payment Status`]: registration.paymentStatus || "",
-        [`Registration ${index + 1} - Attendee Count`]: registration.attendeeCount || 1,
-        [`Registration ${index + 1} - Donation Amount`]: registration.donationAmount || 0,
-      })) : {},
-      "Messages": messages.length > 0 ? messages.map((message, index) => ({
-        [`Message ${index + 1} - Date`]: message.createdAt ? new Date(message.createdAt).toISOString() : "",
-        [`Message ${index + 1} - Subject`]: "Contact Form Submission",
-        [`Message ${index + 1} - Content`]: message.message || "",
-      })) : {},
-      "Orders": orders.length > 0 ? orders.map((order, index) => ({
-        [`Order ${index + 1} - ID`]: order._id || "",
-        [`Order ${index + 1} - Date`]: order.createdAt ? new Date(order.createdAt).toISOString() : "",
-        [`Order ${index + 1} - Total`]: `${order.total} ${order.currency}`,
-        [`Order ${index + 1} - Status`]: order.status || "",
-        [`Order ${index + 1} - Payment Status`]: order.paymentStatus || "",
-        [`Order ${index + 1} - Payment Method`]: order.paymentMethod || "",
-        [`Order ${index + 1} - Items Count`]: order.items ? order.items.length : 0,
-        [`Order ${index + 1} - Notes`]: order.notes || "",
-      })) : {},
-      "Attendance Records": attendance.length > 0 ? attendance.map((record, index) => ({
-        [`Attendance ${index + 1} - Event`]: record.eventId?.title || "",
-        [`Attendance ${index + 1} - Date`]: record.createdAt ? new Date(record.createdAt).toISOString() : "",
-        [`Attendance ${index + 1} - Event Date`]: record.eventId?.date ? new Date(record.eventId.date).toISOString() : "",
-        [`Attendance ${index + 1} - Location`]: record.eventId?.location || "",
-        [`Attendance ${index + 1} - Status`]: record.status || "",
-      })) : {}
-    };
+		if (!membership) {
+			return NextResponse.json({ error: "User data not found" }, { status: 404 });
+		}
 
-    // Convert to CSV format
-    const csvRows = [];
-    csvRows.push("Data Category,Field,Value");
-    
-    // Add personal information
-    Object.entries(userData["Personal Information"]).forEach(([field, value]) => {
-      csvRows.push(`Personal Information,"${field}","${value}"`);
-    });
-    
-    // Add membership details
-    Object.entries(userData["Membership Details"]).forEach(([field, value]) => {
-      csvRows.push(`Membership Details,"${field}","${value}"`);
-    });
-    
-    // Add account settings
-    Object.entries(userData["Account Settings"]).forEach(([field, value]) => {
-      csvRows.push(`Account Settings,"${field}","${value}"`);
-    });
-    
-    // Add family members if any
-    if (userData["Family Members"] && userData["Family Members"].length > 0) {
-      userData["Family Members"].forEach(familyMember => {
-        Object.entries(familyMember).forEach(([field, value]) => {
-          csvRows.push(`Family Members,"${field}","${value}"`);
-        });
-      });
-    }
-    
-    // Add donations if any
-    if (userData["Donations"] && userData["Donations"].length > 0) {
-      userData["Donations"].forEach(donation => {
-        Object.entries(donation).forEach(([field, value]) => {
-          csvRows.push(`Donations,"${field}","${value}"`);
-        });
-      });
-    }
-    
-    // Add event registrations if any
-    if (userData["Event Registrations"] && userData["Event Registrations"].length > 0) {
-      userData["Event Registrations"].forEach(registration => {
-        Object.entries(registration).forEach(([field, value]) => {
-          csvRows.push(`Event Registrations,"${field}","${value}"`);
-        });
-      });
-    }
-    
-    // Add messages if any
-    if (userData["Messages"] && userData["Messages"].length > 0) {
-      userData["Messages"].forEach(message => {
-        Object.entries(message).forEach(([field, value]) => {
-          csvRows.push(`Messages,"${field}","${value}"`);
-        });
-      });
-    }
-    
-    // Add orders if any
-    if (userData["Orders"] && userData["Orders"].length > 0) {
-      userData["Orders"].forEach(order => {
-        Object.entries(order).forEach(([field, value]) => {
-          csvRows.push(`Orders,"${field}","${value}"`);
-        });
-      });
-    }
-    
-    // Add attendance records if any
-    if (userData["Attendance Records"] && userData["Attendance Records"].length > 0) {
-      userData["Attendance Records"].forEach(record => {
-        Object.entries(record).forEach(([field, value]) => {
-          csvRows.push(`Attendance Records,"${field}","${value}"`);
-        });
-      });
-    }
+		const [
+			isSubscribed,
+			donations,
+			eventRegistrations,
+			messages,
+			internalMessages,
+			orders,
+			attendance,
+			bookings,
+			pujariProfile,
+			voterParticipation,
+			candidateElections,
+		] = await Promise.all([
+			Subscriber.findOne({ subscriber: emailRegex }).lean(),
+			Donation.find({ donorEmail: emailRegex })
+				.select("-personalNumber")
+				.sort({ createdAt: -1 })
+				.lean(),
+			EventRegistration.find({
+				$or: [{ email: emailRegex }, { membershipRef: membership._id }],
+			})
+				.populate("eventId", "title date location")
+				.sort({ createdAt: -1 })
+				.lean(),
+			Message.find({ email: emailRegex }).sort({ createdAt: -1 }).lean(),
+			InternalMessage.find({
+				$or: [{ recipient: membership._id }, { sender: membership._id }],
+				isDeleted: { $ne: true },
+			})
+				.select("subject content type status readAt createdAt recipient sender")
+				.sort({ createdAt: -1 })
+				.lean(),
+			Order.find({ "customerInfo.email": emailRegex }).sort({ createdAt: -1 }).lean(),
+			Attendance.find({
+				$or: [{ memberEmail: emailRegex }, { memberId: membership._id }],
+			})
+				.populate("eventId", "title date location")
+				.sort({ checkInTime: -1 })
+				.lean(),
+			Booking.find({ customerEmail: emailRegex })
+				.select("-pinCodeEncrypted")
+				.sort({ createdAt: -1 })
+				.lean(),
+			Pujari.findOne({ membershipRef: membership._id }).lean(),
+			VoterParticipation.find({ memberId: membership._id })
+				.populate("electionId", "title tenureLabel")
+				.sort({ votedAt: -1 })
+				.lean(),
+			Election.find({ "candidates.membershipRef": membership._id })
+				.select("title tenureLabel status candidates")
+				.lean(),
+		]);
 
-    const csvContent = csvRows.join("\n");
-    
-    // Create filename with timestamp
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const filename = `my-data_${timestamp}.csv`;
+		const csvRows = ["Data Category,Field,Value"];
+		const pushRow = (category, field, value) => {
+			csvRows.push(`${escapeCsvCell(category)},${escapeCsvCell(field)},${escapeCsvCell(value)}`);
+		};
 
-    // Return CSV file
-    return new NextResponse(csvContent, {
-      headers: {
-        'Content-Type': 'text/csv',
-        'Content-Disposition': `attachment; filename="${filename}"`,
-      },
-    });
+		// Personal Information
+		pushRow("Personal Information", "Membership ID", membership.membershipId || "");
+		pushRow("Personal Information", "First Name", membership.firstName || "");
+		pushRow("Personal Information", "Middle Name", membership.middleName || "");
+		pushRow("Personal Information", "Last Name", membership.lastName || "");
+		pushRow("Personal Information", "Email", membership.email || "");
+		pushRow("Personal Information", "Phone", membership.phone || "");
+		pushRow("Personal Information", "Address", membership.address || "");
+		pushRow("Personal Information", "City", membership.city || "");
+		pushRow("Personal Information", "Postal Code", membership.postalCode || "");
+		pushRow("Personal Information", "Bydel", membership.bydel || "");
+		pushRow("Personal Information", "Kommune", membership.kommune || "");
+		pushRow("Personal Information", "Fylke", membership.fylke || "");
+		pushRow("Personal Information", "Personal Number", membership.personalNumber || "");
 
-  } catch (error) {
-    console.error("Error downloading user data:", error);
-    return NextResponse.json(
-      { error: "Failed to download user data" },
-      { status: 500 }
-    );
-  }
+		// Membership Details
+		pushRow("Membership Details", "Membership Type", membership.membershipType || "");
+		pushRow("Membership Details", "Membership Status", membership.membershipStatus || "");
+		pushRow("Membership Details", "Position", membership.position || "");
+		pushRow("Membership Details", "BRREG Verification Status", membership.osloVerificationStatus || "");
+		pushRow("Membership Details", "Last BRREG Verified Year", membership.lastBrregVerifiedYear || "");
+		pushRow("Membership Details", "Member Since", membership.createdAt ? new Date(membership.createdAt).toISOString() : "");
+		pushRow("Membership Details", "Profile Photo", membership.profilePhoto || "");
+
+		// Account & Privacy Settings
+		pushRow("Account Settings", "Email Subscription", isSubscribed ? "Active" : "Not Subscribed");
+		pushRow("Account Settings", "Terms Agreed", membership.agreeTerms ? "Yes" : "No");
+		pushRow("Account Settings", "Permission - Photos", membership.permissionPhotos ? "Yes" : "No");
+		pushRow("Account Settings", "Permission - Phone", membership.permissionPhone ? "Yes" : "No");
+		pushRow("Account Settings", "Permission - Email", membership.permissionEmail ? "Yes" : "No");
+
+		// Family Members
+		if (Array.isArray(membership.familyMembers)) {
+			membership.familyMembers.forEach((fm, idx) => {
+				const n = idx + 1;
+				pushRow("Family Members", `Family Member ${n} - First Name`, fm.firstName || "");
+				pushRow("Family Members", `Family Member ${n} - Middle Name`, fm.middleName || "");
+				pushRow("Family Members", `Family Member ${n} - Last Name`, fm.lastName || "");
+				pushRow("Family Members", `Family Member ${n} - Personal Number`, fm.personalNumber || "");
+				pushRow("Family Members", `Family Member ${n} - Email`, fm.email || "");
+				pushRow("Family Members", `Family Member ${n} - Phone`, fm.phone || "");
+			});
+		}
+
+		// Donations
+		donations.forEach((d, idx) => {
+			const n = idx + 1;
+			pushRow("Donations", `Donation ${n} - Amount`, `${d.amount} ${d.currency || "NOK"}`);
+			pushRow("Donations", `Donation ${n} - Date`, d.createdAt ? new Date(d.createdAt).toISOString() : "");
+			pushRow("Donations", `Donation ${n} - Status`, d.paymentStatus || "");
+			pushRow("Donations", `Donation ${n} - Type`, d.donationType || "");
+			pushRow("Donations", `Donation ${n} - Purpose`, d.donationPurpose || "");
+			pushRow("Donations", `Donation ${n} - Message`, d.message || "");
+			pushRow("Donations", `Donation ${n} - Tax ID`, d.taxId || "");
+			pushRow("Donations", `Donation ${n} - Is Anonymous`, d.isAnonymous ? "Yes" : "No");
+		});
+
+		// Bookings
+		bookings.forEach((b, idx) => {
+			const n = idx + 1;
+			pushRow("Bookings", `Booking ${n} - Reference`, b.bookingRef || "");
+			pushRow("Bookings", `Booking ${n} - Service`, b.serviceTitle || "");
+			pushRow("Bookings", `Booking ${n} - Hall`, b.hallTitle || "");
+			pushRow("Bookings", `Booking ${n} - Date`, b.date || "");
+			pushRow("Bookings", `Booking ${n} - Time Slot`, b.timeSlotLabel || "");
+			pushRow("Bookings", `Booking ${n} - Location Type`, b.locationType || "");
+			pushRow("Bookings", `Booking ${n} - Home Address`, b.homeAddress || "");
+			pushRow("Bookings", `Booking ${n} - Gotra / Notes`, b.gotraOrNotes || "");
+			pushRow("Bookings", `Booking ${n} - Total NOK`, b.totalNOK ?? 0);
+			pushRow("Bookings", `Booking ${n} - Payment Status`, b.paymentStatus || "");
+			pushRow("Bookings", `Booking ${n} - Status`, b.status || "");
+			pushRow("Bookings", `Booking ${n} - Cancellation Reason`, b.cancellationReason || "");
+		});
+
+		// Event Registrations
+		eventRegistrations.forEach((r, idx) => {
+			const n = idx + 1;
+			pushRow("Event Registrations", `Registration ${n} - Event`, r.eventId?.title?.en || r.eventId?.title || "");
+			pushRow("Event Registrations", `Registration ${n} - Date`, r.createdAt ? new Date(r.createdAt).toISOString() : "");
+			pushRow("Event Registrations", `Registration ${n} - Event Date`, r.eventId?.date ? new Date(r.eventId.date).toISOString() : "");
+			pushRow("Event Registrations", `Registration ${n} - Location`, r.eventId?.location || "");
+			pushRow("Event Registrations", `Registration ${n} - Type`, r.registrationType || "");
+			pushRow("Event Registrations", `Registration ${n} - Status`, r.registrationStatus || "");
+			pushRow("Event Registrations", `Registration ${n} - Payment Status`, r.paymentStatus || "");
+			pushRow("Event Registrations", `Registration ${n} - Attendee Count`, r.attendeeCount || 1);
+			pushRow("Event Registrations", `Registration ${n} - Checked In`, r.checkedIn ? "Yes" : "No");
+			pushRow("Event Registrations", `Registration ${n} - Donation Amount`, r.donationAmount || 0);
+		});
+
+		// Attendance Records (using actual schema fields: memberEmail, checkInTime, checkInSource)
+		attendance.forEach((a, idx) => {
+			const n = idx + 1;
+			pushRow("Attendance Records", `Attendance ${n} - Event`, a.eventId?.title?.en || a.eventId?.title || "");
+			pushRow("Attendance Records", `Attendance ${n} - Check-in Time`, a.checkInTime ? new Date(a.checkInTime).toISOString() : "");
+			pushRow("Attendance Records", `Attendance ${n} - Event Date`, a.eventId?.date ? new Date(a.eventId.date).toISOString() : "");
+			pushRow("Attendance Records", `Attendance ${n} - Location`, a.eventId?.location || "");
+			pushRow("Attendance Records", `Attendance ${n} - Attendee Type`, a.attendeeType || "");
+			pushRow("Attendance Records", `Attendance ${n} - Attendee Count`, a.attendeeCount || 1);
+			pushRow("Attendance Records", `Attendance ${n} - Check-in Source`, a.checkInSource || "");
+		});
+
+		// Store Orders
+		orders.forEach((o, idx) => {
+			const n = idx + 1;
+			pushRow("Orders", `Order ${n} - ID`, o._id || "");
+			pushRow("Orders", `Order ${n} - Date`, o.createdAt ? new Date(o.createdAt).toISOString() : "");
+			pushRow("Orders", `Order ${n} - Total`, `${o.total} ${o.currency || "NOK"}`);
+			pushRow("Orders", `Order ${n} - Status`, o.status || "");
+			pushRow("Orders", `Order ${n} - Payment Status`, o.paymentStatus || "");
+			pushRow("Orders", `Order ${n} - Payment Method`, o.paymentMethod || "");
+			pushRow("Orders", `Order ${n} - Items Count`, Array.isArray(o.items) ? o.items.length : 0);
+			pushRow("Orders", `Order ${n} - Notes`, o.notes || "");
+		});
+
+		// Contact Form Messages
+		messages.forEach((m, idx) => {
+			const n = idx + 1;
+			pushRow("Contact Messages", `Message ${n} - Date`, m.createdAt ? new Date(m.createdAt).toISOString() : "");
+			pushRow("Contact Messages", `Message ${n} - Content`, m.message || "");
+		});
+
+		// Internal Portal Messages
+		internalMessages.forEach((im, idx) => {
+			const n = idx + 1;
+			const direction = String(im.sender) === String(membership._id) ? "Sent" : "Received";
+			pushRow("Portal Messages", `Message ${n} - Direction`, direction);
+			pushRow("Portal Messages", `Message ${n} - Date`, im.createdAt ? new Date(im.createdAt).toISOString() : "");
+			pushRow("Portal Messages", `Message ${n} - Subject`, im.subject || "");
+			pushRow("Portal Messages", `Message ${n} - Type`, im.type || "");
+			pushRow("Portal Messages", `Message ${n} - Content`, im.content || "");
+		});
+
+		// Pujari Profile (if applicable)
+		if (pujariProfile) {
+			pushRow("Pujari Profile", "Name", pujariProfile.name || "");
+			pushRow("Pujari Profile", "Email", pujariProfile.email || "");
+			pushRow("Pujari Profile", "Phone", pujariProfile.phone || "");
+			pushRow("Pujari Profile", "Languages", Array.isArray(pujariProfile.languages) ? pujariProfile.languages.join(", ") : "");
+			pushRow("Pujari Profile", "Active", pujariProfile.isActive ? "Yes" : "No");
+		}
+
+		// Election Participation (ballot choices are strictly anonymous and never stored against member identity)
+		voterParticipation.forEach((vp, idx) => {
+			const n = idx + 1;
+			pushRow("Election Participation", `Participation ${n} - Election`, vp.electionId?.title || "");
+			pushRow("Election Participation", `Participation ${n} - Tenure`, vp.electionId?.tenureLabel || "");
+			pushRow("Election Participation", `Participation ${n} - Verification Method`, vp.verificationMethod || "");
+			pushRow("Election Participation", `Participation ${n} - Voted At`, vp.votedAt ? new Date(vp.votedAt).toISOString() : "");
+			pushRow("Election Participation", `Participation ${n} - Ballot Choices`, "Stored anonymously in a separate collection and not linked to your identity");
+		});
+
+		// Election Candidate Entries
+		candidateElections.forEach((el) => {
+			const ownEntries = (el.candidates || []).filter(
+				(c) => String(c.membershipRef) === String(membership._id),
+			);
+			ownEntries.forEach((c, idx) => {
+				const n = idx + 1;
+				pushRow("Election Candidacy", `${el.title} - Entry ${n} Status`, c.status || "");
+				pushRow("Election Candidacy", `${el.title} - Entry ${n} Manifesto`, c.manifesto || "");
+			});
+		});
+
+		const csvContent = csvRows.join("\n");
+		const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+		const filename = `my-data_${timestamp}.csv`;
+
+		return new NextResponse(csvContent, {
+			headers: {
+				"Content-Type": "text/csv; charset=utf-8",
+				"Content-Disposition": `attachment; filename="${filename}"`,
+				"X-Content-Type-Options": "nosniff",
+			},
+		});
+	} catch (error) {
+		console.error("Error downloading user data:", error);
+		return NextResponse.json(
+			{ error: "Failed to download user data" },
+			{ status: 500 },
+		);
+	}
 }

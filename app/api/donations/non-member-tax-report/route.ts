@@ -113,7 +113,11 @@ export async function POST(request: NextRequest) {
 		// Get donor information from the first donation
 		const firstDonation = donations[0];
 		const donorName = firstDonation.donorName === "Anonymous" ? "Anonymous Donor" : firstDonation.donorName;
-		const donorEmail = firstDonation.donorEmail === "anonymous@rspnorway.org" ? "" : firstDonation.donorEmail;
+		const donorEmail =
+			firstDonation.donorEmail === "anonymous@rspnorway.org" ||
+			firstDonation.donorEmail === "anonymous@nepalihindu.no"
+				? ""
+				: firstDonation.donorEmail;
 		
 		// Decrypt personal number for display
 		let decryptedPersonalNumber = "";

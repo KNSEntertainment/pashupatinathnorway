@@ -201,7 +201,11 @@ function PaymentSuccessContent() {
 					{donationData && (
 						<div className="bg-gray-50 rounded-xl p-4 w-full text-left space-y-1.5 text-sm">
 							{donationData.donorName && donationData.donorName !== "Anonymous" && <Row label="Name" value={donationData.donorName} />}
-							{donationData.donorEmail && donationData.donorEmail !== "anonymous@rspnorway.org" && <Row label="Email" value={donationData.donorEmail} />}
+							{donationData.donorEmail &&
+								donationData.donorEmail !== "anonymous@nepalihindu.no" &&
+								donationData.donorEmail !== "anonymous@rspnorway.org" && (
+									<Row label="Email" value={donationData.donorEmail} />
+								)}
 							<Row label="Reference" value={donationData.reference} mono />
 						</div>
 					)}

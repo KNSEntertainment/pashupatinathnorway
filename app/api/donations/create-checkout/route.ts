@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 		// Create donation record
 		const donation = await Donation.create({
 			donorName: isAnonymous ? "Anonymous" : donorName,
-			donorEmail: isAnonymous ? "anonymous@rspnorway.org" : donorEmail,
+			donorEmail: isAnonymous ? "anonymous@nepalihindu.no" : donorEmail,
 			donorPhone,
 			personalNumber: encryptedPersonalNumber,
 			membershipId: membershipId || undefined,
@@ -94,8 +94,8 @@ export async function POST(request: Request) {
 			customer_email: isAnonymous ? undefined : donorEmail,
 			metadata: {
 				donationId: donation._id.toString(),
-				donorName,
-				isAnonymous: isAnonymous.toString(),
+				donorName: isAnonymous ? "Anonymous" : donorName,
+				isAnonymous: String(Boolean(isAnonymous)),
 			},
 		});
 
@@ -105,7 +105,12 @@ export async function POST(request: Request) {
 		});
 
 		// Send tax ID email to non-members (only if they have a tax ID and valid email)
-		if (taxId && donorEmail && donorEmail !== "anonymous@rspnorway.org") {
+		if (
+			taxId &&
+			donorEmail &&
+			donorEmail !== "anonymous@rspnorway.org" &&
+			donorEmail !== "anonymous@nepalihindu.no"
+		) {
 			try {
 				await sendDonationThankYouEmail({
 					name: donorName || "Valued Supporter",

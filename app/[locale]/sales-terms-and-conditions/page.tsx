@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Link } from "@/i18n/navigation";
 import { getSettings } from "@/lib/data/settings";
 import { normalizeDocs } from "@/lib/utils";
 
@@ -459,8 +460,8 @@ export default async function TermsAndConditionsPage() {
                 www.lovdata.no
               </a>
               . The terms of this agreement shall not be construed as any limitation of statutory rights,
-              but sets out the parties&apos; most important rights and obligations. These terms of sale have
-              been prepared and recommended by the Danish Consumer Authority.
+              but sets out the parties&apos; most important rights and obligations. These terms of sale are
+              based on the standard terms recommended by the Norwegian Consumer Authority (Forbrukertilsynet).
             </p>
           </div>
 
@@ -665,12 +666,28 @@ export default async function TermsAndConditionsPage() {
 
           {/* ── Section 13 ── */}
           <Section number="13" title="Personal Data">
-              The data controller for the collected personal data is the seller. Unless the buyer agrees
-              otherwise, the seller, in accordance with the Personal Data Act, can only collect and store
-              the personal data that is necessary in order for the seller to be able to carry out the
-              obligations under the agreement.
-              The buyer&apos;s personal information will only be disclosed to others if it is necessary for
-              the seller to carry out the agreement with the buyer, or in statutory cases.
+            <p>
+              The data controller for collected personal data is {orgName} (Org. no. {orgNumber}).
+              In accordance with the EU General Data Protection Regulation (GDPR) and the Norwegian
+              Personal Data Act (Personopplysningsloven), we only collect and store the personal data
+              necessary to fulfill our agreement with the buyer—such as name, contact details, delivery
+              address, and order history.
+            </p>
+            <p>
+              Card and wallet payments are processed securely by Stripe or Vipps MobilePay; we never
+              store card numbers on our servers. Personal data is only shared when necessary to
+              complete the order (e.g., payment processing and shipping) or when required by law.
+              Order and accounting records are retained for 5 years after the end of the financial year
+              in accordance with the Norwegian Bookkeeping Act (Bokføringsloven § 13).
+            </p>
+            <p>
+              For full details on how we protect your data, your GDPR rights (access, rectification,
+              erasure, portability, objection), and how to contact Datatilsynet, please read our{" "}
+              <Link href="/privacy-policy" style={{ color: "var(--accent)", textDecoration: "underline", textUnderlineOffset: "3px" }}>
+                Privacy Policy
+              </Link>
+              .
+            </p>
           </Section>
 
           {/* ── Section 14 ── */}

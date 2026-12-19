@@ -47,6 +47,9 @@ const MembershipSchema = new mongoose.Schema({
 		checkedBy: { type: String },
 	}],
 	agreeTerms: { type: Boolean, required: false, default: true },
+	permissionPhotos: { type: Boolean, default: false },
+	permissionPhone: { type: Boolean, default: false },
+	permissionEmail: { type: Boolean, default: false },
 	profilePhoto: { type: String },
 	familyMembers: [{
 		firstName: { type: String, required: true },
@@ -72,7 +75,11 @@ const MembershipSchema = new mongoose.Schema({
 	createdAt: { type: Date, default: Date.now },
 });
 
-if (mongoose.models.Membership && !mongoose.models.Membership.schema.path("lastBirthdayEmailYear")) {
+if (
+	mongoose.models.Membership &&
+	(!mongoose.models.Membership.schema.path("lastBirthdayEmailYear") ||
+		!mongoose.models.Membership.schema.path("permissionPhotos"))
+) {
 	mongoose.deleteModel("Membership");
 }
 
