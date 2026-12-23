@@ -140,6 +140,7 @@ export async function POST(request: NextRequest) {
             name: `${member.firstName} ${member.lastName}`,
             email: member.email,
             setupToken,
+            preferredLanguage: member.preferredLanguage,
           });
           emailResults.push({ email: member.email, status: 'sent' });
         } catch (error) {

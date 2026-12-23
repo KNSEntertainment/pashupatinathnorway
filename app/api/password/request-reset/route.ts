@@ -4,6 +4,7 @@ import Membership from '@/models/Membership.Model';
 import User from '@/models/User.Model';
 import { requireAdmin } from '@/lib/apiAuth';
 import { selectMatchingMemberForReset } from '@/lib/membership';
+import { resolveRecipientLanguage } from '@/lib/communicationLanguage';
 import {
 	buildCaseInsensitiveEmailRegex,
 	generateToken,
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
 			  };
 
 		const matchingMembers = await Membership.find(memberQuery)
-			.select('_id firstName middleName lastName email membershipId personalNumber')
+			.select('_id firstName middleName lastName email membershipId personalNumber preferredLanguage')
 			.lean<
 				Array<{
 					_id: unknown;
@@ -66,6 +67,7 @@ export async function POST(request: NextRequest) {
 					email?: string;
 					membershipId?: string;
 					personalNumber?: string;
+					preferredLanguage?: string;
 				}>
 			>();
 
@@ -126,9 +128,18 @@ export async function POST(request: NextRequest) {
 			);
 		}
 		
-		// Generate reset URL
-		const resetUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/en/reset-password?token=${token}`;
-		
+		// Send email details & resolve recipient preferred language
+		const recipientEmail = (member?.email || user?.email || normalizedEmail).trim();
+		const preferredLanguage = await resolveRecipientLanguage({
+			email: recipientEmail,
+			explicitLanguage: member?.preferredLanguage || user?.preferredLanguage,
+			fallbackLocale: request.headers.get('referer') || undefined,
+		});
+
+		// Generate reset URL in the recipient's preferred language
+		const baseUrl = (process.env.NEXTAUTH_URL || "http://localhost:3000").replace(/\/$/, "");
+		const resetUrl = `${baseUrl}/${preferredLanguage}/reset-password?token=${token}`;
+
 		// Get user/member details for email
 		let fullName = '';
 		if (member) {
@@ -138,9 +149,7 @@ export async function POST(request: NextRequest) {
 		} else if (user) {
 			fullName = user.fullName || user.name || '';
 		}
-		
-		// Send email
-		const recipientEmail = (member?.email || user?.email || normalizedEmail).trim();
+
 		const emailResult = await sendPasswordResetEmailNotification(
 			recipientEmail,
 			fullName,

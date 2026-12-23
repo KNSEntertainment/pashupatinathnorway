@@ -24,6 +24,35 @@ export const BOOKINGS_PUJARI_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <h3 style="margin:20px 0 8px;font-size:16px;">Booking Summary</h3>
 {{booking_summary_block}}`,
 		footerText: "Booking Preview — Pashupatinath Norway Temple.",
+		translations: {
+			ne: {
+				subject: "[DEMO] बुकिङ पुष्टि र तपाईंको ६-अंकको गेट किबक्स PIN ({{bookingRef}})",
+				headerTitle: "नमस्ते {{customerName}}!",
+				headerSubtitle: "पशुपतिनाथ नर्वे मन्दिर · सन्दर्भ {{bookingRef}}",
+				headerBadge: "डेमो बुकिङ पुष्टि",
+				bodyHtml: `<p>हाम्रो <strong>डेमो बुकिङ</strong> प्रणाली परीक्षण गर्नुभएकोमा धन्यवाद। तपाईंको <strong>{{totalNOK}} NOK</strong> को Stripe डेमो भुक्तानी पुष्टि भएको छ।</p>
+{{pin_card_block}}
+<h3 style="margin:20px 0 8px;font-size:16px;">बुकिङ विवरण</h3>
+{{booking_summary_block}}`,
+				footerText: "बुकिङ पूर्वावलोकन — पशुपतिनाथ नर्वे मन्दिर।",
+				sampleBlocks: {
+					pin_card_block: `<div class="pin-card">
+	<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#92400e;">एकपटक प्रयोग हुने ६-अंकको गेट किबक्स PIN (डेमो)</div>
+	<div class="pin-code">482 910</div>
+	<p style="margin:0;font-size:13px;color:#78350f;">मन्दिरको गेट किबक्स खोल्न यो ६-अंकको PIN प्रयोग गर्नुहोस्।<br /><em>(नोट: यो परीक्षणका लागि बनाइएको डेमो PIN हो; हाल कुनै लाइभ लकबक्स जोडिएको छैन।)</em></p>
+</div>`,
+					booking_summary_block: `<table style="width:100%;border-collapse:collapse;margin-top:8px;">
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;width:42%;">बुकिङ प्रकार</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">पुजारी बुकिङ (डेमो)</td></tr>
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">सेवा</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">सत्यनारायण पूजा</td></tr>
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">स्थान</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">पशुपतिनाथ मन्दिरमा</td></tr>
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">छानिएको पुजारी</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">पं. रमेश शर्मा</td></tr>
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">मिति र समय</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">2026-12-28 (10:00 – 12:00)</td></tr>
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">सामग्री किट</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">समावेश (+350 NOK)</td></tr>
+	<tr><td style="padding:9px 0;color:#6b7280;">जम्मा भुक्तानी (Stripe)</td><td style="padding:9px 0;font-weight:600;color:#111827;">1500 NOK (PAID)</td></tr>
+</table>`,
+				},
+			},
+		},
 		variables: [
 			{ key: "customerName", label: "Customer Name", sampleValue: "Prakash Bhattarai" },
 			{ key: "bookingRef", label: "Booking Reference", sampleValue: "BK-2026-4812" },
@@ -112,6 +141,21 @@ export const BOOKINGS_PUJARI_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 {{decision_notices_block}}
 <p style="color:#4b5563;">{{followUpText}}</p>`,
 		footerText: "",
+		translations: {
+			ne: {
+				subject: "[{{bookingRef}}] {{actionLabel}}",
+				headerTitle: "नमस्ते {{customerName}} जी",
+				headerSubtitle: "बुकिङ सन्दर्भ: {{bookingRef}}",
+				headerBadge: "{{actionLabel}}",
+				bodyHtml: `<p><strong>{{date}} ({{timeSlot}})</strong> मा <strong>{{serviceTitle}}</strong> को तपाईंको बुकिङबारे <strong>{{pujariName}}</strong> बाट नयाँ जानकारी प्राप्त भएको छ।</p>
+{{decision_notices_block}}
+<p style="color:#4b5563;">{{followUpText}}</p>`,
+				footerText: "",
+				sampleBlocks: {
+					decision_notices_block: `<div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:6px;margin:14px 0;"><strong>पुजारीको टिप्पणी:</strong> कृपया फलफूल र फूलसहित १५ मिनेट अगाडि आइपुग्नुहोला।</div>`,
+				},
+			},
+		},
 		variables: [
 			{ key: "bookingRef", label: "Booking Reference", sampleValue: "BK-2026-4812" },
 			{ key: "actionLabel", label: "Decision Badge Label", sampleValue: "Booking Accepted by Pujari" },
@@ -193,6 +237,22 @@ export const BOOKINGS_PUJARI_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 	<a href="{{actionUrl}}" class="button">{{ctaLabel}}</a>
 </div>`,
 		footerText: "",
+		translations: {
+			ne: {
+				subject: "पुजारी ड्यासबोर्ड पहुँच सुरु भयो — पशुपतिनाथ नर्वे मन्दिर",
+				headerTitle: "नमस्ते {{name}} जी!",
+				headerSubtitle: "तपाईंलाई पशुपतिनाथ नर्वे मन्दिरको पुजारीको रूपमा थपिएको छ",
+				bodyHtml: `<p>तपाईं अब आफ्नो सदस्य ड्यासबोर्डमा लगइन गर्न सक्नुहुन्छ, जहाँ साइडबारमा दुई नयाँ पुजारी सुविधाहरू देख्नुहुनेछ:</p>
+<ul>
+	<li><strong>पुजारी उपलब्धता (Pujari Availability):</strong> पूजाको लागि तपाईं उपलब्ध हुने मिति र समय सेट गर्नुहोस्।</li>
+	<li><strong>बुकिङ अनुरोधहरू (Booking Requests):</strong> आएका पूजा अनुरोधहरू हेर्नुहोस्, कारणसहित स्वीकार वा अस्वीकार गर्नुहोस् र टिप्पणी थप्नुहोस्।</li>
+</ul>
+<div style="text-align:center;margin:24px 0;">
+	<a href="{{actionUrl}}" class="button">{{ctaLabel}}</a>
+</div>`,
+				footerText: "",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Pujari Name", sampleValue: "Pt. Ramesh Sharma" },
 			{ key: "actionUrl", label: "Dashboard / Setup URL", sampleValue: "https://nepalihindu.no/en/login" },
@@ -222,6 +282,29 @@ export const BOOKINGS_PUJARI_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 {{reason_block}}
 <p style="font-size:12px;color:#6b7280;margin-top:18px;">Note: Any previously issued gate keybox PIN for this booking has been deactivated.</p>`,
 		footerText: "",
+		translations: {
+			ne: {
+				subject: "बुकिङ रद्द र रकम फिर्ता विवरण ({{bookingRef}})",
+				headerTitle: "बुकिङ रद्द भयो ({{bookingRef}})",
+				headerSubtitle: "पशुपतिनाथ नर्वे मन्दिर",
+				bodyHtml: `<p>नमस्ते <strong>{{customerName}}</strong> जी,</p>
+<p><strong>{{date}} ({{timeSlot}})</strong> मा <strong>{{serviceSummary}}</strong> को तपाईंको बुकिङ रद्द गरिएको छ।</p>
+{{refund_summary_block}}
+{{refund_note_block}}
+{{reason_block}}
+<p style="font-size:12px;color:#6b7280;margin-top:18px;">नोट: यस बुकिङको लागि जारी गरिएको गेट किबक्स PIN निष्क्रिय गरिएको छ।</p>`,
+				footerText: "",
+				sampleBlocks: {
+					refund_summary_block: `<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
+	<tr><td style="padding:6px 0;color:#6b7280;">तिरेको मूल रकम</td><td style="padding:6px 0;font-weight:600;text-align:right;">1500 NOK</td></tr>
+	<tr><td style="padding:6px 0;color:#6b7280;">रद्द / प्रशासन शुल्क (10%)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#b91c1c;">-150 NOK</td></tr>
+	<tr style="border-top:1px solid #e5e7eb;"><td style="padding:8px 0;font-weight:700;">फिर्ता हुने रकम</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#059669;">1350 NOK</td></tr>
+</table>`,
+					refund_note_block: `<p style="font-size:12px;color:#4b5563;">Stripe Refund ID: <code>re_sample_12345</code>। फिर्ता रकम सामान्यतया ५–१० कार्य दिनभित्र तपाईंको कार्डमा देखिन्छ।</p>`,
+					reason_block: `<p style="font-size:13px;color:#4b5563;"><strong>कारण:</strong> पारिवारिक समयतालिका परिवर्तन</p>`,
+				},
+			},
+		},
 		variables: [
 			{ key: "bookingRef", label: "Booking Reference", sampleValue: "BK-2026-4812" },
 			{ key: "customerName", label: "Customer Name", sampleValue: "Prakash Bhattarai" },
@@ -304,6 +387,21 @@ export const BOOKINGS_PUJARI_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 {{reason_block}}
 <p>That time slot is now free and available again.</p>`,
 		footerText: "",
+		translations: {
+			ne: {
+				subject: "भक्तद्वारा बुकिङ रद्द: {{bookingRef}} ({{date}})",
+				headerTitle: "बुकिङ रद्द भयो ({{bookingRef}})",
+				headerSubtitle: "यो समय फेरि खाली भएको छ",
+				bodyHtml: `<p>नमस्ते <strong>{{pujariName}}</strong> जी,</p>
+<p><strong>{{date}} ({{timeSlot}})</strong> मा <strong>{{serviceTitle}}</strong> को बुकिङ <strong>{{bookingRef}}</strong> भक्त <strong>{{customerName}}</strong> द्वारा रद्द गरिएको छ।</p>
+{{reason_block}}
+<p>उक्त समयतालिका अब फेरि खाली र उपलब्ध छ।</p>`,
+				footerText: "",
+				sampleBlocks: {
+					reason_block: `<p><strong>कारण:</strong> पारिवारिक समयतालिका परिवर्तन</p>`,
+				},
+			},
+		},
 		variables: [
 			{ key: "pujariName", label: "Pujari Name", sampleValue: "Pt. Ramesh Sharma" },
 			{ key: "bookingRef", label: "Booking Reference", sampleValue: "BK-2026-4812" },

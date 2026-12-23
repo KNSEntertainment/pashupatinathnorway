@@ -4,6 +4,11 @@ import crypto from 'crypto';
 import Membership from '@/models/Membership.Model';
 import User from '@/models/User.Model';
 import { sendPasswordResetEmail, sendEmail } from '@/lib/email';
+import {
+	buildLanguagePreferenceFooterHtml,
+	resolveRecipientLanguage,
+} from '@/lib/communicationLanguage';
+import { escapeHtml } from '@/lib/emailTemplates/renderer';
 import { Resend } from 'resend';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -310,16 +315,7 @@ export async function sendPasswordResetEmailNotification(
 	userType: 'member' | 'user' = 'member'
 ): Promise<PasswordResetResult> {
 	try {
-		if (userType === 'member') {
-			await sendPasswordResetEmail({ name, email, resetUrl, userType });
-		} else {
-			await sendEmail({
-				to: email,
-				subject: 'Password Reset Request',
-				html: `<p>Hello ${name},</p><p>Click <a href="${resetUrl}">here</a> to reset your password. This link is valid for 1 hour.</p>`,
-			});
-		}
-		
+		await sendPasswordResetEmail({ name, email, resetUrl, userType });
 		return { success: true, message: 'Password reset email sent successfully' };
 	} catch (error) {
 		console.error('Error sending password reset email:', error);
@@ -332,22 +328,69 @@ export async function sendPasswordChangeNotification(
 	email: string,
 	name: string
 ): Promise<PasswordResetResult> {
-	const loginUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/en/login`;
-	
+	const language = await resolveRecipientLanguage({ email });
+	const baseUrl = (process.env.NEXTAUTH_URL || "http://localhost:3000").replace(/\/$/, "");
+	const loginUrl = `${baseUrl}/${language}/login`;
+	const safeName = escapeHtml(name);
+	const safeEmail = escapeHtml(email);
+	const timestamp =
+		language === 'ne'
+			? new Date().toLocaleString('ne-NP')
+			: `${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}`;
+	const langFooter = buildLanguagePreferenceFooterHtml(email, language);
+	const isNepali = language === 'ne';
+
 	try {
 		await sendEmail({
 			to: email,
-			subject: 'Password Changed - Pashupatinath Norway Temple Membership',
-			html: `
+			subject: isNepali
+				? 'पासवर्ड परिवर्तन भयो - पशुपतिनाथ नर्वे मन्दिर सदस्यता'
+				: 'Password Changed - Pashupatinath Norway Temple Membership',
+			html: isNepali
+				? `
+				<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background: #f8f9f9; border-radius: 8px;">
+					<h2 style="color: #333; margin-bottom: 20px;">पासवर्ड सफलतापूर्वक परिवर्तन भयो</h2>
+					<p>नमस्ते ${safeName} जी,</p>
+					<p>तपाईंको पशुपतिनाथ नर्वे मन्दिर सदस्यता खाताको पासवर्ड सफलतापूर्वक परिवर्तन गरिएको छ।</p>
+					
+					<div style="background: #d4edda; padding: 15px; border-radius: 6px; margin: 20px 0; border-left: 4px solid #28a745;">
+						<h3 style="color: #155724; margin-bottom: 10px;">सुरक्षा जानकारी:</h3>
+						<ul style="color: #155724; font-size: 14px; line-height: 1.6;">
+							<li>पासवर्ड परिवर्तन समय: ${escapeHtml(timestamp)}</li>
+							<li>यदि तपाईंले यो परिवर्तन गर्नुभएको होइन भने कृपया तुरुन्तै हामीलाई सम्पर्क गर्नुहोस्</li>
+							<li>आफ्नो नयाँ पासवर्ड बलियो र गोप्य राख्नुहोस्</li>
+						</ul>
+					</div>
+					
+					<div style="background: white; padding: 15px; border-radius: 6px; margin: 20px 0;">
+						<h3 style="color: #666; margin-bottom: 10px;">लगइन जानकारी:</h3>
+						<p style="color: #666; font-size: 14px;">
+							तपाईं आफ्नो इमेल <strong>${safeEmail}</strong> र नयाँ पासवर्ड प्रयोग गरी यहाँ लगइन गर्न सक्नुहुन्छ:<br>
+							<a href="${loginUrl}" style="color: #2563eb; text-decoration: none;">${loginUrl}</a>
+						</p>
+					</div>
+					
+					<hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+					<p style="color: #999; font-size: 12px; text-align: center;">
+						यो एक स्वचालित सुरक्षा सूचना हो। यदि तपाईंले आफ्नो पासवर्ड परिवर्तन गर्नुभएको होइन भने कृपया तुरुन्तै post@nepalihindu.no मा सम्पर्क गर्नुहोस्।
+					</p>
+					
+					<p style="color: #999; font-size: 12px; text-align: center;">
+						सादर,<br>पशुपतिनाथ नर्वे मन्दिर टोली
+					</p>
+					${langFooter}
+				</div>
+			`
+				: `
 				<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background: #f8f9f9; border-radius: 8px;">
 					<h2 style="color: #333; margin-bottom: 20px;">Password Changed Successfully</h2>
-					<p>Dear ${name},</p>
+					<p>Dear ${safeName},</p>
 					<p>Your password for your Pashupatinath Norway Temple membership account has been successfully changed.</p>
 					
 					<div style="background: #d4edda; padding: 15px; border-radius: 6px; margin: 20px 0; border-left: 4px solid #28a745;">
 						<h3 style="color: #155724; margin-bottom: 10px;">Security Information:</h3>
 						<ul style="color: #155724; font-size: 14px; line-height: 1.6;">
-							<li>Password changed on: ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}</li>
+							<li>Password changed on: ${escapeHtml(timestamp)}</li>
 							<li>If you did not make this change, please contact us immediately</li>
 							<li>Ensure your new password is strong and unique</li>
 						</ul>
@@ -356,7 +399,7 @@ export async function sendPasswordChangeNotification(
 					<div style="background: white; padding: 15px; border-radius: 6px; margin: 20px 0;">
 						<h3 style="color: #666; margin-bottom: 10px;">Login Information:</h3>
 						<p style="color: #666; font-size: 14px;">
-							You can login with your email: <strong>${email}</strong> and your new password at:<br>
+							You can login with your email: <strong>${safeEmail}</strong> and your new password at:<br>
 							<a href="${loginUrl}" style="color: #2563eb; text-decoration: none;">${loginUrl}</a>
 						</p>
 					</div>
@@ -364,12 +407,13 @@ export async function sendPasswordChangeNotification(
 					<hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
 					<p style="color: #999; font-size: 12px; text-align: center;">
 						This is an automated security notification. If you did not change your password, 
-						please contact our support team immediately at norwaynepalihindutemple@gmail.com
+						please contact our support team immediately at post@nepalihindu.no
 					</p>
 					
 					<p style="color: #999; font-size: 12px; text-align: center;">
 						Best regards,<br>The Pashupatinath Norway Temple Team
 					</p>
+					${langFooter}
 				</div>
 			`,
 		});
@@ -407,21 +451,71 @@ export async function adminGenerateAndEmailPassword(
 			passwordResetToken: undefined,
 			passwordResetTokenExpiry: undefined,
 		});
+
+		const language = await resolveRecipientLanguage({
+			email,
+			explicitLanguage: member.preferredLanguage,
+		});
+		const isNepali = language === 'ne';
+		const baseUrl = (process.env.NEXTAUTH_URL || 'https://nepalihindu.no').replace(/\/$/, '');
+		const loginUrl = `${baseUrl}/${language}/login`;
+		const safeName = escapeHtml(name);
+		const safeEmail = escapeHtml(email);
+		const safePassword = escapeHtml(password);
+		const langFooter = buildLanguagePreferenceFooterHtml(email, language);
 		
 		// Send email
 		const mailOptions = {
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER!}>`,
 			to: [email],
-			subject: 'Password Reset - Pashupatinath Norway Temple Membership',
-			html: `
+			subject: isNepali
+				? 'पासवर्ड रिसेट - पशुपतिनाथ नर्वे मन्दिर सदस्यता'
+				: 'Password Reset - Pashupatinath Norway Temple Membership',
+			html: isNepali
+				? `
+				<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background: #f8f9f9; border-radius: 8px;">
+					<h2 style="color: #333; margin-bottom: 20px;">पासवर्ड रिसेट</h2>
+					<p>नमस्ते ${safeName} जी,</p>
+					<p>प्रशासकले तपाईंको पशुपतिनाथ नर्वे मन्दिर सदस्यता खाताको पासवर्ड रिसेट गर्नुभएको छ।</p>
+					
+					<div style="background: white; padding: 15px; border-radius: 6px; margin: 20px 0;">
+						<h3 style="color: #666; margin-bottom: 10px;">तपाईंको नयाँ पासवर्ड:</h3>
+						<p style="font-size: 18px; font-weight: bold; color: #333; margin-bottom: 5px;">${safePassword}</p>
+						<p style="color: #666; font-size: 14px;">यो अस्थायी पासवर्ड हो।</p>
+						<p style="color: #666; font-size: 14px;">कृपया लगइन गरेपछि आफ्नो <strong>पासवर्ड परिवर्तन गर्नुहोस्</strong>।</p>
+					</div>
+					
+					<div style="background: #fff3cd; padding: 15px; border-radius: 6px; margin: 20px 0;">
+						<h3 style="color: #721c24; margin-bottom: 10px;">लगइन निर्देशन:</h3>
+						<ol style="color: #721c24; font-size: 14px; line-height: 1.6;">
+							<li>यहाँ जानुहोस्: <a href="${loginUrl}" style="color: #2563eb; text-decoration: none;">${loginUrl}</a></li>
+							<li>आफ्नो इमेल हाल्नुहोस्: <strong>${safeEmail}</strong></li>
+							<li>अस्थायी पासवर्ड प्रयोग गर्नुहोस्: <strong>${safePassword}</strong></li>
+							<li>लगइन गरेपछि "Profile" → "Change Password" मा जानुहोस्</li>
+							<li>आफ्नो नयाँ स्थायी पासवर्ड बनाउनुहोस्</li>
+						</ol>
+					</div>
+					
+					<hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+					<p style="color: #999; font-size: 12px; text-align: center;">
+						यो एक स्वचालित सन्देश हो। यदि तपाईंले यो अनुरोध गर्नुभएको होइन भने कृपया तुरुन्तै हामीलाई सम्पर्क गर्नुहोस्।
+					</p>
+					
+					<p style="color: #999; font-size: 12px; text-align: center;">
+						सादर,<br>पशुपतिनाथ नर्वे मन्दिर टोली
+					</p>
+					${langFooter}
+				</div>
+			`
+				: `
 				<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background: #f8f9f9; border-radius: 8px;">
 					<h2 style="color: #333; margin-bottom: 20px;">Password Reset</h2>
-					<p>Dear ${name},</p>
+					<p>Dear ${safeName},</p>
 					<p>An administrator has reset your password for your Pashupatinath Norway Temple membership account.</p>
 					
 					<div style="background: white; padding: 15px; border-radius: 6px; margin: 20px 0;">
 						<h3 style="color: #666; margin-bottom: 10px;">Your New Password:</h3>
-						<p style="font-size: 18px; font-weight: bold; color: #333; margin-bottom: 5px;">${password}</p>
+						<p style="font-size: 18px; font-weight: bold; color: #333; margin-bottom: 5px;">${safePassword}</p>
 						<p style="color: #666; font-size: 14px;">This password is temporary and was generated randomly.</p>
 						<p style="color: #666; font-size: 14px;">Please <strong>change your password</strong> after logging in.</p>
 					</div>
@@ -429,9 +523,9 @@ export async function adminGenerateAndEmailPassword(
 					<div style="background: #fff3cd; padding: 15px; border-radius: 6px; margin: 20px 0;">
 						<h3 style="color: #721c24; margin-bottom: 10px;">Login Instructions:</h3>
 						<ol style="color: #721c24; font-size: 14px; line-height: 1.6;">
-							<li>Go to: <a href="https://pashupatinathnorway.vercel.app/en/login" style="color: #2563eb; text-decoration: none;">https://pashupatinathnorway.vercel.app/en/login</a></li>
-							<li>Enter your email: <strong>${email}</strong></li>
-							<li>Use the temporary password: <strong>${password}</strong></li>
+							<li>Go to: <a href="${loginUrl}" style="color: #2563eb; text-decoration: none;">${loginUrl}</a></li>
+							<li>Enter your email: <strong>${safeEmail}</strong></li>
+							<li>Use the temporary password: <strong>${safePassword}</strong></li>
 							<li>After logging in, click on "Profile" → "Change Password"</li>
 							<li>Create your new permanent password</li>
 						</ol>
@@ -445,6 +539,7 @@ export async function adminGenerateAndEmailPassword(
 					<p style="color: #999; font-size: 12px; text-align: center;">
 						Best regards,<br>The Pashupatinath Norway Temple Team
 					</p>
+					${langFooter}
 				</div>
 			`,
 		};

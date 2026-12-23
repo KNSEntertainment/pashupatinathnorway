@@ -231,6 +231,26 @@ export const MEMBERSHIP_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p><strong>Note:</strong> This link is valid for 7 days.</p>
 <p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
 		footerText: "This is an automated email. Please do not reply to this message.",
+		translations: {
+			ne: {
+				subject: "१५ वर्ष पुग्नुभएकोमा बधाई छ! तपाईंको सदस्यता अब सक्रिय छ - पशुपतिनाथ नर्वे मन्दिर",
+				headerTitle: "🎉 १५ वर्ष पुग्नुभएकोमा बधाई छ!",
+				headerSubtitle: "तपाईंको सदस्यता पदोन्नति भएको छ",
+				bodyHtml: `<p>नमस्ते <strong>{{name}}</strong> जी,</p>
+<p>१५ औं जन्मदिनको हार्दिक शुभकामना! पशुपतिनाथ नर्वे मन्दिरमा तपाईंको बाल सदस्यता (ID: <code>{{membershipId}}</code>) स्वतः <strong>सक्रिय सदस्य (Active Member)</strong> मा पदोन्नति भएको छ।</p>
+<div class="box">
+	<p style="margin: 0;"><strong>अर्को चरण: आफ्नो इमेल र पासवर्ड सेट गर्नुहोस्</strong></p>
+	<p style="margin: 8px 0 0 0;">{{emailPromptText}}</p>
+</div>
+<div style="text-align: center; margin: 20px 0;">
+	<a href="{{setupUrl}}" class="button" style="background: #059669;">इमेल र पासवर्ड सेट गर्नुहोस्</a>
+</div>
+<p style="background: #f9fafb; padding: 10px; border-radius: 5px; word-break: break-all; font-size: 13px;">{{setupUrl}}</p>
+<p><strong>नोट:</strong> यो लिंक ७ दिनको लागि मान्य छ।</p>
+<p>सादर,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ नदिनुहोस्।",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Member Name", sampleValue: "Aarav Sharma" },
 			{ key: "membershipId", label: "Membership ID", sampleValue: "PNT-2026-0118" },
@@ -262,6 +282,22 @@ export const MEMBERSHIP_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>If your profile currently uses a parent or guardian's email address and you would like to update it to your own email, please contact us at <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a>.</p>
 <p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
 		footerText: "This is an automated email. Please do not reply to this message.",
+		translations: {
+			ne: {
+				subject: "१५ वर्ष पुग्नुभएकोमा बधाई छ! साधारण सदस्यमा पदोन्नति - पशुपतिनाथ नर्वे मन्दिर",
+				headerTitle: "🎉 १५ वर्ष पुग्नुभएकोमा बधाई छ!",
+				headerSubtitle: "तपाईंको सदस्यता पदोन्नति भएको छ",
+				bodyHtml: `<p>नमस्ते <strong>{{name}}</strong> जी,</p>
+<p>१५ औं जन्मदिनको हार्दिक शुभकामना! पशुपतिनाथ नर्वे मन्दिरमा तपाईंको बाल सदस्यता (ID: <code>{{membershipId}}</code>) स्वतः <strong>साधारण सदस्य (General Member)</strong> मा पदोन्नति भएको छ।</p>
+<div class="box">
+	<p style="margin: 0;"><strong>अब के हुन्छ?</strong></p>
+	<p style="margin: 8px 0 0 0;">तपाईंको सदस्यता <strong>सक्रिय सदस्य (Active Member)</strong> बन्नको लागि समीक्षा/प्रमाणीकरण प्रक्रियामा छ। स्वीकृत भएपछि तपाईंले सदस्य पोर्टलको लागि आफ्नो इमेल र पासवर्ड सेट गर्ने इमेल प्राप्त गर्नुहुनेछ।</p>
+</div>
+<p>यदि तपाईंको प्रोफाइलमा हाल अभिभावकको इमेल छ र आफ्नो व्यक्तिगत इमेल राख्न चाहनुहुन्छ भने कृपया <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a> मा सम्पर्क गर्नुहोस्।</p>
+<p>सादर,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ नदिनुहोस्।",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Member Name", sampleValue: "Aarav Sharma" },
 			{ key: "membershipId", label: "Membership ID", sampleValue: "PNT-2026-0118" },
@@ -503,6 +539,37 @@ export const MEMBERSHIP_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>तपाईंको प्रमाणीकरण पूरा भएकोमा हामी धेरै खुशी छौं।</p>
 <p>शुभकामना,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
 		footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ दिनुहुँदैन।",
+		translations: {
+			en: {
+				subject: "Congratulations! BRREG Verification Complete - Pashupatinath Norway Temple",
+				headerTitle: "🎉 Congratulations! Verification Complete",
+				headerSubtitle: "Approved via BRREG / Oslo Kommune",
+				bodyHtml: `<p>Hello <strong>{{name}}</strong>,</p>
+<p>Congratulations! Your membership verification has been completed and your membership has been approved.</p>
+<div class="success-box">
+	<h3 style="margin: 0 0 10px 0; color: #059669;">✅ Verification Successful</h3>
+	<p style="margin: 0;">You are now an official member of Pashupatinath Norway Temple! We warmly welcome you to our community.</p>
+</div>
+<p><strong>Activate your account:</strong></p>
+<div style="text-align: center; margin: 20px 0;">
+	<a href="{{setupUrl}}" class="button" style="background: #10b981;">Set Your Password</a>
+</div>
+<p style="text-align: center; color: #666; font-size: 14px;">This link is valid for 24 hours</p>
+<div class="features">
+	<h4 style="margin: 0 0 12px 0; color: #374151;">🌟 Member Benefits:</h4>
+	<ul>
+		<li>Access your member dashboard</li>
+		<li>Update your profile information</li>
+		<li>Participate in temple events and programs</li>
+		<li>Contribute to our temple construction mission</li>
+		<li>Connect with fellow community members</li>
+	</ul>
+</div>
+<p>We are delighted to have your verification completed.</p>
+<p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
+				footerText: "This is an automated email. Please do not reply to this message.",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Member Name", sampleValue: "गीता पौडेल" },
 			{ key: "setupUrl", label: "Password Setup URL", sampleValue: "https://nepalihindu.no/ne/set-password?token=sample-token" },
@@ -546,6 +613,42 @@ export const MEMBERSHIP_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>यदि तपाईंसँग कुनै प्रश्नहरू छन् भने, कृपया हामीलाई सम्पर्क गर्नुहोस्।</p>
 <p>शुभकामना,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
 		footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ दिनुहुँदैन।",
+		translations: {
+			en: {
+				subject: "Welcome to Pashupatinath Norway Temple - Set Your Password",
+				headerTitle: "Welcome to Pashupatinath Norway Temple!",
+				headerSubtitle: "Building our sacred temple together",
+				bodyHtml: `<p>Hello <strong>{{name}}</strong>,</p>
+<p>Congratulations! Your membership application has been approved. You are now part of our sacred mission to build the first Nepali Hindu temple in Norway and unite our community.</p>
+{{family_members_block}}
+<p>Together, we are building a spiritual home where our cultural heritage and religious traditions can thrive for generations to come. Your membership brings us closer to a connected, vibrant community in Norway.</p>
+<p>To finish setting up your account, please set your password using the button below:</p>
+<div style="text-align: center; margin: 20px 0;">
+	<a href="{{setupUrl}}" class="button" style="background: #667eea;">Set Your Password</a>
+</div>
+<p>Or copy and paste this link into your browser:</p>
+<p style="background: #f5f5f4; padding: 10px; border-radius: 5px; word-break: break-all; font-size: 13px;">{{setupUrl}}</p>
+<p><strong>Note:</strong> This link is valid for 24 hours. If it expires, please contact our support team.</p>
+<p>Once you have set your password, you can:</p>
+<ul>
+	<li>Access your member dashboard</li>
+	<li>Update your profile information</li>
+	<li>Participate in temple events and cultural programs</li>
+	<li>Contribute to our temple construction mission</li>
+	<li>Connect with fellow Nepali community members</li>
+	<li>Help preserve our cultural and religious heritage</li>
+</ul>
+<p>If you have any questions, please feel free to contact us.</p>
+<p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
+				footerText: "This is an automated email. Please do not reply to this message.",
+				sampleBlocks: {
+					family_members_block: `<div style="background: #f9fafb; border-left: 4px solid #10b981; padding: 16px 20px; margin: 20px 0; border-radius: 5px;">
+	<h3 style="margin: 0 0 6px 0; color: #10b981; font-size: 15px;">Family Members Registered</h3>
+	<p style="margin: 0; font-weight: bold;">Sunita Gurung</p>
+</div>`,
+				},
+			},
+		},
 		variables: [
 			{ key: "name", label: "Member Name", sampleValue: "बिकाश गुरुङ" },
 			{ key: "setupUrl", label: "Password Setup URL", sampleValue: "https://nepalihindu.no/ne/set-password?token=sample-token" },

@@ -211,7 +211,7 @@ export async function POST(request: NextRequest) {
 			}
 
 			const cleanMembers = await Membership.find(cleanQuery).select(
-				"membershipId firstName lastName email personalNumber membershipType membershipStatus osloVerificationStatus password activeMemberSince generalMemberSince boardTermStart approvalEmailSentAt",
+				"membershipId firstName lastName email personalNumber membershipType membershipStatus osloVerificationStatus password activeMemberSince generalMemberSince boardTermStart approvalEmailSentAt preferredLanguage",
 			);
 
 			const newlyPromotedForImmediateEmail: Array<{
@@ -219,6 +219,7 @@ export async function POST(request: NextRequest) {
 				firstName: string;
 				lastName: string;
 				email: string;
+				preferredLanguage?: "en" | "ne";
 			}> = [];
 
 			for (const member of cleanMembers) {
@@ -306,6 +307,7 @@ export async function POST(request: NextRequest) {
 						firstName: member.firstName,
 						lastName: member.lastName,
 						email: member.email,
+						preferredLanguage: member.preferredLanguage,
 					});
 				}
 			}
@@ -330,6 +332,7 @@ export async function POST(request: NextRequest) {
 							name: `${m.firstName} ${m.lastName}`,
 							email: m.email,
 							setupToken: created.token,
+							preferredLanguage: m.preferredLanguage,
 						});
 						await Membership.updateOne(
 							{ _id: m._id },

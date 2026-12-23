@@ -5,6 +5,11 @@ import Booking from "@/models/Booking.Model";
 import Pujari from "@/models/Pujari.Model";
 import { decryptPin, encryptPin } from "@/lib/encryption";
 import { sendDemoBookingAdminEmail, sendDemoBookingUserEmail, sendEmail } from "@/lib/email";
+import {
+	buildLanguagePreferenceFooterHtml,
+	resolveRecipientLanguage,
+} from "@/lib/communicationLanguage";
+import { escapeHtml } from "@/lib/emailTemplates/renderer";
 import { sendSMS } from "@/lib/sms";
 import { syncBookingIncome } from "@/lib/bookingIncomeSync";
 
@@ -226,11 +231,20 @@ export async function confirmDemoBookingSession(sessionId: string): Promise<Demo
 
 				for (const pj of pujariTargets) {
 					if (!pj.email) continue;
+					const pjLanguage = await resolveRecipientLanguage({ email: pj.email });
+					const isNepali = pjLanguage === "ne";
+					const langFooter = buildLanguagePreferenceFooterHtml(pj.email, pjLanguage);
 					await sendEmail({
 						to: pj.email,
-						subject: `New Puja Booking Request: ${bookingRef} (${bookingSummary.date})`,
-						text: `Namaste ${pj.name},\n\nA new booking request (${bookingRef}) for ${bookingSummary.serviceTitle} on ${bookingSummary.date} (${bookingSummary.timeSlot}) is waiting in your Member Dashboard -> Booking Requests.\n\nDevotee: ${bookingSummary.customerName}`,
-						html: `<p>Namaste <strong>${pj.name}</strong>,</p><p>A new booking request (<strong>${bookingRef}</strong>) for <strong>${bookingSummary.serviceTitle}</strong> on <strong>${bookingSummary.date} (${bookingSummary.timeSlot})</strong> is ready in your Member Dashboard under <strong>Booking Requests</strong>.</p><p>Please log in to Accept or Decline with reason/remarks.</p>`,
+						subject: isNepali
+							? `नयाँ पूजा बुकिङ अनुरोध: ${bookingRef} (${bookingSummary.date})`
+							: `New Puja Booking Request: ${bookingRef} (${bookingSummary.date})`,
+						text: isNepali
+							? `नमस्ते ${pj.name},\n\n${bookingSummary.date} (${bookingSummary.timeSlot}) मा ${bookingSummary.serviceTitle} को लागि नयाँ बुकिङ अनुरोध (${bookingRef}) तपाईंको सदस्य ड्यासबोर्ड -> Booking Requests मा उपलब्ध छ।\n\nभक्त: ${bookingSummary.customerName}`
+							: `Namaste ${pj.name},\n\nA new booking request (${bookingRef}) for ${bookingSummary.serviceTitle} on ${bookingSummary.date} (${bookingSummary.timeSlot}) is waiting in your Member Dashboard -> Booking Requests.\n\nDevotee: ${bookingSummary.customerName}`,
+						html: isNepali
+							? `<p>नमस्ते <strong>${escapeHtml(pj.name)}</strong>,</p><p><strong>${escapeHtml(bookingSummary.date)} (${escapeHtml(bookingSummary.timeSlot)})</strong> मा <strong>${escapeHtml(bookingSummary.serviceTitle)}</strong> को लागि नयाँ बुकिङ अनुरोध (<strong>${escapeHtml(bookingRef)}</strong>) तपाईंको सदस्य ड्यासबोर्डको <strong>Booking Requests</strong> मा उपलब्ध छ।</p><p>कृपया लगइन गरी कारण/टिप्पणी सहित स्वीकार वा अस्वीकार गर्नुहोस्।</p>${langFooter}`
+							: `<p>Namaste <strong>${escapeHtml(pj.name)}</strong>,</p><p>A new booking request (<strong>${escapeHtml(bookingRef)}</strong>) for <strong>${escapeHtml(bookingSummary.serviceTitle)}</strong> on <strong>${escapeHtml(bookingSummary.date)} (${escapeHtml(bookingSummary.timeSlot)})</strong> is ready in your Member Dashboard under <strong>Booking Requests</strong>.</p><p>Please log in to Accept or Decline with reason/remarks.</p>${langFooter}`,
 					});
 				}
 			} catch (pjErr) {

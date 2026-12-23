@@ -174,9 +174,14 @@ export async function sendAge15PromotionEmail({
 	const setupUrl = setupToken ? `${baseUrl}/${language}/set-password?token=${setupToken}` : "";
 	const isActive = promotedTo === "Active" && Boolean(setupUrl);
 
-	const emailPromptText = requiresEmailSetup
-		? "Because your account currently shares a family email address, you will be asked to enter your own personal email address and create a password."
-		: "Please set your password (and verify your personal email if needed) to access your member portal.";
+	const emailPromptText =
+		language === "ne"
+			? requiresEmailSetup
+				? "तपाईंको खाता हाल पारिवारिक इमेल ठेगानामा जोडिएको हुनाले, तपाईंलाई आफ्नो व्यक्तिगत इमेल ठेगाना प्रविष्ट गरी पासवर्ड बनाउन अनुरोध गरिनेछ।"
+				: "आफ्नो सदस्य पोर्टल पहुँच गर्न कृपया आफ्नो पासवर्ड सेट गर्नुहोस् (र आवश्यक परेमा आफ्नो व्यक्तिगत इमेल प्रमाणित गर्नुहोस्)।"
+			: requiresEmailSetup
+				? "Because your account currently shares a family email address, you will be asked to enter your own personal email address and create a password."
+				: "Please set your password (and verify your personal email if needed) to access your member portal.";
 
 	const rendered = isActive
 		? await renderServerEmail(
@@ -507,7 +512,9 @@ export async function sendEmail({ to, subject, text, html }: sendEmail) {
 }
 
 export async function sendDonationThankYouEmail({ name, email, amount, currency = "NOK", transactionId, date, message, membershipId }: sendDonationThankYouEmail) {
-	const formattedDate = new Date(date).toLocaleDateString("en-US", {
+	const language = await resolveRecipientLanguage({ email });
+	const isNepali = language === "ne";
+	const formattedDate = new Date(date).toLocaleDateString(isNepali ? "ne-NP" : "en-US", {
 		year: "numeric",
 		month: "long",
 		day: "numeric",
@@ -515,25 +522,24 @@ export async function sendDonationThankYouEmail({ name, email, amount, currency 
 	const contactEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 
 	const detailsHtml = `<div class="donation-details">
-	<h4 style="margin: 0 0 15px 0; color: #10b981;">📋 Donation Details</h4>
-	<div style="margin: 8px 0;"><strong>Amount:</strong> ${escapeHtml(String(amount))} ${escapeHtml(currency)}</div>
-	<div style="margin: 8px 0;"><strong>Date:</strong> ${escapeHtml(formattedDate)}</div>
-	<div style="margin: 8px 0;"><strong>Transaction ID:</strong> ${escapeHtml(transactionId)}</div>
-	${message ? `<div style="margin: 8px 0;"><strong>Message:</strong> ${escapeHtml(message)}</div>` : ""}
-	${membershipId ? `<div style="margin: 8px 0;"><strong>Membership ID:</strong> ${escapeHtml(membershipId)}</div>` : ""}
+	<h4 style="margin: 0 0 15px 0; color: #10b981;">${isNepali ? "📋 दान विवरण" : "📋 Donation Details"}</h4>
+	<div style="margin: 8px 0;"><strong>${isNepali ? "रकम:" : "Amount:"}</strong> ${escapeHtml(String(amount))} ${escapeHtml(currency)}</div>
+	<div style="margin: 8px 0;"><strong>${isNepali ? "मिति:" : "Date:"}</strong> ${escapeHtml(formattedDate)}</div>
+	<div style="margin: 8px 0;"><strong>${isNepali ? "कारोबार आईडी:" : "Transaction ID:"}</strong> ${escapeHtml(transactionId)}</div>
+	${message ? `<div style="margin: 8px 0;"><strong>${isNepali ? "सन्देश:" : "Message:"}</strong> ${escapeHtml(message)}</div>` : ""}
+	${membershipId ? `<div style="margin: 8px 0;"><strong>${isNepali ? "सदस्यता आईडी:" : "Membership ID:"}</strong> ${escapeHtml(membershipId)}</div>` : ""}
 </div>`;
 
 	const detailsText = [
-		`• Amount: ${amount} ${currency}`,
-		`• Date: ${formattedDate}`,
-		`• Transaction ID: ${transactionId}`,
-		message ? `• Message: ${message}` : null,
-		membershipId ? `• Membership ID: ${membershipId}` : null,
+		`• ${isNepali ? "रकम" : "Amount"}: ${amount} ${currency}`,
+		`• ${isNepali ? "मिति" : "Date"}: ${formattedDate}`,
+		`• ${isNepali ? "कारोबार आईडी" : "Transaction ID"}: ${transactionId}`,
+		message ? `• ${isNepali ? "सन्देश" : "Message"}: ${message}` : null,
+		membershipId ? `• ${isNepali ? "सदस्यता आईडी" : "Membership ID"}: ${membershipId}` : null,
 	]
 		.filter(Boolean)
 		.join("\n");
 
-	const language = await resolveRecipientLanguage({ email });
 	const rendered = await renderServerEmail(
 		"donation_thank_you",
 		{ name, amount, currency, formattedDate, transactionId, contactEmail },
@@ -735,14 +741,28 @@ type sendBRREGVerificationApprovalEmail = {
 	name: string;
 	email: string;
 	setupToken: string;
+	preferredLanguage?: CommunicationLanguage;
 };
 
-export async function sendBRREGVerificationApprovalEmail({ name, email, setupToken }: sendBRREGVerificationApprovalEmail) {
-	const setupUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/ne/set-password?token=${setupToken}`;
-	const rendered = await renderServerEmail("brreg_verification_approval", { name, setupUrl }, {}, {}, { language: "ne" });
+export async function sendBRREGVerificationApprovalEmail({
+	name,
+	email,
+	setupToken,
+	preferredLanguage,
+}: sendBRREGVerificationApprovalEmail) {
+	const language = await resolveRecipientLanguage({ email, explicitLanguage: preferredLanguage });
+	const baseUrl = (process.env.NEXTAUTH_URL || "http://localhost:3000").replace(/\/$/, "");
+	const setupUrl = `${baseUrl}/${language}/set-password?token=${setupToken}`;
+	const rendered = await renderServerEmail(
+		"brreg_verification_approval",
+		{ name, setupUrl },
+		{},
+		{},
+		{ language },
+	);
 
 	try {
-		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, "ne");
+		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, language);
 
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
@@ -757,23 +777,34 @@ export async function sendBRREGVerificationApprovalEmail({ name, email, setupTok
 			throw new Error("Failed to send Oslo verification approval email");
 		}
 
-		console.log("Oslo verification approval email sent to:", email);
+		console.log(`Oslo verification approval email (${language}) sent to:`, email);
 	} catch (error) {
 		console.error("Error sending Oslo verification approval email:", error);
 		throw new Error("Failed to send Oslo verification approval email");
 	}
 }
 
-// Welcome email with password setup link (deprecated, keeping for compatibility)
+// Welcome email with password setup link (respects recipient preferred language)
 type sendWelcomeEmail = {
 	name: string;
 	email: string;
 	setupToken: string;
 	familyMembers?: string[];
+	preferredLanguage?: CommunicationLanguage;
 };
-export async function sendWelcomeEmail({ name, email, setupToken, familyMembers }: sendWelcomeEmail) {
-	const setupUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/ne/set-password?token=${setupToken}`;
+export async function sendWelcomeEmail({
+	name,
+	email,
+	setupToken,
+	familyMembers,
+	preferredLanguage,
+}: sendWelcomeEmail) {
+	const language = await resolveRecipientLanguage({ email, explicitLanguage: preferredLanguage });
+	const isNepali = language === "ne";
+	const baseUrl = (process.env.NEXTAUTH_URL || "http://localhost:3000").replace(/\/$/, "");
+	const setupUrl = `${baseUrl}/${language}/set-password?token=${setupToken}`;
 	const cleanFamily = (familyMembers || []).map((m) => m.trim()).filter(Boolean);
+	const familyHeading = isNepali ? "परिवारका सदस्यहरू दर्ता" : "Family Members Registered";
 
 	const rendered = await renderServerEmail(
 		"welcome_email_legacy",
@@ -782,23 +813,26 @@ export async function sendWelcomeEmail({ name, email, setupToken, familyMembers 
 			family_members_block:
 				cleanFamily.length > 0
 					? `<div style="background: #f9fafb; border-left: 4px solid #10b981; padding: 16px 20px; margin: 20px 0; border-radius: 5px;">
-	<h3 style="margin: 0 0 8px 0; color: #10b981; font-size: 15px;">परिवारका सदस्यहरू दर्ता</h3>
+	<h3 style="margin: 0 0 8px 0; color: #10b981; font-size: 15px;">${familyHeading}</h3>
 	<p style="margin: 0; font-weight: bold;">${cleanFamily.map(escapeHtml).join(", ")}</p>
 </div>`
 					: "",
 		},
 		{
-			family_members_block: cleanFamily.length > 0 ? `परिवारका सदस्यहरू दर्ता: ${cleanFamily.join(", ")}` : "",
+			family_members_block: cleanFamily.length > 0 ? `${familyHeading}: ${cleanFamily.join(", ")}` : "",
 		},
+		{ language },
 	);
 
 	try {
+		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, language);
+
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
 			to: [email],
 			subject: rendered.subject,
 			text: rendered.text,
-			html: rendered.html,
+			html: htmlContentWithFooter,
 		});
 
 		if (error) {
@@ -806,7 +840,7 @@ export async function sendWelcomeEmail({ name, email, setupToken, familyMembers 
 			throw new Error(error.message || "Failed to send welcome email");
 		}
 
-		console.log("Welcome email sent to:", email);
+		console.log(`Welcome email (${language}) sent to:`, email);
 	} catch (error) {
 		console.error("Error sending welcome email:", error);
 		throw error;
@@ -983,7 +1017,12 @@ export interface DemoBookingEmailPayload {
 	pinCode: string;
 }
 
-function formatDemoCategoryLabel(category: string): string {
+function formatDemoCategoryLabel(category: string, language: CommunicationLanguage = "en"): string {
+	if (language === "ne") {
+		if (category === "hall") return "मन्दिर हल / क्षेत्र भाडा (डेमो)";
+		if (category === "combined") return "पुजारी + मन्दिर हल भाडा (डेमो)";
+		return "पुजारी बुकिङ (डेमो)";
+	}
 	if (category === "hall") return "Temple Hall / Area Hire (Demo)";
 	if (category === "combined") return "Pujari + Temple Hall Hire (Demo)";
 	return "Pujari Booking (Demo)";
@@ -992,28 +1031,35 @@ function formatDemoCategoryLabel(category: string): string {
 export async function sendDemoBookingUserEmail(payload: DemoBookingEmailPayload) {
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 	const spacedPin = `${payload.pinCode.slice(0, 3)} ${payload.pinCode.slice(3)}`;
-	const categoryLabel = formatDemoCategoryLabel(payload.category);
+	const language = await resolveRecipientLanguage({ email: payload.customerEmail });
+	const isNepali = language === "ne";
+	const categoryLabel = formatDemoCategoryLabel(payload.category, language);
 
-	const pinCardHtml = `<div class="pin-card">
+	const pinCardHtml = isNepali
+		? `<div class="pin-card">
+	<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#92400e;">एकपटक प्रयोग हुने ६-अंकको गेट किबक्स PIN (डेमो)</div>
+	<div class="pin-code">${escapeHtml(spacedPin)}</div>
+	<p style="margin:0;font-size:13px;color:#78350f;">मन्दिरको गेट किबक्स खोल्न यो ६-अंकको PIN प्रयोग गर्नुहोस्।<br /><em>(नोट: यो परीक्षणका लागि बनाइएको डेमो PIN हो; हाल कुनै लाइभ लकबक्स जोडिएको छैन।)</em></p>
+</div>`
+		: `<div class="pin-card">
 	<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#92400e;">One-Time 6-Digit Gate Keybox PIN (Demo)</div>
 	<div class="pin-code">${escapeHtml(spacedPin)}</div>
 	<p style="margin:0;font-size:13px;color:#78350f;">Use this 6-digit PIN code on the temple gate keybox to unlock the key placed inside.<br /><em>(Note: This is a demo PIN generated for preview testing; no live lockbox is connected yet.)</em></p>
 </div>`;
 
 	const summaryHtml = `<table style="width:100%;border-collapse:collapse;margin-top:8px;">
-	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;width:42%;">Booking Type</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(categoryLabel)}</td></tr>
-	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">Service</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.serviceTitle)}</td></tr>
-	${payload.hallTitle ? `<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">Temple Hall / Area</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.hallTitle)}</td></tr>` : ""}
-	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">Location</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${payload.locationType === "home_visit" ? "Home Visit" : "At Pashupatinath Temple"}</td></tr>
-	${payload.homeAddress ? `<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">Visit Address</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.homeAddress)}</td></tr>` : ""}
-	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">Preferred Pujari</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.pujariName)}</td></tr>
-	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">Date &amp; Time</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</td></tr>
-	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">Samagri Kit</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${payload.includeSamagriKit ? "Included (+350 NOK)" : "Devotee brings own"}</td></tr>
-	<tr><td style="padding:9px 0;color:#6b7280;">Total Paid (Stripe)</td><td style="padding:9px 0;font-weight:600;color:#111827;">${payload.totalNOK} NOK (${escapeHtml(payload.paymentStatus.toUpperCase())})</td></tr>
-	${payload.gotraOrNotes ? `<tr><td style="padding:9px 0;border-top:1px solid #f3f4f6;color:#6b7280;">Sankalpa / Notes</td><td style="padding:9px 0;border-top:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.gotraOrNotes)}</td></tr>` : ""}
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;width:42%;">${isNepali ? "बुकिङ प्रकार" : "Booking Type"}</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(categoryLabel)}</td></tr>
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">${isNepali ? "सेवा" : "Service"}</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.serviceTitle)}</td></tr>
+	${payload.hallTitle ? `<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">${isNepali ? "मन्दिर हल / क्षेत्र" : "Temple Hall / Area"}</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.hallTitle)}</td></tr>` : ""}
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">${isNepali ? "स्थान" : "Location"}</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${payload.locationType === "home_visit" ? (isNepali ? "घरमै पूजा" : "Home Visit") : (isNepali ? "पशुपतिनाथ मन्दिरमा" : "At Pashupatinath Temple")}</td></tr>
+	${payload.homeAddress ? `<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">${isNepali ? "ठेगाना" : "Visit Address"}</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.homeAddress)}</td></tr>` : ""}
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">${isNepali ? "छानिएको पुजारी" : "Preferred Pujari"}</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.pujariName)}</td></tr>
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">${isNepali ? "मिति र समय" : "Date &amp; Time"}</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.date)} (${escapeHtml(payload.timeSlot)})</td></tr>
+	<tr><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;color:#6b7280;">${isNepali ? "सामग्री किट" : "Samagri Kit"}</td><td style="padding:9px 0;border-bottom:1px solid #f3f4f6;font-weight:600;color:#111827;">${payload.includeSamagriKit ? (isNepali ? "समावेश (+350 NOK)" : "Included (+350 NOK)") : (isNepali ? "भक्तले आफैँ ल्याउने" : "Devotee brings own")}</td></tr>
+	<tr><td style="padding:9px 0;color:#6b7280;">${isNepali ? "जम्मा भुक्तानी (Stripe)" : "Total Paid (Stripe)"}</td><td style="padding:9px 0;font-weight:600;color:#111827;">${payload.totalNOK} NOK (${escapeHtml(payload.paymentStatus.toUpperCase())})</td></tr>
+	${payload.gotraOrNotes ? `<tr><td style="padding:9px 0;border-top:1px solid #f3f4f6;color:#6b7280;">${isNepali ? "संकल्प / टिप्पणी" : "Sankalpa / Notes"}</td><td style="padding:9px 0;border-top:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.gotraOrNotes)}</td></tr>` : ""}
 </table>`;
 
-	const language = await resolveRecipientLanguage({ email: payload.customerEmail });
 	const rendered = await renderServerEmail(
 		"demo_booking_user",
 		{
@@ -1027,17 +1073,20 @@ export async function sendDemoBookingUserEmail(payload: DemoBookingEmailPayload)
 			booking_summary_block: summaryHtml,
 		},
 		{
-			pin_card_block: `One-Time 6-Digit Gate Keybox PIN (Demo): ${payload.pinCode}`,
+			pin_card_block: isNepali
+				? `एकपटक प्रयोग हुने ६-अंकको गेट किबक्स PIN (डेमो): ${payload.pinCode}`
+				: `One-Time 6-Digit Gate Keybox PIN (Demo): ${payload.pinCode}`,
 		},
 		{ language },
 	);
+	const htmlWithFooter = await appendRecipientFooters(payload.customerEmail, rendered.html, language, false);
 
 	const { error } = await resend.emails.send({
 		from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
 		to: [payload.customerEmail],
 		subject: rendered.subject,
 		text: rendered.text,
-		html: rendered.html,
+		html: htmlWithFooter,
 	});
 
 	if (error) {
@@ -1127,41 +1176,55 @@ export async function sendPujariDecisionEmails(payload: PujariDecisionEmailPaylo
 			? "Our temple administration has been notified and will assist you with rescheduling, assigning another Pujari, or processing a refund if needed."
 			: "If you have any questions, please reply to this email or contact Pashupatinath Norway Temple.";
 
-	const userNoticesHtml = [
-		payload.reason ? `<div style="background:#fef2f2;border-left:4px solid #dc2626;padding:12px 16px;border-radius:6px;margin:14px 0;"><strong>Reason:</strong> ${escapeHtml(payload.reason)}</div>` : "",
-		payload.remarks ? `<div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:6px;margin:14px 0;"><strong>Pujari Remarks:</strong> ${escapeHtml(payload.remarks)}</div>` : "",
-	]
-		.filter(Boolean)
-		.join("\n");
-
 	let userEmailSent = false;
 	let adminEmailSent = false;
 
 	if (payload.customerEmail) {
 		try {
 			const userLanguage = await resolveRecipientLanguage({ email: payload.customerEmail });
+			const isNepali = userLanguage === "ne";
+			const localizedActionLabel = isNepali
+				? payload.action === "accepted"
+					? "पुजारीद्वारा बुकिङ स्वीकार"
+					: payload.action === "declined"
+						? "पुजारीद्वारा बुकिङ अस्वीकार"
+						: "पुजारीको टिप्पणी अद्यावधिक"
+				: actionLabel;
+			const localizedFollowUpText = isNepali
+				? payload.action === "declined"
+					? "हाम्रो मन्दिर प्रशासनलाई जानकारी गराइएको छ र मिति सार्न, अर्को पुजारी तोक्न वा आवश्यक परेमा रकम फिर्ता गर्न मद्दत गर्नेछ।"
+					: "कुनै प्रश्न भएमा कृपया यो इमेलको जवाफ दिनुहोस् वा पशुपतिनाथ नर्वे मन्दिरमा सम्पर्क गर्नुहोस्।"
+				: followUpText;
+			const localizedUserNoticesHtml = [
+				payload.reason ? `<div style="background:#fef2f2;border-left:4px solid #dc2626;padding:12px 16px;border-radius:6px;margin:14px 0;"><strong>${isNepali ? "कारण:" : "Reason:"}</strong> ${escapeHtml(payload.reason)}</div>` : "",
+				payload.remarks ? `<div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:6px;margin:14px 0;"><strong>${isNepali ? "पुजारीको टिप्पणी:" : "Pujari Remarks:"}</strong> ${escapeHtml(payload.remarks)}</div>` : "",
+			]
+				.filter(Boolean)
+				.join("\n");
+
 			const renderedUser = await renderServerEmail(
 				"pujari_decision_user",
 				{
 					bookingRef: payload.bookingRef,
-					actionLabel,
+					actionLabel: localizedActionLabel,
 					customerName: payload.customerName,
 					pujariName: payload.pujariName,
 					serviceTitle: payload.serviceTitle,
 					date: payload.date,
 					timeSlot: payload.timeSlot,
-					followUpText,
+					followUpText: localizedFollowUpText,
 				},
-				{ decision_notices_block: userNoticesHtml },
+				{ decision_notices_block: localizedUserNoticesHtml },
 				{},
 				{ language: userLanguage },
 			);
+			const htmlWithFooter = await appendRecipientFooters(payload.customerEmail, renderedUser.html, userLanguage, false);
 			const { error } = await resend.emails.send({
 				from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
 				to: [payload.customerEmail],
 				subject: renderedUser.subject,
 				text: renderedUser.text,
-				html: renderedUser.html,
+				html: htmlWithFooter,
 			});
 			if (!error) userEmailSent = true;
 			else console.error("[PujariDecision] User email error:", error);
@@ -1214,10 +1277,19 @@ export async function sendPujariDecisionEmails(payload: PujariDecisionEmailPaylo
 export async function sendPujariRoleAssignedEmail(params: { name: string; email: string; setupToken?: string }) {
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 	const baseUrl = (process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
-	const actionUrl = params.setupToken ? `${baseUrl}/en/set-password?token=${params.setupToken}` : `${baseUrl}/en/login`;
-	const ctaLabel = params.setupToken ? "Set Your Password & Open Dashboard" : "Log In to Member Dashboard";
-
 	const pujariLanguage = await resolveRecipientLanguage({ email: params.email });
+	const isNepali = pujariLanguage === "ne";
+	const actionUrl = params.setupToken
+		? `${baseUrl}/${pujariLanguage}/set-password?token=${params.setupToken}`
+		: `${baseUrl}/${pujariLanguage}/login`;
+	const ctaLabel = isNepali
+		? params.setupToken
+			? "पासवर्ड सेट गरी ड्यासबोर्ड खोल्नुहोस्"
+			: "सदस्य ड्यासबोर्डमा लगइन गर्नुहोस्"
+		: params.setupToken
+			? "Set Your Password & Open Dashboard"
+			: "Log In to Member Dashboard";
+
 	const rendered = await renderServerEmail(
 		"pujari_role_assigned",
 		{
@@ -1229,13 +1301,14 @@ export async function sendPujariRoleAssignedEmail(params: { name: string; email:
 		{},
 		{ language: pujariLanguage },
 	);
+	const htmlWithFooter = await appendRecipientFooters(params.email, rendered.html, pujariLanguage, false);
 
 	const { error } = await resend.emails.send({
 		from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
 		to: [params.email],
 		subject: rendered.subject,
 		text: rendered.text,
-		html: rendered.html,
+		html: htmlWithFooter,
 	});
 
 	if (error) {
@@ -1280,6 +1353,7 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 	if (payload.customerEmail) {
 		try {
 			const cancelUserLang = await resolveRecipientLanguage({ email: payload.customerEmail });
+			const isNepali = cancelUserLang === "ne";
 			const renderedUser = await renderServerEmail(
 				"booking_cancelled_user",
 				{
@@ -1291,27 +1365,32 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 				},
 				{
 					refund_summary_block: `<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
-	<tr><td style="padding:6px 0;color:#6b7280;">Original Amount Paid</td><td style="padding:6px 0;font-weight:600;text-align:right;">${payload.totalNOK} NOK</td></tr>
-	<tr><td style="padding:6px 0;color:#6b7280;">Cancellation / Admin Fee (${payload.feePercent}%)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#b91c1c;">-${payload.feeAmountNOK} NOK</td></tr>
-	<tr style="border-top:1px solid #e5e7eb;"><td style="padding:8px 0;font-weight:700;">Refund Amount</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#059669;">${payload.refundAmountNOK} NOK</td></tr>
+	<tr><td style="padding:6px 0;color:#6b7280;">${isNepali ? "तिरेको मूल रकम" : "Original Amount Paid"}</td><td style="padding:6px 0;font-weight:600;text-align:right;">${payload.totalNOK} NOK</td></tr>
+	<tr><td style="padding:6px 0;color:#6b7280;">${isNepali ? `रद्द / प्रशासन शुल्क (${payload.feePercent}%)` : `Cancellation / Admin Fee (${payload.feePercent}%)`}</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#b91c1c;">-${payload.feeAmountNOK} NOK</td></tr>
+	<tr style="border-top:1px solid #e5e7eb;"><td style="padding:8px 0;font-weight:700;">${isNepali ? "फिर्ता हुने रकम" : "Refund Amount"}</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#059669;">${payload.refundAmountNOK} NOK</td></tr>
 </table>`,
 					refund_note_block: payload.stripeRefundId
-						? `<p style="font-size:12px;color:#4b5563;">Stripe Refund ID: <code>${escapeHtml(payload.stripeRefundId)}</code>. Refunds typically appear on your card within 5–10 business days.</p>`
-						: `<p style="font-size:12px;color:#4b5563;">Per our cancellation policy, no refund applies to cancellations within 24 hours of the scheduled time or no-shows.</p>`,
+						? isNepali
+							? `<p style="font-size:12px;color:#4b5563;">Stripe Refund ID: <code>${escapeHtml(payload.stripeRefundId)}</code>। फिर्ता रकम सामान्यतया ५–१० कार्य दिनभित्र तपाईंको कार्डमा देखिन्छ।</p>`
+							: `<p style="font-size:12px;color:#4b5563;">Stripe Refund ID: <code>${escapeHtml(payload.stripeRefundId)}</code>. Refunds typically appear on your card within 5–10 business days.</p>`
+						: isNepali
+							? `<p style="font-size:12px;color:#4b5563;">हाम्रो रद्द नीतिअनुसार निर्धारित समयको २४ घण्टाभित्र रद्द गरिएमा वा उपस्थित नभएमा रकम फिर्ता हुँदैन।</p>`
+							: `<p style="font-size:12px;color:#4b5563;">Per our cancellation policy, no refund applies to cancellations within 24 hours of the scheduled time or no-shows.</p>`,
 					reason_block: payload.reason
-						? `<p style="font-size:13px;color:#4b5563;"><strong>Reason provided:</strong> ${escapeHtml(payload.reason)}</p>`
+						? `<p style="font-size:13px;color:#4b5563;"><strong>${isNepali ? "कारण:" : "Reason provided:"}</strong> ${escapeHtml(payload.reason)}</p>`
 						: "",
 				},
 				{},
 				{ language: cancelUserLang },
 			);
+			const htmlWithFooter = await appendRecipientFooters(payload.customerEmail, renderedUser.html, cancelUserLang, false);
 
 			const { error } = await resend.emails.send({
 				from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
 				to: [payload.customerEmail],
 				subject: renderedUser.subject,
 				text: renderedUser.text,
-				html: renderedUser.html,
+				html: htmlWithFooter,
 			});
 			if (error) console.error("[CancelEmail] Resend user error:", error);
 			else userEmailSent = true;
@@ -1366,10 +1445,11 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 		seenEmails.add(cleanEmail);
 		try {
 			const pujariCancelLang = await resolveRecipientLanguage({ email: cleanEmail });
+			const isNepali = pujariCancelLang === "ne";
 			const renderedPujari = await renderServerEmail(
 				"booking_cancelled_pujari",
 				{
-					pujariName: pj.name || "Pujari",
+					pujariName: pj.name || (isNepali ? "पुजारी" : "Pujari"),
 					bookingRef: payload.bookingRef,
 					serviceTitle: payload.serviceTitle,
 					date: payload.date,
@@ -1377,18 +1457,21 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 					customerName: payload.customerName,
 				},
 				{
-					reason_block: payload.reason ? `<p><strong>Reason:</strong> ${escapeHtml(payload.reason)}</p>` : "",
+					reason_block: payload.reason
+						? `<p><strong>${isNepali ? "कारण:" : "Reason:"}</strong> ${escapeHtml(payload.reason)}</p>`
+						: "",
 				},
 				{},
 				{ language: pujariCancelLang },
 			);
+			const htmlWithFooter = await appendRecipientFooters(cleanEmail, renderedPujari.html, pujariCancelLang, false);
 
 			const { error } = await resend.emails.send({
 				from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
 				to: [cleanEmail],
 				subject: renderedPujari.subject,
 				text: renderedPujari.text,
-				html: renderedPujari.html,
+				html: htmlWithFooter,
 			});
 			if (error) console.error("[CancelEmail] Resend pujari error:", cleanEmail, error);
 			else pujariEmailsSent += 1;
@@ -1425,6 +1508,8 @@ export interface EventRegistrationEmailPayload {
 export async function sendEventRegistrationConfirmationEmail(payload: EventRegistrationEmailPayload): Promise<boolean> {
 	if (!payload.email) return false;
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
+	const eventLang = await resolveRecipientLanguage({ email: payload.email });
+	const isNepali = eventLang === "ne";
 
 	const eventMode = normalizeEventMode(payload.eventMode);
 	const isOnlineOnly = eventMode === "online";
@@ -1439,18 +1524,28 @@ export async function sendEventRegistrationConfirmationEmail(payload: EventRegis
 				onlinePlatform: payload.onlinePlatform,
 			})
 		: "";
-	const formatLabel = isOnlineOnly
-		? resolvedPlatform
-			? `Online · ${resolvedPlatform}`
-			: "Online"
-		: isHybrid
+	const formatLabel = isNepali
+		? isOnlineOnly
 			? resolvedPlatform
-				? `Hybrid (In-Person & Online · ${resolvedPlatform})`
-				: "Hybrid (In-Person & Online)"
-			: "In-Person";
+				? `अनलाइन · ${resolvedPlatform}`
+				: "अनलाइन"
+			: isHybrid
+				? resolvedPlatform
+					? `हाइब्रिड (प्रत्यक्ष र अनलाइन · ${resolvedPlatform})`
+					: "हाइब्रिड (प्रत्यक्ष र अनलाइन)"
+				: "प्रत्यक्ष"
+		: isOnlineOnly
+			? resolvedPlatform
+				? `Online · ${resolvedPlatform}`
+				: "Online"
+			: isHybrid
+				? resolvedPlatform
+					? `Hybrid (In-Person & Online · ${resolvedPlatform})`
+					: "Hybrid (In-Person & Online)"
+				: "In-Person";
 
 	const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://nepalihindu.no").replace(/\/$/, "");
-	const eventUrl = `${baseUrl}/en/events/${payload.eventId}`;
+	const eventUrl = `${baseUrl}/${eventLang}/events/${payload.eventId}`;
 
 	const qrBuffer = includeQrPass
 		? await QRCode.toBuffer(
@@ -1485,12 +1580,14 @@ export async function sendEventRegistrationConfirmationEmail(payload: EventRegis
 		: null;
 
 	const formattedDate = payload.eventDate
-		? new Date(payload.eventDate).toLocaleDateString("en-GB", {
+		? new Date(payload.eventDate).toLocaleDateString(isNepali ? "ne-NP" : "en-GB", {
 				year: "numeric",
 				month: "short",
 				day: "numeric",
 			})
-		: "TBA";
+		: isNepali
+			? "पछि जानकारी दिइने"
+			: "TBA";
 
 	const totalAmount = (payload.paymentAmount || 0) + (payload.donationAmount || 0);
 	const familyNames = (payload.selectedFamilyMembers || [])
@@ -1499,58 +1596,75 @@ export async function sendEventRegistrationConfirmationEmail(payload: EventRegis
 
 	const familyHtml =
 		familyNames.length > 0
-			? `<tr><td style="padding:8px 0;color:#57534e;vertical-align:top;">Family Members</td><td style="padding:8px 0;font-weight:600;text-align:right;color:#1c1917;">${familyNames.map((n) => escapeHtml(n)).join("<br/>")}</td></tr>`
+			? `<tr><td style="padding:8px 0;color:#57534e;vertical-align:top;">${isNepali ? "परिवारका सदस्यहरू" : "Family Members"}</td><td style="padding:8px 0;font-weight:600;text-align:right;color:#1c1917;">${familyNames.map((n) => escapeHtml(n)).join("<br/>")}</td></tr>`
 			: "";
 
-	const introCopy = isOnlineOnly
-		? `Thank you for registering for ${payload.eventName}. This is an online event—use the meeting link below when it is time to join.`
-		: isHybrid
-			? `Thank you for registering for ${payload.eventName}. You can attend in person using the QR pass below, or join online using the meeting link.`
-			: `Thank you for registering for ${payload.eventName}. Please present the QR pass below at the temple entrance for quick check-in.`;
+	const introCopy = isNepali
+		? isOnlineOnly
+			? `${payload.eventName} मा दर्ता गर्नुभएकोमा धन्यवाद। यो अनलाइन कार्यक्रम हो—सुरु हुने समयमा तलको बैठक लिंक प्रयोग गरी जोडिनुहोस्।`
+			: isHybrid
+				? `${payload.eventName} मा दर्ता गर्नुभएकोमा धन्यवाद। तपाईं तलको QR पास देखाई प्रत्यक्ष सहभागी हुन वा बैठक लिंक प्रयोग गरी अनलाइन जोडिन सक्नुहुन्छ।`
+				: `${payload.eventName} मा दर्ता गर्नुभएकोमा धन्यवाद। छिटो चेक-इनको लागि कृपया मन्दिर प्रवेशद्वारमा तलको QR पास देखाउनुहोस्।`
+		: isOnlineOnly
+			? `Thank you for registering for ${payload.eventName}. This is an online event—use the meeting link below when it is time to join.`
+			: isHybrid
+				? `Thank you for registering for ${payload.eventName}. You can attend in person using the QR pass below, or join online using the meeting link.`
+				: `Thank you for registering for ${payload.eventName}. Please present the QR pass below at the temple entrance for quick check-in.`;
 
-	const subjectPrefix = isOnlineOnly
-		? "Online Event Link & Confirmation"
-		: isHybrid
-			? "Event Pass, Online Link & Confirmation"
-			: "Event Pass & Confirmation";
+	const subjectPrefix = isNepali
+		? isOnlineOnly
+			? "अनलाइन कार्यक्रम लिंक र पुष्टि"
+			: isHybrid
+				? "कार्यक्रम पास, अनलाइन लिंक र पुष्टि"
+				: "कार्यक्रम पास र पुष्टि"
+		: isOnlineOnly
+			? "Online Event Link & Confirmation"
+			: isHybrid
+				? "Event Pass, Online Link & Confirmation"
+				: "Event Pass & Confirmation";
 
 	const onlineBlockHtml = safeMeetingLink
 		? `<div style="text-align:center;margin:22px 0;padding:18px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;">
-				<p style="margin:0 0 6px;font-size:12px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:0.04em;">${isHybrid ? "Attend Online" : "Join Online Meeting"}${resolvedPlatform ? ` · ${escapeHtml(resolvedPlatform)}` : ""}</p>
-				<p style="margin:0 0 14px;font-size:13px;color:#57534e;">Save this link to join at the scheduled date and time.</p>
-				<a href="${escapeHtml(safeMeetingLink)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#CC0000;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;">Join Online Meeting</a>
-				<p style="margin:12px 0 0;font-size:12px;color:#78716c;word-break:break-all;">Or open: <a href="${escapeHtml(safeMeetingLink)}" style="color:#CC0000;">${escapeHtml(safeMeetingLink)}</a></p>
+				<p style="margin:0 0 6px;font-size:12px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:0.04em;">${isNepali ? (isHybrid ? "अनलाइन सहभागी हुनुहोस्" : "अनलाइन बैठकमा जोडिनुहोस्") : isHybrid ? "Attend Online" : "Join Online Meeting"}${resolvedPlatform ? ` · ${escapeHtml(resolvedPlatform)}` : ""}</p>
+				<p style="margin:0 0 14px;font-size:13px;color:#57534e;">${isNepali ? "निर्धारित मिति र समयमा जोडिन यो लिंक सुरक्षित राख्नुहोस्।" : "Save this link to join at the scheduled date and time."}</p>
+				<a href="${escapeHtml(safeMeetingLink)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#CC0000;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;">${isNepali ? "अनलाइन बैठकमा जोडिनुहोस्" : "Join Online Meeting"}</a>
+				<p style="margin:12px 0 0;font-size:12px;color:#78716c;word-break:break-all;">${isNepali ? "वा खोल्नुहोस्:" : "Or open:"} <a href="${escapeHtml(safeMeetingLink)}" style="color:#CC0000;">${escapeHtml(safeMeetingLink)}</a></p>
 			</div>`
 		: "";
 
 	const qrBlockHtml = includeQrPass
 		? `<div style="text-align:center;margin:22px 0;padding:18px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:10px;">
-				<p style="margin:0 0 10px;font-size:13px;font-weight:700;color:#1c1917;text-transform:uppercase;letter-spacing:0.04em;">${isHybrid ? "In-Person Check-In QR Pass" : "Check-In QR Pass"}</p>
+				<p style="margin:0 0 10px;font-size:13px;font-weight:700;color:#1c1917;text-transform:uppercase;letter-spacing:0.04em;">${isNepali ? (isHybrid ? "प्रत्यक्ष चेक-इन QR पास" : "चेक-इन QR पास") : isHybrid ? "In-Person Check-In QR Pass" : "Check-In QR Pass"}</p>
 				<img src="cid:event-pass-qr" alt="Event Check-In QR Pass" width="220" height="220" style="display:block;margin:0 auto;border-radius:6px;background:#ffffff;padding:6px;border:1px solid #e7e5e4;" />
-				<p style="margin:10px 0 0;font-size:12px;color:#57534e;font-family:monospace;">Registration ID: ${escapeHtml(payload.registrationId)}</p>
+				<p style="margin:10px 0 0;font-size:12px;color:#57534e;font-family:monospace;">${isNepali ? "दर्ता आईडी:" : "Registration ID:"} ${escapeHtml(payload.registrationId)}</p>
 			</div>`
 		: `<div style="text-align:center;margin:18px 0;padding:12px 16px;background:#fafaf9;border:1px solid #e7e5e4;border-radius:8px;">
-				<p style="margin:0;font-size:13px;color:#57534e;font-family:monospace;">Registration ID: <strong style="color:#1c1917;">${escapeHtml(payload.registrationId)}</strong></p>
+				<p style="margin:0;font-size:13px;color:#57534e;font-family:monospace;">${isNepali ? "दर्ता आईडी:" : "Registration ID:"} <strong style="color:#1c1917;">${escapeHtml(payload.registrationId)}</strong></p>
 			</div>`;
 
 	const detailsTableHtml = `<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
-	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Event</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventName)}</td></tr>
-	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Format</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(formatLabel)}</td></tr>
-	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Date &amp; Time</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(formattedDate)}${payload.eventTime ? ` · ${escapeHtml(payload.eventTime)}` : ""}</td></tr>
-	${!isOnlineOnly && payload.eventVenue ? `<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Venue</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventVenue)}</td></tr>` : ""}
-	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Registration Type</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;text-transform:capitalize;">${escapeHtml(payload.registrationType)}</td></tr>
-	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">Attendees</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${payload.attendeeCount}</td></tr>
+	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">${isNepali ? "कार्यक्रम" : "Event"}</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventName)}</td></tr>
+	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">${isNepali ? "स्वरूप" : "Format"}</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(formatLabel)}</td></tr>
+	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">${isNepali ? "मिति र समय" : "Date &amp; Time"}</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(formattedDate)}${payload.eventTime ? ` · ${escapeHtml(payload.eventTime)}` : ""}</td></tr>
+	${!isOnlineOnly && payload.eventVenue ? `<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">${isNepali ? "स्थान" : "Venue"}</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${escapeHtml(payload.eventVenue)}</td></tr>` : ""}
+	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">${isNepali ? "दर्ता प्रकार" : "Registration Type"}</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;text-transform:capitalize;">${escapeHtml(payload.registrationType)}</td></tr>
+	<tr><td style="padding:8px 0;color:#57534e;border-bottom:1px solid #f5f5f4;">${isNepali ? "सहभागी संख्या" : "Attendees"}</td><td style="padding:8px 0;font-weight:600;text-align:right;border-bottom:1px solid #f5f5f4;">${payload.attendeeCount}</td></tr>
 	${familyHtml}
-	<tr><td style="padding:8px 0;color:#57534e;">Total Amount</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#CC0000;">${totalAmount} NOK (${escapeHtml(payload.paymentStatus)})</td></tr>
+	<tr><td style="padding:8px 0;color:#57534e;">${isNepali ? "जम्मा रकम" : "Total Amount"}</td><td style="padding:8px 0;font-weight:700;text-align:right;color:#CC0000;">${totalAmount} NOK (${escapeHtml(payload.paymentStatus)})</td></tr>
 </table>`;
 
-	const footerNote = isOnlineOnly
-		? `Keep this email handy when joining online.${icsContent ? " A calendar invite (.ics) is attached so you can add this event to your calendar." : ""}`
-		: isHybrid
-			? `Keep this email handy—use the QR code if attending in person, or the link above to join online.${icsContent ? " A calendar invite (.ics) is attached." : ""}`
-			: `Keep this email handy when arriving at the venue. Your QR code is also attached as a PNG image.${icsContent ? " A calendar invite (.ics) is attached." : ""}`;
+	const footerNote = isNepali
+		? isOnlineOnly
+			? `अनलाइन जोडिनको लागि यो इमेल सुरक्षित राख्नुहोस्।${icsContent ? " क्यालेन्डरमा थप्नको लागि क्यालेन्डर निमन्त्रणा (.ics) संलग्न गरिएको छ।" : ""}`
+			: isHybrid
+				? `यो इमेल सुरक्षित राख्नुहोस्—प्रत्यक्ष उपस्थित हुँदा QR कोड वा अनलाइन जोडिन माथिको लिंक प्रयोग गर्नुहोस्।${icsContent ? " क्यालेन्डर निमन्त्रणा (.ics) संलग्न गरिएको छ।" : ""}`
+				: `कार्यक्रम स्थलमा आउँदा यो इमेल सुरक्षित राख्नुहोस्। तपाईंको QR कोड PNG छविको रूपमा पनि संलग्न गरिएको छ।${icsContent ? " क्यालेन्डर निमन्त्रणा (.ics) संलग्न गरिएको छ।" : ""}`
+		: isOnlineOnly
+			? `Keep this email handy when joining online.${icsContent ? " A calendar invite (.ics) is attached so you can add this event to your calendar." : ""}`
+			: isHybrid
+				? `Keep this email handy—use the QR code if attending in person, or the link above to join online.${icsContent ? " A calendar invite (.ics) is attached." : ""}`
+				: `Keep this email handy when arriving at the venue. Your QR code is also attached as a PNG image.${icsContent ? " A calendar invite (.ics) is attached." : ""}`;
 
-	const eventLang = await resolveRecipientLanguage({ email: payload.email });
 	const rendered = await renderServerEmail(
 		"event_registration_confirmation",
 		{
@@ -1567,11 +1681,14 @@ export async function sendEventRegistrationConfirmationEmail(payload: EventRegis
 			event_details_table: detailsTableHtml,
 		},
 		{
-			online_meeting_block: safeMeetingLink ? `Join Online Meeting: ${safeMeetingLink}` : "",
-			qr_pass_block: `Registration ID: ${payload.registrationId}`,
+			online_meeting_block: safeMeetingLink
+				? `${isNepali ? "अनलाइन बैठकमा जोडिनुहोस्" : "Join Online Meeting"}: ${safeMeetingLink}`
+				: "",
+			qr_pass_block: `${isNepali ? "दर्ता आईडी" : "Registration ID"}: ${payload.registrationId}`,
 		},
 		{ language: eventLang },
 	);
+	const htmlWithFooter = await appendRecipientFooters(payload.email, rendered.html, eventLang, false);
 
 	const attachments: Array<{
 		filename: string;
@@ -1603,7 +1720,7 @@ export async function sendEventRegistrationConfirmationEmail(payload: EventRegis
 			to: [payload.email],
 			subject: rendered.subject,
 			text: rendered.text,
-			html: rendered.html,
+			html: htmlWithFooter,
 			attachments,
 		});
 
@@ -1632,8 +1749,15 @@ export async function sendElectionOtpEmail({
 	purpose: "vote" | "nominate";
 }): Promise<boolean> {
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
-	const actionLabel = purpose === "nominate" ? "Candidate Self-Nomination" : "Secret Ballot Voting";
 	const otpLang = await resolveRecipientLanguage({ email });
+	const isNepali = otpLang === "ne";
+	const actionLabel = isNepali
+		? purpose === "nominate"
+			? "उम्मेदवारी स्व-मनोनयन"
+			: "गोप्य मतदान"
+		: purpose === "nominate"
+			? "Candidate Self-Nomination"
+			: "Secret Ballot Voting";
 	const rendered = await renderServerEmail(
 		"election_otp",
 		{
@@ -1646,6 +1770,7 @@ export async function sendElectionOtpEmail({
 		{},
 		{ language: otpLang },
 	);
+	const htmlWithFooter = await appendRecipientFooters(email, rendered.html, otpLang, false);
 
 	try {
 		const { error } = await resend.emails.send({
@@ -1653,7 +1778,7 @@ export async function sendElectionOtpEmail({
 			to: [email],
 			subject: rendered.subject,
 			text: rendered.text,
-			html: rendered.html,
+			html: htmlWithFooter,
 		});
 		if (error) {
 			console.error("[ElectionOtpEmail] Resend error:", error);
@@ -1694,25 +1819,31 @@ export async function sendElectionPhaseNotificationEmail({
 				: "election_phase_results_published";
 
 	const phaseLang = await resolveRecipientLanguage({ email });
+	const isNepali = phaseLang === "ne";
+	const localizedVoteUrl = isNepali ? voteUrl.replace(/\/en(\/|$)/, "/ne$1") : voteUrl;
+	const localizedPortalUrl = isNepali ? portalUrl.replace(/\/en(\/|$)/, "/ne$1") : portalUrl;
+	const scheduleLabel = isNepali ? "समयतालिका:" : "Schedule:";
+
 	const rendered = await renderServerEmail(
 		templateKey,
 		{
 			memberName,
 			electionTitle,
 			tenureLabel,
-			voteUrl,
-			portalUrl,
+			voteUrl: localizedVoteUrl,
+			portalUrl: localizedPortalUrl,
 		},
 		{
 			deadline_block: deadlineText
-				? `<p style="padding:10px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#78350f;"><strong>Schedule:</strong> ${escapeHtml(deadlineText)}</p>`
+				? `<p style="padding:10px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#78350f;"><strong>${scheduleLabel}</strong> ${escapeHtml(deadlineText)}</p>`
 				: "",
 		},
 		{
-			deadline_block: deadlineText ? `Schedule: ${deadlineText}` : "",
+			deadline_block: deadlineText ? `${scheduleLabel} ${deadlineText}` : "",
 		},
 		{ language: phaseLang },
 	);
+	const htmlWithFooter = await appendRecipientFooters(email, rendered.html, phaseLang, false);
 
 	try {
 		const { error } = await resend.emails.send({
@@ -1720,7 +1851,7 @@ export async function sendElectionPhaseNotificationEmail({
 			to: [email],
 			subject: rendered.subject,
 			text: rendered.text,
-			html: rendered.html,
+			html: htmlWithFooter,
 		});
 		if (error) {
 			console.error("[ElectionNotificationEmail] Resend error:", error);

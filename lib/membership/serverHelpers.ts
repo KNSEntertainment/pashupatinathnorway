@@ -46,6 +46,7 @@ export interface MemberDocumentForEmail {
 	email: string;
 	membershipId: string;
 	membershipType: string;
+	preferredLanguage?: "en" | "ne";
 }
 
 function escapeRegex(value: string): string {
@@ -148,6 +149,7 @@ export async function sendMemberWelcomeEmail(
 				email: member.email,
 				setupToken,
 				familyMembers,
+				preferredLanguage: member.preferredLanguage,
 			});
 
 			console.log(`Password setup email sent to ${member.membershipType} member: ${member.email}`);
@@ -156,6 +158,7 @@ export async function sendMemberWelcomeEmail(
 				name: memberName,
 				email: member.email,
 				membershipId: member.membershipId,
+				preferredLanguage: member.preferredLanguage,
 			});
 
 			console.log(`Children welcome email sent to: ${member.email}`);
@@ -165,6 +168,7 @@ export async function sendMemberWelcomeEmail(
 				email: member.email,
 				membershipId: member.membershipId,
 				familyMembers,
+				preferredLanguage: member.preferredLanguage,
 			});
 
 			console.log(`General welcome email sent to ${member.membershipType} member: ${member.email}`);

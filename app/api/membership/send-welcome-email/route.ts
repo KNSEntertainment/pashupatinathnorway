@@ -70,12 +70,13 @@ export async function POST(request: Request) {
 			? membership.familyMembers.map((member: FamilyMember) => `${member.firstName} ${member.lastName}`)
 			: [];
 
-		// Send welcome email
+		// Send welcome email in the member's preferred language
 		await sendWelcomeEmail({ 
 			name: `${membership.firstName} ${membership.lastName}`, 
 			email: membership.email, 
 			setupToken,
-			familyMembers: familyMemberNames
+			familyMembers: familyMemberNames,
+			preferredLanguage: membership.preferredLanguage,
 		});
 
 		return NextResponse.json({ 
