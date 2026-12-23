@@ -13,10 +13,26 @@ const MessageSchema = new mongoose.Schema({
 		match: [/^\S+@\S+\.\S+$/, "Please enter a valid email address"],
 	},
 
+	recipientEmail: {
+		type: String,
+		default: "post@nepalihindu.no",
+		match: [/^\S+@\S+\.\S+$/, "Please enter a valid recipient email address"],
+	},
+
 	message: {
 		type: String,
 		required: [true, "Message is required"],
 		minlength: [10, "Message must be at least 10 characters long"],
+	},
+
+	isRead: {
+		type: Boolean,
+		default: false,
+	},
+
+	repliedAt: {
+		type: Date,
+		default: null,
 	},
 
 	createdAt: {

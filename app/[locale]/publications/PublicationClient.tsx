@@ -141,7 +141,7 @@ export default function PublicationClient() {
 			{/* Header */}
 			<div className="bg-gradient-to-b from-red-50 to-red-100 text-gray-700">
 				<div className="container mx-auto px-4 pt-12 pb-1">
-					<SectionHeader heading={t("publication.annual_reports")} subtitle={t("publication.annual_reports_subtitle")} />
+					<SectionHeader heading={t("publication.title")} subtitle={t("publication.subtitle")} />
 				</div>
 			</div>
 

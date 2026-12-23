@@ -102,6 +102,7 @@ export interface Membership {
 	updatedAt: string;
 	generalMemberSince?: string;
 	activeMemberSince?: string;
+	preferredLanguage?: "en" | "ne";
 }
 
 export interface LocalizedString {

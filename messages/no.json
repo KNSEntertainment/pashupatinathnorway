@@ -95,6 +95,8 @@
 		"subtitle": "Vi vil gjerne høre fra deg!",
 		"description": "Fyll ut skjemaet nedenfor, så svarer vi så snart som mulig.",
 		"form": {
+			"recipient": "Send til",
+			"recipient_placeholder": "Velg avdeling",
 			"name": "Navn",
 			"email": "E-post",
 			"message": "Melding",
@@ -104,13 +106,21 @@
 			"sending": "Sender...",
 			"send": "Send melding"
 		},
+		"recipients": {
+			"post": "Generelle henvendelser",
+			"leder": "Styreleder",
+			"regnskap": "Regnskap og donasjoner",
+			"valg": "Valgkomité",
+			"varsel": "Varsling og meldinger"
+		},
 		"success": "Din melding er sendt! Vi tar kontakt snart.",
 		"error": "Kunne ikke sende melding.",
 		"info": {
 			"title": "Kontaktinformasjon",
 			"address": "Besøksadresse",
 			"phone": "Telefonnummer",
-			"email": "E-post"
+			"email": "E-post",
+			"emails": "Direkte e-postadresser"
 		}
 	},
 	"notices": {
@@ -850,6 +860,8 @@
 		"subtitle": "Opplev hellige hinduistiske seremonier og tradisjonelle ritualer som kobler oss til vår åndelige arv"
 	},
 	"publication": {
+		"title": "Publikasjoner",
+		"subtitle": "Pashupatinath Norway Temples kunnskapsbank samler forskning, artikler, undervisningsmateriell og offentlige ressurser om hinduisme, nepalsk kultur, religiøse tradisjoner og trossamfunn i Norge. Målet er å gjøre kunnskap tilgjengelig, øke forståelsen og fremme dialog på tvers av religioner, kulturer og generasjoner. Samlingen er åpen for alle, inkludert medlemmer, lærere, studenter og forskere.",
 		"annual_reports": "Årsrapporter",
 		"annual_reports_subtitle": "Få tilgang til vår omfattende samling av årsrapporter, inkludert finansielle uttalelser, aktivitetssammendrag, medlemsstatistikk og revisjonsrapporter.",
 		"search_placeholder": "Søk etter rapporter etter tittel eller beskrivelse...",

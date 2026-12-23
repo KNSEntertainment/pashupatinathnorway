@@ -3,6 +3,10 @@ import { sendContactEmail } from "@/lib/email";
 import connectDB from "@/lib/mongodb";
 import Message from "@/models/Message.Model";
 import { requireCommunicationAccess } from "@/lib/apiAuth";
+import {
+	DEFAULT_CONTACT_RECIPIENT_EMAIL,
+	getContactRecipientByEmail,
+} from "@/lib/contactRecipients";
 
 export async function GET() {
 	try {
@@ -26,31 +30,49 @@ export async function POST(req) {
 
 	try {
 		await connectDB();
-		const { name, email, message } = await req.json();
+		const { name, email, message, recipientEmail } = await req.json();
 
 		if (!name || !email || !message) {
 			return NextResponse.json({ error: "All fields are required." }, { status: 400 });
 		}
 
+		const trimmedName = String(name).trim();
+		const trimmedEmail = String(email).trim();
+		const trimmedMessage = String(message).trim();
+		const requestedRecipient =
+			recipientEmail === undefined || recipientEmail === null || String(recipientEmail).trim() === ""
+				? DEFAULT_CONTACT_RECIPIENT_EMAIL
+				: String(recipientEmail).trim();
+
+		const recipient = getContactRecipientByEmail(requestedRecipient);
+		if (!recipient) {
+			return NextResponse.json({ error: "Please select a valid recipient email." }, { status: 400 });
+		}
+
 		// Validate message length
-		if (message.trim().length < 10) {
+		if (trimmedMessage.length < 10) {
 			return NextResponse.json({ error: "Message must be at least 10 characters long." }, { status: 400 });
 		}
 
 		// Validate name length
-		if (name.trim().length < 2) {
+		if (trimmedName.length < 2) {
 			return NextResponse.json({ error: "Name must be at least 2 characters long." }, { status: 400 });
 		}
 
 		// Validate email format
 		const emailRegex = /^\S+@\S+\.\S+$/;
-		if (!emailRegex.test(email.trim())) {
+		if (!emailRegex.test(trimmedEmail)) {
 			return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
 		}
 
 		// Step 1: Save message to database
 		try {
-			savedMessage = await Message.create({ name, email, message });
+			savedMessage = await Message.create({
+				name: trimmedName,
+				email: trimmedEmail,
+				recipientEmail: recipient.email,
+				message: trimmedMessage,
+			});
 			messageSaved = true;
 		} catch (dbError) {
 			console.error("Database error:", dbError);
@@ -66,7 +88,12 @@ export async function POST(req) {
 
 		// Step 2: Send email
 		try {
-			await sendContactEmail({ name, email, message });
+			await sendContactEmail({
+				name: trimmedName,
+				email: trimmedEmail,
+				recipientEmail: recipient.email,
+				message: trimmedMessage,
+			});
 			emailSent = true;
 		} catch (emailError) {
 			console.error("Email error:", emailError);

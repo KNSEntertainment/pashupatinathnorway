@@ -44,6 +44,7 @@ const publicationSchema = new mongoose.Schema({
 // Index for better performance
 publicationSchema.index({ type: 1 });
 publicationSchema.index({ language: 1 });
+publicationSchema.index({ publishedDate: -1, createdAt: -1 });
 publicationSchema.index({ title: 'text', description: 'text' });
 
 module.exports = mongoose.models.Publication || mongoose.model('Publication', publicationSchema);

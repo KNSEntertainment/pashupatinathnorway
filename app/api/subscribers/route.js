@@ -3,6 +3,7 @@ import connectDB from "@/lib/mongodb";
 import Subscriber from "@/models/Subscriber.Model";
 import { sendSubscriptionThankYouEmail } from "@/lib/email";
 import { requireCommunicationAccess } from "@/lib/apiAuth";
+import { localeToCommunicationLanguage, normalizeCommunicationLanguage } from "@/lib/communicationLanguage";
 
 export async function GET() {
 	try {
@@ -50,13 +51,20 @@ export async function POST(request) {
 			);
 		}
 
+		const preferredLanguage =
+			normalizeCommunicationLanguage(body.preferredLanguage) ||
+			localeToCommunicationLanguage(request.headers.get("referer") || "");
+
 		// Save the new subscriber
-		const subscriberData = await Subscriber.create({ subscriber: normalizedEmail });
+		const subscriberData = await Subscriber.create({
+			subscriber: normalizedEmail,
+			preferredLanguage,
+		});
 		console.log("Subscriber saved successfully:", subscriberData);
 
-		// Send thank you email
+		// Send thank you email in subscriber's preferred language
 		try {
-			await sendSubscriptionThankYouEmail(normalizedEmail);
+			await sendSubscriptionThankYouEmail(normalizedEmail, preferredLanguage);
 			console.log("Thank you email sent successfully to:", normalizedEmail);
 		} catch (emailError) {
 			console.error("Failed to send thank you email:", emailError);

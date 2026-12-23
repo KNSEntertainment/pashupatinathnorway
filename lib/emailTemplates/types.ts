@@ -175,6 +175,18 @@ export interface EmailTemplateVariable {
 	description?: string;
 }
 
+export type EmailTemplateLanguage = "en" | "ne";
+
+export interface EmailTemplateLocalizedContent {
+	subject: string;
+	headerTitle: string;
+	headerSubtitle: string;
+	headerBadge?: string;
+	bodyHtml: string;
+	footerText: string;
+	sampleBlocks?: Record<string, string>;
+}
+
 export interface EmailTemplateDefinition {
 	key: string;
 	category: EmailTemplateCategory;
@@ -204,11 +216,14 @@ export interface EmailTemplateDefinition {
 	variables: EmailTemplateVariable[];
 	/** Pre-rendered sample HTML blocks for live preview */
 	sampleBlocks?: Record<string, string>;
+	/** Optional pure single-language defaults (English only vs Nepali only) */
+	translations?: Partial<Record<EmailTemplateLanguage, EmailTemplateLocalizedContent>>;
 	notes?: string;
 }
 
 export interface EmailTemplateOverride {
 	key: string;
+	language?: EmailTemplateLanguage;
 	subject?: string;
 	headerTitle?: string;
 	headerSubtitle?: string;
@@ -227,6 +242,7 @@ export interface EmailTemplateOverride {
 
 export interface ResolvedEmailTemplate {
 	key: string;
+	language: EmailTemplateLanguage;
 	subject: string;
 	headerTitle: string;
 	headerSubtitle: string;

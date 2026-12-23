@@ -89,10 +89,38 @@ export function runEmailTemplateUnitTests(): void {
 	// 6. Plain-text conversion
 	assert.equal(htmlToPlainText("<p>Hello <strong>World</strong></p><ul><li>One</li><li>Two</li></ul>"), "Hello World\n\n• One\n• Two");
 
-	// 7. General member welcome preserves bilingual Nepali + English + BRREG notice
-	const welcomePreview = renderSamplePreview(getEmailTemplateDefinition("general_member_welcome")!);
-	assert.ok(welcomePreview.html.includes("पशुपतिनाथ नर्वे मन्दिर"));
-	assert.ok(welcomePreview.html.includes("Welcome to Pashupatinath Norway Temple"));
-	assert.ok(welcomePreview.html.includes("https://person.brreg.no/en/minside/tros-og-livssyn"));
-	assert.ok(welcomePreview.html.includes("utmeldingsblankett-juli2006.pdf"));
+	// 7. General member welcome: pure English vs pure Nepali (no bilingual bleed!)
+	const welcomeEn = renderSamplePreview(getEmailTemplateDefinition("general_member_welcome")!, null, "en");
+	assert.ok(welcomeEn.html.includes("Welcome to Pashupatinath Norway Temple"));
+	assert.ok(welcomeEn.html.includes("https://person.brreg.no/en/minside/tros-og-livssyn"));
+	assert.ok(welcomeEn.html.includes("utmeldingsblankett-juli2006.pdf"));
+	assert.equal(welcomeEn.html.includes("पशुपतिनाथ नर्वे मन्दिरमा स्वागत छ"), false, "EN email should not include Nepali copy");
+
+	const welcomeNe = renderSamplePreview(getEmailTemplateDefinition("general_member_welcome")!, null, "ne");
+	assert.ok(welcomeNe.html.includes("पशुपतिनाथ नर्वे मन्दिरमा स्वागत छ"));
+	assert.ok(welcomeNe.html.includes("https://person.brreg.no/en/minside/tros-og-livssyn"));
+	assert.equal(welcomeNe.html.includes("Welcome to Pashupatinath Norway Temple!"), false, "NE email should not include English heading");
+
+	// 8. BRREG follow-up: pure English vs pure Nepali
+	const brregEn = renderSamplePreview(getEmailTemplateDefinition("brreg_verification_followup")!, null, "en");
+	assert.ok(brregEn.subject.includes("BRREG Membership Verification Follow-up"));
+	assert.equal(brregEn.subject.includes("प्रमाणीकरण"), false);
+	const brregNe = renderSamplePreview(getEmailTemplateDefinition("brreg_verification_followup")!, null, "ne");
+	assert.ok(brregNe.subject.includes("प्रमाणीकरण"));
+
+	// 9. Every template renders cleanly in BOTH English and Nepali without unreplaced tokens
+	for (const tpl of EMAIL_TEMPLATES) {
+		for (const lang of ["en", "ne"] as const) {
+			const preview = renderSamplePreview(tpl, null, lang);
+			assert.ok(preview.subject.trim().length > 0, `Empty ${lang} subject for ${tpl.key}`);
+			assert.equal(/\{\{[^}]+\}\}/.test(preview.subject), false, `Unreplaced token in ${lang} subject of ${tpl.key}`);
+			assert.equal(/\{\{[^}]+\}\}/.test(preview.html), false, `Unreplaced token in ${lang} HTML of ${tpl.key}`);
+		}
+	}
+
+	// 10. Birthday wish supports English for EN preference and Nepali for NE preference
+	const bdayEn = renderSamplePreview(getEmailTemplateDefinition("birthday_wish")!, null, "en");
+	assert.ok(bdayEn.subject.includes("Happy Birthday"));
+	const bdayNe = renderSamplePreview(getEmailTemplateDefinition("birthday_wish")!, null, "ne");
+	assert.ok(bdayNe.subject.includes("जन्मदिनको शुभकामना"));
 }

@@ -3,6 +3,7 @@ import Membership from '@/models/Membership.Model';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/options';
 import connectDB from '@/lib/mongodb';
+import { normalizeCommunicationLanguage, updateEmailLanguagePreference } from '@/lib/communicationLanguage';
 
 export async function PATCH(request: NextRequest) {
 	try {
@@ -40,6 +41,14 @@ export async function PATCH(request: NextRequest) {
 			}
 		}
 
+		const normalizedPreferredLanguage =
+			updateData.preferredLanguage !== undefined
+				? normalizeCommunicationLanguage(updateData.preferredLanguage)
+				: null;
+		if (normalizedPreferredLanguage) {
+			filteredData.preferredLanguage = normalizedPreferredLanguage;
+		}
+
 		if (Object.keys(filteredData).length === 0) {
 			return NextResponse.json(
 				{ error: 'No valid fields to update' },
@@ -65,6 +74,10 @@ export async function PATCH(request: NextRequest) {
 			);
 		}
 
+		if (normalizedPreferredLanguage) {
+			await updateEmailLanguagePreference(session.user.email, normalizedPreferredLanguage);
+		}
+
 		// Return the updated member data (excluding sensitive fields)
 		const updatedMember = {
 			firstName: member.firstName,
@@ -78,6 +91,7 @@ export async function PATCH(request: NextRequest) {
 			kommune: member.kommune,
 			fylke: member.fylke,
 			personalNumber: member.personalNumber,
+			preferredLanguage: member.preferredLanguage || 'en',
 			
 			profilePhoto: member.profilePhoto,
 			membershipStatus: member.membershipStatus,

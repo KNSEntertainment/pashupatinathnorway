@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Membership from "@/models/Membership.Model";
 import { sendActiveMemberApprovalEmail, sendActiveMemberApprovalEmailEnglish } from "@/lib/email";
+import { resolveRecipientLanguage } from "@/lib/communicationLanguage";
 import { requireMembershipAdmin } from "@/lib/apiAuth";
 import { createPasswordSetupToken, normalizePersonalNumber, resolveMembershipUpdate } from "@/lib/membership";
 
@@ -157,16 +158,19 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 			// Send Active Member approval email with password setup link
 			const fullName = [membership.firstName, membership.middleName, membership.lastName].filter(Boolean).join(" ");
 
-			// Detect locale from URL path and referer for more accurate language detection
+			// Resolve recipient's saved communication language preference (fallback to referer locale)
 			const referer = req.headers.get("referer") || "";
-			const url = req.url || "";
-			const isEnglishLocale = referer.includes("/en/") || url.includes("/en/") || (!referer.includes("/ne/") && !url.includes("/ne/"));
+			const preferredLanguage = await resolveRecipientLanguage({
+				email: membership.email,
+				explicitLanguage: (membership as { preferredLanguage?: string }).preferredLanguage,
+				fallbackLocale: referer,
+			});
 
 			// Extract family member names if they exist
 			const familyMemberNames = existingMembership.familyMembers && existingMembership.familyMembers.length > 0 ? existingMembership.familyMembers.map((fm: { firstName?: string; lastName?: string }) => [fm.firstName, fm.lastName].filter(Boolean).join(" ")) : [];
 
-			// Use appropriate email function based on locale
-			if (isEnglishLocale) {
+			// Use single-language approval email matching member preference
+			if (preferredLanguage === "en") {
 				await sendActiveMemberApprovalEmailEnglish({
 					name: fullName,
 					email: membership.email,

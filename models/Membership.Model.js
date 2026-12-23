@@ -72,13 +72,15 @@ const MembershipSchema = new mongoose.Schema({
 	age16PromotionEmailSentAt: { type: Date },
 	lastBirthdayEmailYear: { type: Number },
 	lastBirthdayEmailSentAt: { type: Date },
+	preferredLanguage: { type: String, enum: ["en", "ne"], default: "en" },
 	createdAt: { type: Date, default: Date.now },
 });
 
 if (
 	mongoose.models.Membership &&
 	(!mongoose.models.Membership.schema.path("lastBirthdayEmailYear") ||
-		!mongoose.models.Membership.schema.path("permissionPhotos"))
+		!mongoose.models.Membership.schema.path("permissionPhotos") ||
+		!mongoose.models.Membership.schema.path("preferredLanguage"))
 ) {
 	mongoose.deleteModel("Membership");
 }

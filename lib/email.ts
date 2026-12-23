@@ -1,27 +1,62 @@
 import { Resend } from "resend";
 import QRCode from "qrcode";
 import { addEmailFooter } from "./emailUtils";
-import { BRREG_MINSIDE_URL, buildGeneralMemberWelcomeEmailContent } from "./membership/welcomeEmailContent";
+import { BRREG_MINSIDE_URL } from "./membership/welcomeEmailContent";
 import { buildEventPassQrPayload } from "./eventPass";
 import { buildEventIcs } from "./calendar";
 import { EventMode, getResolvedPlatform, normalizeEventMode, normalizeMeetingLink } from "./eventFormat";
 import { escapeHtml } from "./emailTemplates/renderer";
 import { renderServerEmail } from "./emailTemplates/server";
+import {
+	DEFAULT_CONTACT_RECIPIENT_EMAIL,
+	getContactRecipientByEmail,
+} from "./contactRecipients";
+import {
+	buildLanguagePreferenceFooterHtml,
+	resolveRecipientLanguage,
+	type CommunicationLanguage,
+} from "./communicationLanguage";
 
 // Create Resend client
 const resend = new Resend(process.env.RESEND_API_KEY);
+
+async function appendRecipientFooters(
+	email: string,
+	html: string,
+	language: CommunicationLanguage,
+	includeUnsubscribe = true,
+): Promise<string> {
+	const langFooter = buildLanguagePreferenceFooterHtml(email, language);
+	const baseHtml = langFooter ? `${html}${langFooter}` : html;
+	if (!includeUnsubscribe) return baseHtml;
+	return addEmailFooter(email, baseHtml);
+}
 
 // Contact form email sender
 type sendContactEmail = {
 	name: string;
 	email: string;
 	message: string;
+	recipientEmail?: string;
 };
-export async function sendContactEmail({ name, email, message }: sendContactEmail) {
+export async function sendContactEmail({ name, email, message, recipientEmail }: sendContactEmail) {
+	const recipient = getContactRecipientByEmail(recipientEmail);
+	const targetEmail =
+		recipient?.email || process.env.EMAIL_USER || DEFAULT_CONTACT_RECIPIENT_EMAIL;
+	const recipientLabel = recipient?.defaultLabel || "General Inquiries";
+	const recipientDisplay = `${recipientLabel} (${targetEmail})`;
+	const senderEmail = process.env.EMAIL_USER || DEFAULT_CONTACT_RECIPIENT_EMAIL;
+
 	const safeMessageHtml = escapeHtml(message).replace(/\n/g, "<br/>");
 	const rendered = await renderServerEmail(
 		"contact_form_submission",
-		{ name, email },
+		{
+			name,
+			email,
+			recipientEmail: targetEmail,
+			recipientLabel,
+			recipient: recipientDisplay,
+		},
 		{
 			message_block: `<div style="background:#f9f9f9;padding:16px;border-radius:8px;border:1px solid #eee;">${safeMessageHtml}</div>`,
 		},
@@ -32,8 +67,9 @@ export async function sendContactEmail({ name, email, message }: sendContactEmai
 		const htmlContentWithFooter = await addEmailFooter(email, rendered.html);
 
 		const { error } = await resend.emails.send({
-			from: `"Contact Form" <${process.env.EMAIL_USER!}>`,
-			to: [process.env.EMAIL_USER!],
+			from: `"Contact Form" <${senderEmail}>`,
+			to: [targetEmail],
+			replyTo: email,
 			subject: rendered.subject,
 			text: rendered.text,
 			html: htmlContentWithFooter,
@@ -44,7 +80,7 @@ export async function sendContactEmail({ name, email, message }: sendContactEmai
 			throw new Error("Failed to send contact form email");
 		}
 
-		console.log("Contact form email sent");
+		console.log(`Contact form email sent to ${targetEmail}`);
 	} catch (error) {
 		console.error("Error sending contact form email:", error);
 		throw new Error("Failed to send contact form email");
@@ -57,9 +93,22 @@ type sendGeneralMemberWelcomeEmail = {
 	email: string;
 	membershipId: string;
 	familyMembers?: string[];
+	preferredLanguage?: CommunicationLanguage;
 };
-export async function sendGeneralMemberWelcomeEmail({ name, email, membershipId, familyMembers }: sendGeneralMemberWelcomeEmail) {
-	return sendGeneralMemberWelcomeEmailNepali({ name, email, membershipId, familyMembers });
+export async function sendGeneralMemberWelcomeEmail({
+	name,
+	email,
+	membershipId,
+	familyMembers,
+	preferredLanguage,
+}: sendGeneralMemberWelcomeEmail) {
+	return sendGeneralMemberWelcomeEmailNepali({
+		name,
+		email,
+		membershipId,
+		familyMembers,
+		preferredLanguage,
+	});
 }
 
 // Children Member welcome email (under 15)
@@ -67,11 +116,24 @@ type sendChildrenMemberWelcomeEmail = {
 	name: string;
 	email: string;
 	membershipId: string;
+	preferredLanguage?: CommunicationLanguage;
 };
 
-export async function sendChildrenMemberWelcomeEmail({ name, email, membershipId }: sendChildrenMemberWelcomeEmail) {
-	const rendered = await renderServerEmail("children_member_welcome", { name, membershipId });
-	const htmlContentWithFooter = await addEmailFooter(email, rendered.html);
+export async function sendChildrenMemberWelcomeEmail({
+	name,
+	email,
+	membershipId,
+	preferredLanguage,
+}: sendChildrenMemberWelcomeEmail) {
+	const language = await resolveRecipientLanguage({ email, explicitLanguage: preferredLanguage });
+	const rendered = await renderServerEmail(
+		"children_member_welcome",
+		{ name, membershipId },
+		{},
+		{},
+		{ language },
+	);
+	const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, language);
 
 	const { error } = await resend.emails.send({
 		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
@@ -95,11 +157,21 @@ type sendAge15PromotionEmail = {
 	promotedTo: "Active" | "General";
 	setupToken?: string;
 	requiresEmailSetup?: boolean;
+	preferredLanguage?: CommunicationLanguage;
 };
 
-export async function sendAge15PromotionEmail({ name, email, membershipId, promotedTo, setupToken, requiresEmailSetup = false }: sendAge15PromotionEmail) {
+export async function sendAge15PromotionEmail({
+	name,
+	email,
+	membershipId,
+	promotedTo,
+	setupToken,
+	requiresEmailSetup = false,
+	preferredLanguage,
+}: sendAge15PromotionEmail) {
+	const language = await resolveRecipientLanguage({ email, explicitLanguage: preferredLanguage });
 	const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
-	const setupUrl = setupToken ? `${baseUrl}/en/set-password?token=${setupToken}` : "";
+	const setupUrl = setupToken ? `${baseUrl}/${language}/set-password?token=${setupToken}` : "";
 	const isActive = promotedTo === "Active" && Boolean(setupUrl);
 
 	const emailPromptText = requiresEmailSetup
@@ -107,18 +179,30 @@ export async function sendAge15PromotionEmail({ name, email, membershipId, promo
 		: "Please set your password (and verify your personal email if needed) to access your member portal.";
 
 	const rendered = isActive
-		? await renderServerEmail("age_15_promotion_active", {
-				name,
-				membershipId,
-				emailPromptText,
-				setupUrl,
-			})
-		: await renderServerEmail("age_15_promotion_general", {
-				name,
-				membershipId,
-			});
+		? await renderServerEmail(
+				"age_15_promotion_active",
+				{
+					name,
+					membershipId,
+					emailPromptText,
+					setupUrl,
+				},
+				{},
+				{},
+				{ language },
+			)
+		: await renderServerEmail(
+				"age_15_promotion_general",
+				{
+					name,
+					membershipId,
+				},
+				{},
+				{},
+				{ language },
+			);
 
-	const htmlWithFooter = await addEmailFooter(email, rendered.html);
+	const htmlWithFooter = await appendRecipientFooters(email, rendered.html, language);
 
 	const { error } = await resend.emails.send({
 		from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
@@ -134,14 +218,22 @@ export async function sendAge15PromotionEmail({ name, email, membershipId, promo
 	}
 }
 
-// Bilingual (Devanagari Nepali + English) General Member welcome email (sent immediately on form submission)
+// Single-language (English OR Nepali based on member preference) General Member welcome email
 type sendGeneralMemberWelcomeEmailNepali = {
 	name: string;
 	email: string;
 	membershipId: string;
 	familyMembers?: string[];
+	preferredLanguage?: CommunicationLanguage;
 };
-export async function sendGeneralMemberWelcomeEmailNepali({ name, email, membershipId, familyMembers }: sendGeneralMemberWelcomeEmailNepali) {
+export async function sendGeneralMemberWelcomeEmailNepali({
+	name,
+	email,
+	membershipId,
+	familyMembers,
+	preferredLanguage,
+}: sendGeneralMemberWelcomeEmailNepali) {
+	const language = await resolveRecipientLanguage({ email, explicitLanguage: preferredLanguage });
 	const cleanFamilyMembers = (familyMembers || []).map((m) => m.trim()).filter(Boolean);
 	const resolvedBaseUrl = (process.env.NEXTAUTH_URL || "https://nepalihindu.no").replace(/\/$/, "");
 	const cancellationPdfUrl = `${resolvedBaseUrl}/utmeldingsblankett-juli2006.pdf`;
@@ -167,21 +259,17 @@ export async function sendGeneralMemberWelcomeEmailNepali({ name, email, members
 			nepali_family_block: cleanFamilyMembers.length > 0 ? `परिवारका सदस्यहरू दर्ता: ${cleanFamilyMembers.join(", ")}` : "",
 			english_family_block: cleanFamilyMembers.length > 0 ? `Family Members Registered: ${cleanFamilyMembers.join(", ")}` : "",
 		},
+		{ language },
 	);
 
-	// Preserve exact legacy output when template has not been customized in admin dashboard
-	const finalContent = rendered.isCustomized
-		? rendered
-		: buildGeneralMemberWelcomeEmailContent({ name, membershipId, familyMembers });
-
 	try {
-		const htmlContentWithFooter = await addEmailFooter(email, finalContent.html);
+		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, language);
 
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
 			to: [email],
-			subject: finalContent.subject,
-			text: finalContent.text,
+			subject: rendered.subject,
+			text: rendered.text,
 			html: htmlContentWithFooter,
 		});
 
@@ -190,7 +278,7 @@ export async function sendGeneralMemberWelcomeEmailNepali({ name, email, members
 			throw new Error("Failed to send General Member welcome email");
 		}
 
-		console.log("Bilingual General Member welcome email sent to:", email);
+		console.log(`General Member welcome email (${language}) sent to:`, email);
 	} catch (error) {
 		console.error("Error sending General Member welcome email:", error);
 		throw new Error("Failed to send General Member welcome email");
@@ -223,10 +311,11 @@ export async function sendActiveMemberApprovalEmailEnglish({ name, email, setupT
 		{
 			family_members_block: cleanFamily.length > 0 ? `Family Members Registered: ${cleanFamily.join(", ")}` : "",
 		},
+		{ language: "en" },
 	);
 
 	try {
-		const htmlContentWithFooter = await addEmailFooter(email, rendered.html);
+		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, "en");
 
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
@@ -275,10 +364,11 @@ export async function sendActiveMemberApprovalEmail({ name, email, setupToken, f
 		{
 			family_members_block: cleanFamily.length > 0 ? `परिवारका सदस्यहरू दर्ता: ${cleanFamily.join(", ")}` : "",
 		},
+		{ language: "ne" },
 	);
 
 	try {
-		const htmlContentWithFooter = await addEmailFooter(email, rendered.html);
+		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, "ne");
 
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
@@ -362,7 +452,14 @@ type sendMembershipLookupVerificationEmail = {
 };
 
 export async function sendMembershipLookupVerificationEmail({ name, email, verificationCode }: sendMembershipLookupVerificationEmail) {
-	const rendered = await renderServerEmail("membership_lookup_verification", { name, verificationCode });
+	const language = await resolveRecipientLanguage({ email });
+	const rendered = await renderServerEmail(
+		"membership_lookup_verification",
+		{ name, verificationCode },
+		{},
+		{},
+		{ language },
+	);
 
 	try {
 		const { error } = await resend.emails.send({
@@ -436,12 +533,15 @@ export async function sendDonationThankYouEmail({ name, email, amount, currency 
 		.filter(Boolean)
 		.join("\n");
 
+	const language = await resolveRecipientLanguage({ email });
 	const rendered = await renderServerEmail(
 		"donation_thank_you",
 		{ name, amount, currency, formattedDate, transactionId, contactEmail },
 		{ donation_details_block: detailsHtml },
 		{ donation_details_block: detailsText },
+		{ language },
 	);
+	const htmlWithFooter = await appendRecipientFooters(email, rendered.html, language, false);
 
 	try {
 		const { error } = await resend.emails.send({
@@ -449,7 +549,7 @@ export async function sendDonationThankYouEmail({ name, email, amount, currency 
 			to: [email],
 			subject: rendered.subject,
 			text: rendered.text,
-			html: rendered.html,
+			html: htmlWithFooter,
 		});
 
 		if (error) {
@@ -581,28 +681,34 @@ export async function sendVerificationFollowupEmail({ name, email, personalNumbe
 		)
 		.join("");
 
+	const language = await resolveRecipientLanguage({ email });
 	const rendered = await renderServerEmail(
 		"brreg_verification_followup",
 		{ name, brregMinsideUrl, cancellationPdfUrl },
 		{
 			members_list_block: `<div class="warning-box">
-	<h3 style="margin: 0 0 10px 0; color: #b45309;">⚠️ BRREG बाट अस्वीकृत / Flagged by BRREG</h3>
+	<h3 style="margin: 0 0 10px 0; color: #b45309;">${language === "ne" ? "⚠️ BRREG बाट अस्वीकृत" : "⚠️ Flagged by BRREG"}</h3>
 	<ul style="margin: 0; padding-left: 20px;">${membersHtmlBlock}</ul>
 </div>`,
 			child_phone_notice_block: hasChildMember
-				? `<li style="margin: 8px 0;">बालबालिका कुन संस्थामा आबद्ध छन् भनेर बुझ्न (For children under 15, Minside only shows adults — call BRREG): <strong>+47 75 00 75 00</strong> (Mon–Fri 09:00–12:00)</li>`
+				? language === "ne"
+					? `<li style="margin: 8px 0;">बालबालिका कुन संस्थामा आबद्ध छन् भनेर बुझ्न BRREG मा फोन गर्नुहोस्: <strong>+47 75 00 75 00</strong> (Mon–Fri 09:00–12:00)</li>`
+					: `<li style="margin: 8px 0;">For children under 15, Minside only shows adults — call BRREG: <strong>+47 75 00 75 00</strong> (Mon–Fri 09:00–12:00)</li>`
 				: "",
 		},
 		{
 			members_list_block: membersTextBlock,
 			child_phone_notice_block: hasChildMember
-				? "• बालबालिकाको सदस्यता जाँच गर्न BRREG मा फोन गर्नुहोस् / For children under 15, call BRREG: +47 75 00 75 00 (Mon–Fri 09:00–12:00)"
+				? language === "ne"
+					? "• बालबालिकाको सदस्यता जाँच गर्न BRREG मा फोन गर्नुहोस्: +47 75 00 75 00 (Mon–Fri 09:00–12:00)"
+					: "• For children under 15, call BRREG: +47 75 00 75 00 (Mon–Fri 09:00–12:00)"
 				: "",
 		},
+		{ language },
 	);
 
 	try {
-		const htmlContentWithFooter = await addEmailFooter(email, rendered.html);
+		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, language);
 
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
@@ -633,10 +739,10 @@ type sendBRREGVerificationApprovalEmail = {
 
 export async function sendBRREGVerificationApprovalEmail({ name, email, setupToken }: sendBRREGVerificationApprovalEmail) {
 	const setupUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/ne/set-password?token=${setupToken}`;
-	const rendered = await renderServerEmail("brreg_verification_approval", { name, setupUrl });
+	const rendered = await renderServerEmail("brreg_verification_approval", { name, setupUrl }, {}, {}, { language: "ne" });
 
 	try {
-		const htmlContentWithFooter = await addEmailFooter(email, rendered.html);
+		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, "ne");
 
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER || "post@nepalihindu.no"}>`,
@@ -708,13 +814,18 @@ export async function sendWelcomeEmail({ name, email, setupToken, familyMembers 
 }
 
 // Newsletter subscription thank you email
-export async function sendSubscriptionThankYouEmail(email: string) {
+export async function sendSubscriptionThankYouEmail(email: string, preferredLanguage?: CommunicationLanguage) {
+	const language = await resolveRecipientLanguage({ email, explicitLanguage: preferredLanguage });
 	const websiteUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
 	const contactEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
-	const rendered = await renderServerEmail("newsletter_subscription_thank_you", {
-		websiteUrl,
-		contactEmail,
-	});
+	const rendered = await renderServerEmail(
+		"newsletter_subscription_thank_you",
+		{ websiteUrl, contactEmail },
+		{},
+		{},
+		{ language },
+	);
+	const htmlWithFooter = await appendRecipientFooters(email, rendered.html, language, false);
 
 	try {
 		const { error } = await resend.emails.send({
@@ -722,7 +833,7 @@ export async function sendSubscriptionThankYouEmail(email: string) {
 			to: [email],
 			subject: rendered.subject,
 			text: rendered.text,
-			html: rendered.html,
+			html: htmlWithFooter,
 		});
 
 		if (error) {
@@ -744,11 +855,18 @@ type sendEmailVerificationEmail = {
 	verificationToken: string;
 };
 export async function sendEmailVerificationEmail({ name, email, verificationToken }: sendEmailVerificationEmail) {
-	const verificationUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/en/verify-email?token=${verificationToken}`;
-	const rendered = await renderServerEmail("email_change_verification", { name, verificationUrl });
+	const language = await resolveRecipientLanguage({ email });
+	const verificationUrl = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/${language}/verify-email?token=${verificationToken}`;
+	const rendered = await renderServerEmail(
+		"email_change_verification",
+		{ name, verificationUrl },
+		{},
+		{},
+		{ language },
+	);
 
 	try {
-		const htmlContentWithFooter = await addEmailFooter(email, rendered.html);
+		const htmlContentWithFooter = await appendRecipientFooters(email, rendered.html, language);
 
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${process.env.EMAIL_USER!}>`,
@@ -778,7 +896,15 @@ type sendPasswordResetEmail = {
 	userType: string;
 };
 export async function sendPasswordResetEmail({ name, email, resetUrl, userType }: sendPasswordResetEmail) {
-	const rendered = await renderServerEmail("password_reset", { name, resetUrl, userType });
+	const language = await resolveRecipientLanguage({ email });
+	const rendered = await renderServerEmail(
+		"password_reset",
+		{ name, resetUrl, userType },
+		{},
+		{},
+		{ language },
+	);
+	const htmlWithFooter = await appendRecipientFooters(email, rendered.html, language, false);
 
 	try {
 		const { error } = await resend.emails.send({
@@ -786,7 +912,7 @@ export async function sendPasswordResetEmail({ name, email, resetUrl, userType }
 			to: [email],
 			subject: rendered.subject,
 			text: rendered.text,
-			html: rendered.html,
+			html: htmlWithFooter,
 		});
 
 		if (error) {
@@ -809,7 +935,9 @@ type sendBirthdayWishEmail = {
 };
 
 export async function sendBirthdayWishEmail({ name, email, age }: sendBirthdayWishEmail) {
-	const rendered = await renderServerEmail("birthday_wish", { name, age });
+	const language = await resolveRecipientLanguage({ email });
+	const rendered = await renderServerEmail("birthday_wish", { name, age }, {}, {}, { language });
+	const htmlWithFooter = await appendRecipientFooters(email, rendered.html, language, false);
 
 	try {
 		const { error } = await resend.emails.send({
@@ -817,7 +945,7 @@ export async function sendBirthdayWishEmail({ name, email, age }: sendBirthdayWi
 			to: [email],
 			subject: rendered.subject,
 			text: rendered.text,
-			html: rendered.html,
+			html: htmlWithFooter,
 		});
 
 		if (error) {
@@ -885,6 +1013,7 @@ export async function sendDemoBookingUserEmail(payload: DemoBookingEmailPayload)
 	${payload.gotraOrNotes ? `<tr><td style="padding:9px 0;border-top:1px solid #f3f4f6;color:#6b7280;">Sankalpa / Notes</td><td style="padding:9px 0;border-top:1px solid #f3f4f6;font-weight:600;color:#111827;">${escapeHtml(payload.gotraOrNotes)}</td></tr>` : ""}
 </table>`;
 
+	const language = await resolveRecipientLanguage({ email: payload.customerEmail });
 	const rendered = await renderServerEmail(
 		"demo_booking_user",
 		{
@@ -900,6 +1029,7 @@ export async function sendDemoBookingUserEmail(payload: DemoBookingEmailPayload)
 		{
 			pin_card_block: `One-Time 6-Digit Gate Keybox PIN (Demo): ${payload.pinCode}`,
 		},
+		{ language },
 	);
 
 	const { error } = await resend.emails.send({
@@ -1009,6 +1139,7 @@ export async function sendPujariDecisionEmails(payload: PujariDecisionEmailPaylo
 
 	if (payload.customerEmail) {
 		try {
+			const userLanguage = await resolveRecipientLanguage({ email: payload.customerEmail });
 			const renderedUser = await renderServerEmail(
 				"pujari_decision_user",
 				{
@@ -1022,6 +1153,8 @@ export async function sendPujariDecisionEmails(payload: PujariDecisionEmailPaylo
 					followUpText,
 				},
 				{ decision_notices_block: userNoticesHtml },
+				{},
+				{ language: userLanguage },
 			);
 			const { error } = await resend.emails.send({
 				from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
@@ -1084,11 +1217,18 @@ export async function sendPujariRoleAssignedEmail(params: { name: string; email:
 	const actionUrl = params.setupToken ? `${baseUrl}/en/set-password?token=${params.setupToken}` : `${baseUrl}/en/login`;
 	const ctaLabel = params.setupToken ? "Set Your Password & Open Dashboard" : "Log In to Member Dashboard";
 
-	const rendered = await renderServerEmail("pujari_role_assigned", {
-		name: params.name,
-		actionUrl,
-		ctaLabel,
-	});
+	const pujariLanguage = await resolveRecipientLanguage({ email: params.email });
+	const rendered = await renderServerEmail(
+		"pujari_role_assigned",
+		{
+			name: params.name,
+			actionUrl,
+			ctaLabel,
+		},
+		{},
+		{},
+		{ language: pujariLanguage },
+	);
 
 	const { error } = await resend.emails.send({
 		from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
@@ -1139,6 +1279,7 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 
 	if (payload.customerEmail) {
 		try {
+			const cancelUserLang = await resolveRecipientLanguage({ email: payload.customerEmail });
 			const renderedUser = await renderServerEmail(
 				"booking_cancelled_user",
 				{
@@ -1161,6 +1302,8 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 						? `<p style="font-size:13px;color:#4b5563;"><strong>Reason provided:</strong> ${escapeHtml(payload.reason)}</p>`
 						: "",
 				},
+				{},
+				{ language: cancelUserLang },
 			);
 
 			const { error } = await resend.emails.send({
@@ -1222,6 +1365,7 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 		if (!cleanEmail || seenEmails.has(cleanEmail)) continue;
 		seenEmails.add(cleanEmail);
 		try {
+			const pujariCancelLang = await resolveRecipientLanguage({ email: cleanEmail });
 			const renderedPujari = await renderServerEmail(
 				"booking_cancelled_pujari",
 				{
@@ -1235,6 +1379,8 @@ export async function sendBookingCancelledEmails(payload: BookingCancelledEmailP
 				{
 					reason_block: payload.reason ? `<p><strong>Reason:</strong> ${escapeHtml(payload.reason)}</p>` : "",
 				},
+				{},
+				{ language: pujariCancelLang },
 			);
 
 			const { error } = await resend.emails.send({
@@ -1404,6 +1550,7 @@ export async function sendEventRegistrationConfirmationEmail(payload: EventRegis
 			? `Keep this email handy—use the QR code if attending in person, or the link above to join online.${icsContent ? " A calendar invite (.ics) is attached." : ""}`
 			: `Keep this email handy when arriving at the venue. Your QR code is also attached as a PNG image.${icsContent ? " A calendar invite (.ics) is attached." : ""}`;
 
+	const eventLang = await resolveRecipientLanguage({ email: payload.email });
 	const rendered = await renderServerEmail(
 		"event_registration_confirmation",
 		{
@@ -1423,6 +1570,7 @@ export async function sendEventRegistrationConfirmationEmail(payload: EventRegis
 			online_meeting_block: safeMeetingLink ? `Join Online Meeting: ${safeMeetingLink}` : "",
 			qr_pass_block: `Registration ID: ${payload.registrationId}`,
 		},
+		{ language: eventLang },
 	);
 
 	const attachments: Array<{
@@ -1485,12 +1633,19 @@ export async function sendElectionOtpEmail({
 }): Promise<boolean> {
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 	const actionLabel = purpose === "nominate" ? "Candidate Self-Nomination" : "Secret Ballot Voting";
-	const rendered = await renderServerEmail("election_otp", {
-		memberName,
-		electionTitle,
-		actionLabel,
-		code,
-	});
+	const otpLang = await resolveRecipientLanguage({ email });
+	const rendered = await renderServerEmail(
+		"election_otp",
+		{
+			memberName,
+			electionTitle,
+			actionLabel,
+			code,
+		},
+		{},
+		{},
+		{ language: otpLang },
+	);
 
 	try {
 		const { error } = await resend.emails.send({
@@ -1538,6 +1693,7 @@ export async function sendElectionPhaseNotificationEmail({
 				? "election_phase_voting"
 				: "election_phase_results_published";
 
+	const phaseLang = await resolveRecipientLanguage({ email });
 	const rendered = await renderServerEmail(
 		templateKey,
 		{
@@ -1555,6 +1711,7 @@ export async function sendElectionPhaseNotificationEmail({
 		{
 			deadline_block: deadlineText ? `Schedule: ${deadlineText}` : "",
 		},
+		{ language: phaseLang },
 	);
 
 	try {

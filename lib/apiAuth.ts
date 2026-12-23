@@ -146,3 +146,42 @@ export async function requireAdminOrExecutive() {
 
 	return { session, response: null };
 }
+
+/**
+ * Allows any authenticated dashboard staff member (admin, post, treasurer, web_update)
+ * or approved Executive member, and returns their normalized session email.
+ * Used by /api/inbox/* so every mailbox stays strictly scoped to session.user.email.
+ */
+export async function requireInboxAccess() {
+	const session = await getServerSession(authOptions);
+	const email = session?.user?.email?.trim().toLowerCase() || "";
+
+	if (!session?.user || !email) {
+		return {
+			session,
+			email: "",
+			response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+		};
+	}
+
+	if (isDashboardStaff(session.user.role)) {
+		return { session, email, response: null };
+	}
+
+	await connectDB();
+	const membership = await Membership.findOne({
+		email: { $regex: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+		membershipStatus: "approved",
+		membershipType: "Executive",
+	}).select("_id");
+
+	if (!membership) {
+		return {
+			session,
+			email: "",
+			response: NextResponse.json({ error: "Unauthorized. Dashboard access required." }, { status: 403 }),
+		};
+	}
+
+	return { session, email, response: null };
+}

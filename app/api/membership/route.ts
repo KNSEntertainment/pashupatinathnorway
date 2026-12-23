@@ -13,6 +13,10 @@ import {
 	validatePersonalNumberUniqueness,
 } from "@/lib/membership";
 import {
+	localeToCommunicationLanguage,
+	normalizeCommunicationLanguage,
+} from "@/lib/communicationLanguage";
+import {
 	addSubscriberIfNotExists,
 	createChildMembershipsForParent,
 	FamilyMemberPayload,
@@ -265,6 +269,10 @@ export async function POST(req: NextRequest) {
 		const mainMembershipId = await generateMembershipId();
 		const nowIso = new Date().toISOString();
 
+		const preferredLanguage =
+			normalizeCommunicationLanguage(mainApplicantData.preferredLanguage) ||
+			localeToCommunicationLanguage(req.headers.get("referer") || "");
+
 		// Create membership for main applicant with single-source-of-truth type & status
 		const mainMembershipData: Record<string, unknown> = {
 			...mainApplicantData,
@@ -272,6 +280,7 @@ export async function POST(req: NextRequest) {
 			membershipId: mainMembershipId,
 			membershipType: initialResolution.membershipType,
 			membershipStatus: initialResolution.membershipStatus,
+			preferredLanguage,
 		};
 
 		if (initialResolution.setGeneralMemberSince) {

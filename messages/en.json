@@ -86,6 +86,8 @@
 		"subtitle": "We'd love to hear from you!",
 		"description": "Fill out the form below and we'll respond as soon as possible.",
 		"form": {
+			"recipient": "Send To",
+			"recipient_placeholder": "Select a department",
 			"name": "Name",
 			"email": "Email",
 			"message": "Message",
@@ -95,13 +97,21 @@
 			"sending": "Sending...",
 			"send": "Send Message"
 		},
+		"recipients": {
+			"post": "General Inquiries",
+			"leder": "Chairperson / President",
+			"regnskap": "Accounting & Donations",
+			"valg": "Election Committee",
+			"varsel": "Reporting & Notifications"
+		},
 		"success": "Your message has been sent! We will get back to you soon.",
 		"error": "Failed to send message.",
 		"info": {
 			"title": "Contact Information",
 			"address": "Visiting Address",
 			"phone": "Phone Numbers",
-			"email": "Email"
+			"email": "Email",
+			"emails": "Direct Email Addresses"
 		}
 	},
 	"notices": {
@@ -842,6 +852,8 @@
 		"subtitle": "Experience sacred Hindu ceremonies and traditional rituals that connect us to our spiritual heritage"
 	},
 	"publication": {
+		"title": "Publications",
+		"subtitle": "Pashupatinath Norway Temple's knowledge bank gathers research, articles, educational materials and public resources about Hinduism, Nepali culture, religious traditions and faith communities in Norway. Its aim is to make knowledge accessible, increase understanding and promote dialogue across religions, cultures and generations. The collection is open to everyone, including members, teachers, students and researchers.",
 		"annual_reports": "Annual Reports",
 		"annual_reports_subtitle": "Access our comprehensive collection of annual reports, including financial statements, activity summaries, membership statistics, and audit reports.",
 		"search_placeholder": "Search reports by title or description...",

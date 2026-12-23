@@ -66,10 +66,10 @@ export async function GET(request: NextRequest) {
       ];
     }
     
-    // Fetch publications from database
+    // Fetch publications from database (latest publishedDate first, then newest createdAt)
     const publications = await Publication.find(query)
       .populate('createdBy', 'name email')
-      .sort({ createdAt: -1 })
+      .sort({ publishedDate: -1, createdAt: -1 })
       .lean();
     
     // Transform the data to match the expected format

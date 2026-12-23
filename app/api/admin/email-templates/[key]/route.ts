@@ -12,6 +12,11 @@ import {
 	sanitizeEmailBodyHtml,
 } from "@/lib/emailTemplates/renderer";
 import { getEmailTemplateOverride, invalidateEmailTemplateCache } from "@/lib/emailTemplates/server";
+import type { EmailTemplateLanguage } from "@/lib/emailTemplates/types";
+
+function parseLanguage(value: unknown): EmailTemplateLanguage {
+	return value === "ne" ? "ne" : "en";
+}
 
 async function writeAuditLog({
 	action,
@@ -43,7 +48,7 @@ async function writeAuditLog({
 }
 
 export async function GET(
-	_req: Request,
+	req: Request,
 	context: { params: Promise<{ key: string }> },
 ) {
 	const { response } = await requireMembershipAdmin();
@@ -55,11 +60,14 @@ export async function GET(
 		return NextResponse.json({ error: "Email template not found" }, { status: 404 });
 	}
 
+	const url = new URL(req.url);
+	const language = parseLanguage(url.searchParams.get("language"));
+
 	try {
-		const override = await getEmailTemplateOverride(key);
-		const resolved = resolveTemplateWithOverride(definition, override);
-		const preview = renderSamplePreview(definition, resolved);
-		return NextResponse.json({ definition, resolved, preview });
+		const override = await getEmailTemplateOverride(key, language);
+		const resolved = resolveTemplateWithOverride(definition, override, language);
+		const preview = renderSamplePreview(definition, resolved, language);
+		return NextResponse.json({ definition, resolved, preview, language });
 	} catch (error) {
 		console.error("[AdminEmailTemplates GET/:key] Error:", error);
 		return NextResponse.json({ error: "Failed to load email template" }, { status: 500 });
@@ -81,6 +89,7 @@ export async function PUT(
 
 	try {
 		const body = (await req.json()) as Record<string, unknown>;
+		const language = parseLanguage(body.language);
 		const subject = typeof body.subject === "string" ? body.subject.trim() : "";
 		const headerTitle = typeof body.headerTitle === "string" ? body.headerTitle.trim() : "";
 		const headerSubtitle = typeof body.headerSubtitle === "string" ? body.headerSubtitle.trim() : "";
@@ -108,10 +117,11 @@ export async function PUT(
 
 		await connectDB();
 		const updated = await EmailTemplate.findOneAndUpdate(
-			{ key },
+			{ key, language },
 			{
 				$set: {
 					key,
+					language,
 					subject,
 					headerTitle,
 					headerSubtitle,
@@ -130,44 +140,50 @@ export async function PUT(
 			{ upsert: true, new: true, lean: true },
 		);
 
-		invalidateEmailTemplateCache(key);
+		invalidateEmailTemplateCache(key, language);
 
 		if (session?.user) {
 			await writeAuditLog({
 				action: "update_email_template",
 				sessionUser: session.user,
-				summary: `Updated email template "${definition.name}" (${key})`,
+				summary: `Updated email template "${definition.name}" (${key}, ${language.toUpperCase()})`,
 			});
 		}
 
 		const overrideObj = updated as Record<string, unknown>;
-		const resolved = resolveTemplateWithOverride(definition, {
-			key,
-			subject,
-			headerTitle,
-			headerSubtitle,
-			headerBadge,
-			headerBackground,
-			bodyHtml,
-			footerText,
-			isActive: true,
-			updatedAt:
-				overrideObj?.updatedAt instanceof Date
-					? overrideObj.updatedAt.toISOString()
-					: new Date().toISOString(),
-			updatedBy: {
-				id: session?.user?.id || "",
-				name: session?.user?.name || "",
-				email: session?.user?.email || "",
+		const resolved = resolveTemplateWithOverride(
+			definition,
+			{
+				key,
+				language,
+				subject,
+				headerTitle,
+				headerSubtitle,
+				headerBadge,
+				headerBackground,
+				bodyHtml,
+				footerText,
+				isActive: true,
+				updatedAt:
+					overrideObj?.updatedAt instanceof Date
+						? overrideObj.updatedAt.toISOString()
+						: new Date().toISOString(),
+				updatedBy: {
+					id: session?.user?.id || "",
+					name: session?.user?.name || "",
+					email: session?.user?.email || "",
+				},
 			},
-		});
-		const preview = renderSamplePreview(definition, resolved);
+			language,
+		);
+		const preview = renderSamplePreview(definition, resolved, language);
 
 		return NextResponse.json({
 			success: true,
 			definition,
 			resolved,
 			preview,
+			language,
 		});
 	} catch (error) {
 		console.error("[AdminEmailTemplates PUT/:key] Error:", error);
@@ -176,7 +192,7 @@ export async function PUT(
 }
 
 export async function DELETE(
-	_req: Request,
+	req: Request,
 	context: { params: Promise<{ key: string }> },
 ) {
 	const { session, response } = await requireMembershipAdmin();
@@ -188,27 +204,31 @@ export async function DELETE(
 		return NextResponse.json({ error: "Email template not found" }, { status: 404 });
 	}
 
+	const url = new URL(req.url);
+	const language = parseLanguage(url.searchParams.get("language"));
+
 	try {
 		await connectDB();
-		await EmailTemplate.deleteOne({ key });
-		invalidateEmailTemplateCache(key);
+		await EmailTemplate.deleteOne({ key, language });
+		invalidateEmailTemplateCache(key, language);
 
 		if (session?.user) {
 			await writeAuditLog({
 				action: "reset_email_template",
 				sessionUser: session.user,
-				summary: `Reset email template "${definition.name}" (${key}) to default`,
+				summary: `Reset email template "${definition.name}" (${key}, ${language.toUpperCase()}) to default`,
 			});
 		}
 
-		const resolved = resolveTemplateWithOverride(definition, null);
-		const preview = renderSamplePreview(definition, resolved);
+		const resolved = resolveTemplateWithOverride(definition, null, language);
+		const preview = renderSamplePreview(definition, resolved, language);
 
 		return NextResponse.json({
 			success: true,
 			definition,
 			resolved,
 			preview,
+			language,
 		});
 	} catch (error) {
 		console.error("[AdminEmailTemplates DELETE/:key] Error:", error);

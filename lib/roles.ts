@@ -181,13 +181,13 @@ const TREASURER_ALLOWED_ITEM_IDS = new Set([
 	"booking-management",
 	"pujaris",
 	"bookings",
+	"inbox",
 	"broadcast",
-	"contactmessages",
 	"notices",
 	"subscribers",
 ]);
 
-const WEB_UPDATE_ALLOWED_CATEGORY_IDS = new Set(["content", "events", "system"]);
+const WEB_UPDATE_ALLOWED_CATEGORY_IDS = new Set(["content", "events", "communication", "system"]);
 const WEB_UPDATE_ALLOWED_ITEM_IDS = new Set([
 	"hero",
 	"about-us",
@@ -200,6 +200,7 @@ const WEB_UPDATE_ALLOWED_ITEM_IDS = new Set([
 	"festivals",
 	"rituals",
 	"causes",
+	"inbox",
 	"settings",
 ]);
 
@@ -270,8 +271,8 @@ const TREASURER_ALLOWED_DASHBOARD_PREFIXES = [
 	"/dashboard/booking-management",
 	"/dashboard/pujaris",
 	"/dashboard/bookings",
+	"/dashboard/inbox",
 	"/dashboard/broadcast",
-	"/dashboard/contactmessages",
 	"/dashboard/notices",
 	"/dashboard/subscribers",
 ];
@@ -288,6 +289,7 @@ const WEB_UPDATE_ALLOWED_DASHBOARD_PREFIXES = [
 	"/dashboard/festivals",
 	"/dashboard/rituals",
 	"/dashboard/causes",
+	"/dashboard/inbox",
 	"/dashboard/settings",
 ];
 

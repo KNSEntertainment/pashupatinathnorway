@@ -4,6 +4,7 @@ import Membership from "@/models/Membership.Model";
 import AuditLog from "@/models/AuditLog.Model";
 import { requireMembershipAdmin } from "@/lib/apiAuth";
 import { sendActiveMemberApprovalEmailEnglish, sendBRREGVerificationApprovalEmail } from "@/lib/email";
+import { normalizeCommunicationLanguage, resolveRecipientLanguage } from "@/lib/communicationLanguage";
 import { createPasswordSetupToken, isLoginEligibleType } from "@/lib/membership";
 
 const DELAY_BETWEEN_EMAILS_MS = 600;
@@ -64,7 +65,10 @@ export async function POST(request: NextRequest) {
 			Number.isInteger(rawBatchSize) && rawBatchSize > 0
 				? Math.min(rawBatchSize, MAX_BATCH_SIZE)
 				: DEFAULT_BATCH_SIZE;
-		const language: "ne" | "en" = body?.language === "en" ? "en" : "ne";
+		const explicitLanguage =
+			body?.language === "auto" || !body?.language
+				? null
+				: normalizeCommunicationLanguage(body.language);
 		const memberIds: string[] = Array.isArray(body?.memberIds)
 			? body.memberIds.map((id: unknown) => String(id))
 			: [];
@@ -79,7 +83,7 @@ export async function POST(request: NextRequest) {
 		}
 
 		const candidates = await Membership.find(query)
-			.select("firstName middleName lastName email membershipType membershipStatus")
+			.select("firstName middleName lastName email membershipType membershipStatus preferredLanguage")
 			.sort({ createdAt: 1 })
 			.limit(batchSize);
 
@@ -122,7 +126,11 @@ export async function POST(request: NextRequest) {
 				);
 
 				const fullName = [member.firstName, member.middleName, member.lastName].filter(Boolean).join(" ");
-				if (language === "en") {
+				const memberLanguage = await resolveRecipientLanguage({
+					email: member.email,
+					explicitLanguage: explicitLanguage || member.preferredLanguage,
+				});
+				if (memberLanguage === "en") {
 					await sendActiveMemberApprovalEmailEnglish({
 						name: fullName,
 						email: member.email,

@@ -132,3 +132,40 @@ export function decryptPin(encryptedData: string): string {
     return '';
   }
 }
+
+/**
+ * Encrypts a mailbox password (e.g. Webhuset IMAP/SMTP password) using AES-256-GCM.
+ */
+export function encryptMailboxPassword(password: string): string {
+  if (!password) return '';
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const cipher = crypto.createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
+  cipher.setAAD(Buffer.from('mailbox-credential', 'utf8'));
+  let encrypted = cipher.update(password, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted}`;
+}
+
+/**
+ * Decrypts a mailbox password encrypted by encryptMailboxPassword.
+ */
+export function decryptMailboxPassword(encryptedData: string): string {
+  if (!encryptedData) return '';
+  try {
+    const parts = encryptedData.split(':');
+    if (parts.length !== 3) return '';
+    const iv = Buffer.from(parts[0], 'hex');
+    const tag = Buffer.from(parts[1], 'hex');
+    const encrypted = parts[2];
+    const decipher = crypto.createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
+    decipher.setAAD(Buffer.from('mailbox-credential', 'utf8'));
+    decipher.setAuthTag(tag);
+    let decrypted = decipher.update(encrypted, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch (error) {
+    console.error('Error decrypting mailbox password:', error);
+    return '';
+  }
+}

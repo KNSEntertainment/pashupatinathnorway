@@ -16,6 +16,7 @@ const userSchema = new mongoose.Schema(
 		pendingEmail: { type: String }, // For email change verification
 		emailVerificationToken: { type: String }, // For email change verification
 		emailVerificationTokenExpiry: { type: Date }, // For email change verification
+		preferredLanguage: { type: String, enum: ["en", "ne"], default: "en" },
 	},
 	{
 		timestamps: true,
@@ -27,7 +28,8 @@ const existingRoleEnum = existingUserModel?.schema?.path("role")?.enumValues || 
 if (
 	existingUserModel &&
 	(existingRoleEnum.length !== USER_ROLES.length ||
-		USER_ROLES.some((role) => !existingRoleEnum.includes(role)))
+		USER_ROLES.some((role) => !existingRoleEnum.includes(role)) ||
+		!existingUserModel.schema.path("preferredLanguage"))
 ) {
 	delete mongoose.models.User;
 }

@@ -29,6 +29,25 @@ export const DONATIONS_COMMUNITY_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>If you have any questions about your donation or need additional information, please don't hesitate to contact our admin team.</p>
 <p>With heartfelt gratitude,<br /><strong>Pashupatinath Temple Norway Team</strong></p>`,
 		footerText: "This is an automated receipt. Please keep it for your records. Questions? Contact us at {{contactEmail}}",
+		translations: {
+			ne: {
+				subject: "तपाईंको दानको लागि धन्यवाद! - पशुपतिनाथ नर्वे मन्दिर",
+				headerTitle: "🙏 तपाईंको दानको लागि हार्दिक धन्यवाद!",
+				headerSubtitle: "तपाईंको उदार सहयोगले हाम्रो मन्दिर मिशनलाई साथ दिन्छ",
+				bodyHtml: `<p>आदरणीय <strong>{{name}}</strong> जी,</p>
+<p>पशुपतिनाथ नर्वे मन्दिरमा <strong>{{amount}} {{currency}}</strong> को उदार दान गर्नुभएकोमा हार्दिक धन्यवाद! तपाईंको योगदानले नर्वेमा पहिलो नेपाली हिन्दू मन्दिर निर्माण गर्ने हाम्रो पवित्र मिशनलाई निरन्तरता दिन मद्दत गर्दछ।</p>
+{{donation_details_block}}
+<p><strong>आगामी चरणहरू:</strong></p>
+<ul>
+	<li>लागू भएमा कर रसिद सहित छुट्टै इमेल प्राप्त गर्नुहुनेछ</li>
+	<li>तपाईंको योगदान मन्दिर निर्माण र सामुदायिक कार्यक्रमहरूमा प्रयोग गरिनेछ</li>
+	<li>हाम्रो प्रगति र आगामी कार्यक्रमहरूको अद्यावधिक प्राप्त गर्नुहुनेछ</li>
+</ul>
+<p>यदि तपाईंसँग कुनै प्रश्नहरू छन् भने कृपया हाम्रो प्रशासन टोलीलाई सम्पर्क गर्नुहोस्।</p>
+<p>हार्दिक आभार सहित,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो स्वचालित रसिद हो। कृपया यसलाई रेकर्डका लागि सुरक्षित राख्नुहोस्। सम्पर्क: {{contactEmail}}",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Donor Name", sampleValue: "Suman Karki" },
 			{ key: "amount", label: "Amount", sampleValue: "1000" },
@@ -116,6 +135,24 @@ export const DONATIONS_COMMUNITY_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p><strong>शुभकामना!</strong></p>
 <p style="margin-top: 24px;">सादर,<br /><strong>पशुपतिनाथ मन्दिर नर्वे टोली</strong></p>`,
 		footerText: "यो एक स्वचालित सन्देश हो। कृपया यसमा जवाफ नपठाउनुहोला।",
+		translations: {
+			en: {
+				subject: "Happy Birthday {{name}}! - Pashupatinath Norway Temple",
+				headerTitle: "🎂 Happy Birthday!",
+				headerSubtitle: "May Lord Pashupatinath bless you",
+				bodyHtml: `<p>Dear <strong>{{name}}</strong>,</p>
+<p>On behalf of the entire Pashupatinath Norway Temple family, we wish you a very happy <strong>{{age}}th</strong> birthday!</p>
+<div class="mantra-box">
+	<span class="mantra-sanskrit">ॐ त्वं जीव शतं वर्धमान:।</span>
+	<p style="font-style: italic; color: #555; margin: 5px 0;">"May you live a hundred years in good health and continuous prosperity."</p>
+</div>
+<div class="age-badge">Celebrating {{age}} Years 🎊</div>
+<p style="margin-top:20px;">May Lord Pashupatinath bless your life with joy, peace, good health, and spiritual growth.</p>
+<p>We deeply value your presence as an important member of our temple community.</p>
+<p style="margin-top: 24px;">Warm regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
+				footerText: "This is an automated message. Please do not reply to this email.",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Member Name", sampleValue: "अनिता थापा" },
 			{ key: "age", label: "Age", sampleValue: "35" },
@@ -159,6 +196,24 @@ export const DONATIONS_COMMUNITY_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>We're excited to have you with us on this journey. Together, we can make a meaningful impact!</p>
 <p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong><br /><a href="mailto:{{contactEmail}}" style="color: #667eea;">{{contactEmail}}</a></p>`,
 		footerText: "Pashupatinath Norway Temple · You're receiving this email because you subscribed to our newsletter. Questions? Contact us at {{contactEmail}}",
+		translations: {
+			ne: {
+				subject: "पशुपतिनाथ नर्वे मन्दिरको न्यूजलेटरमा सदस्यता लिनुभएकोमा धन्यवाद!",
+				headerTitle: "सदस्यता लिनुभएकोमा धन्यवाद!",
+				headerSubtitle: "पशुपतिनाथ नर्वे मन्दिर समुदायमा स्वागत छ",
+				bodyHtml: `<p>आदरणीय सदस्य,</p>
+<div class="welcome-box">
+	<h3 style="margin: 0 0 10px 0; color: #10b981;">हाम्रो न्यूजलेटरमा स्वागत छ!</h3>
+	<p style="margin: 0;">पशुपतिनाथ नर्वे मन्दिरको न्यूजलेटरमा जोडिनुभएकोमा हार्दिक धन्यवाद।</p>
+</div>
+<p>अब तपाईंले मन्दिरका समाचार, आगामी कार्यक्रमहरू, र सामुदायिक गतिविधिहरूको जानकारी नियमित रूपमा पाउनुहुनेछ।</p>
+<div style="text-align: center; margin: 26px 0;">
+	<a href="{{websiteUrl}}" class="button" style="background: #667eea;">हाम्रो वेबसाइट हेर्नुहोस्</a>
+</div>
+<p>सादर,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong><br /><a href="mailto:{{contactEmail}}" style="color: #667eea;">{{contactEmail}}</a></p>`,
+				footerText: "पशुपतिनाथ नर्वे मन्दिर · सम्पर्क: {{contactEmail}}",
+			},
+		},
 		variables: [
 			{ key: "websiteUrl", label: "Website URL", sampleValue: "https://nepalihindu.no" },
 			{ key: "contactEmail", label: "Contact Email", sampleValue: "post@nepalihindu.no" },

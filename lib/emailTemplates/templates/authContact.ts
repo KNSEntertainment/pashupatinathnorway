@@ -30,6 +30,23 @@ export const AUTH_CONTACT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>If you did not request this, please ignore this email.</p>
 <p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
 		footerText: "This is an automated email. Please do not reply to this message.",
+		translations: {
+			ne: {
+				subject: "सदस्यता स्थिति प्रमाणीकरण कोड",
+				headerTitle: "सदस्यता स्थिति प्रमाणीकरण",
+				headerSubtitle: "पशुपतिनाथ नर्वे मन्दिर",
+				bodyHtml: `<p>नमस्ते <strong>{{name}}</strong>,</p>
+<p>तपाईंले पशुपतिनाथ नर्वे मन्दिरमा आफ्नो सदस्यता स्थिति जाँच गर्न अनुरोध गर्नुभएको छ।</p>
+<div class="code-box">
+	<p style="margin: 0 0 10px 0; font-weight: bold; color: #333;">तपाईंको प्रमाणीकरण कोड:</p>
+	<div class="code">{{verificationCode}}</div>
+	<p style="color: #666; font-size: 14px; margin: 10px 0 0 0;">⏰ यो कोड २ मिनेटमा समाप्त हुनेछ</p>
+</div>
+<p>कृपया यो कोड कसैसँग साझा नगर्नुहोस्।</p>
+<p>सादर,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ नदिनुहोस्।",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Member Name", sampleValue: "Sita Sharma" },
 			{ key: "verificationCode", label: "Verification Code", sampleValue: "628491" },
@@ -61,6 +78,22 @@ export const AUTH_CONTACT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>If you have any questions, feel free to reach out to us.</p>
 <p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
 		footerText: "This is an automated email. Please do not reply to this message.",
+		translations: {
+			ne: {
+				subject: "आफ्नो नयाँ इमेल ठेगाना प्रमाणित गर्नुहोस् - पशुपतिनाथ नर्वे मन्दिर",
+				headerTitle: "नयाँ इमेल ठेगाना प्रमाणित गर्नुहोस्",
+				headerSubtitle: "पशुपतिनाथ नर्वे मन्दिर",
+				bodyHtml: `<p>नमस्ते <strong>{{name}}</strong>,</p>
+<p>तपाईंले पशुपतिनाथ नर्वे मन्दिर खाताको इमेल ठेगाना परिवर्तन गर्न अनुरोध गर्नुभएको छ। तपाईंको पासवर्ड पहिलेकै रहनेछ। कृपया तलको बटनमा क्लिक गरी नयाँ इमेल प्रमाणित गर्नुहोस्:</p>
+<div style="text-align: center; margin: 20px 0;">
+	<a href="{{verificationUrl}}" class="button" style="background: #ffc445; color: #000000 !important;">इमेल प्रमाणित गर्नुहोस्</a>
+</div>
+<p style="background: #f5f5f4; padding: 10px; border-radius: 5px; word-break: break-all; font-size: 13px;">{{verificationUrl}}</p>
+<p><strong>नोट:</strong> यो लिंक १ घण्टाको लागि मान्य छ।</p>
+<p>सादर,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ नदिनुहोस्।",
+			},
+		},
 		variables: [
 			{ key: "name", label: "User Name", sampleValue: "Sita Sharma" },
 			{ key: "verificationUrl", label: "Verification URL", sampleValue: "https://nepalihindu.no/en/verify-email?token=sample-token" },
@@ -100,6 +133,29 @@ export const AUTH_CONTACT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>If you have any questions or didn't request this password reset, please contact our support team.</p>
 <p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
 		footerText: "This is an automated email. Please do not reply to this message.",
+		translations: {
+			ne: {
+				subject: "आफ्नो पासवर्ड रिसेट गर्नुहोस् - पशुपतिनाथ नर्वे मन्दिर",
+				headerTitle: "पासवर्ड रिसेट गर्नुहोस्",
+				headerSubtitle: "पशुपतिनाथ नर्वे मन्दिर",
+				bodyHtml: `<p>नमस्ते <strong>{{name}}</strong>,</p>
+<p>तपाईंले आफ्नो पशुपतिनाथ नर्वे मन्दिर {{userType}} खाताको पासवर्ड रिसेट गर्न अनुरोध गर्नुभएको छ।</p>
+<div style="text-align: center; margin: 20px 0;">
+	<a href="{{resetUrl}}" class="button" style="background: #dc2626;">पासवर्ड रिसेट गर्नुहोस्</a>
+</div>
+<p style="background: #f5f5f4; padding: 10px; border-radius: 5px; word-break: break-all; font-size: 13px;">{{resetUrl}}</p>
+<div class="warning">
+	<p style="margin: 0 0 8px 0;"><strong>महत्त्वपूर्ण:</strong></p>
+	<ul style="margin: 0;">
+		<li>यो लिंक १ घण्टाको लागि मात्र मान्य छ</li>
+		<li>तपाईंले अनुरोध नगरेको भए यो इमेललाई बेवास्ता गर्नुहोस्</li>
+		<li>यो लिंक कसैसँग साझा नगर्नुहोस्</li>
+	</ul>
+</div>
+<p>सादर,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ नदिनुहोस्।",
+			},
+		},
 		variables: [
 			{ key: "name", label: "User Name", sampleValue: "Sita Sharma" },
 			{ key: "userType", label: "Account Type", sampleValue: "member" },
@@ -123,12 +179,16 @@ export const AUTH_CONTACT_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 		headerAlign: "left",
 		headerPadding: "20px 24px",
 		subject: "New Contact Form Submission from {{name}}",
-		bodyHtml: `<p><strong>Name:</strong> {{name}}</p>
+		bodyHtml: `<p><strong>To:</strong> {{recipient}}</p>
+<p><strong>Name:</strong> {{name}}</p>
 <p><strong>Email:</strong> {{email}}</p>
 <p style="margin-bottom: 6px;"><strong>Message:</strong></p>
 {{message_block}}`,
 		footerText: "Sent via Pashupatinath Norway Temple website contact form.",
 		variables: [
+			{ key: "recipient", label: "Recipient Department & Email", sampleValue: "General Inquiries (post@nepalihindu.no)" },
+			{ key: "recipientLabel", label: "Recipient Department", sampleValue: "General Inquiries" },
+			{ key: "recipientEmail", label: "Recipient Email", sampleValue: "post@nepalihindu.no" },
 			{ key: "name", label: "Sender Name", sampleValue: "Bikash Lama" },
 			{ key: "email", label: "Sender Email", sampleValue: "bikash@example.com" },
 			{ key: "message_block", label: "Formatted Message Box", sampleValue: "", isBlock: true, description: "Auto-formatted multiline message box" },

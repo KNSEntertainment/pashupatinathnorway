@@ -284,7 +284,7 @@ export default function BrregDashboardPanel({
 
 	// Queued login emails
 	const [emailBatchSize, setEmailBatchSize] = useState<number>(20);
-	const [emailLanguage, setEmailLanguage] = useState<"ne" | "en">("ne");
+	const [emailLanguage, setEmailLanguage] = useState<"auto" | "ne" | "en">("auto");
 	const [sendingEmailBatch, setSendingEmailBatch] = useState(false);
 	const [emailBatchMessage, setEmailBatchMessage] = useState<string | null>(null);
 
@@ -776,11 +776,12 @@ export default function BrregDashboardPanel({
 						</select>
 						<select
 							value={emailLanguage}
-							onChange={(e) => setEmailLanguage(e.target.value as "ne" | "en")}
+							onChange={(e) => setEmailLanguage(e.target.value as "auto" | "ne" | "en")}
 							className="px-2.5 py-1.5 text-xs border border-gray-300 rounded-md bg-white"
 						>
-							<option value="ne">Nepali</option>
-							<option value="en">English</option>
+							<option value="auto">Member preference</option>
+							<option value="en">Force English</option>
+							<option value="ne">Force Nepali</option>
 						</select>
 						<Button size="sm" onClick={handleSendQueuedApprovalEmails} disabled={sendingEmailBatch}>
 							<Mail className="w-3.5 h-3.5 mr-1.5" />

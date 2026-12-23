@@ -75,6 +75,76 @@ export const MEMBERSHIP_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p style="margin-top: 20px;">कुनै जिज्ञासा भएमा / If you have any questions, contact us at <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a>.</p>
 <p>धन्यवाद / Best regards,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली / Pashupatinath Norway Temple Team</strong></p>`,
 		footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ नदिनुहोस्। / This is an automated email. Please do not reply.",
+		translations: {
+			en: {
+				subject: "Welcome to Pashupatinath Norway Temple - Registration Received",
+				headerTitle: "Welcome to Pashupatinath Norway Temple!",
+				headerSubtitle: "Your General Membership is registered",
+				bodyHtml: `<p>Hello <strong>{{name}}</strong>,</p>
+<p>Welcome to Pashupatinath Norway Temple! Your membership registration has been successfully received, and you are now registered as a <strong>General Member</strong> of our community.</p>
+<div class="id-box">
+	<p style="margin: 0 0 4px 0; font-size: 13px; font-weight: bold; color: #991b1b;">Your Membership ID</p>
+	<p style="margin: 0; font-size: 18px; font-weight: bold; font-family: monospace; color: #1c1917;">{{membershipId}}</p>
+	<p style="margin: 6px 0 0 0; font-size: 13px; color: #57534e;">Please keep this ID for your records.</p>
+	{{english_family_block}}
+</div>
+<div class="notice-box">
+	<h3 style="margin: 0 0 10px 0; font-size: 16px; color: #92400e;">Important Notice: BRREG &amp; Grant-Eligible Membership</h3>
+	<p style="margin: 0 0 10px 0; font-size: 14px;">You will be updated in <a href="{{brregUrl}}" style="color: #991b1b; font-weight: bold; text-decoration: underline;">Brønnøysundregistrene (BRREG)</a> as our <strong>grant-eligible member next year</strong>.</p>
+	<p style="margin: 0 0 12px 0; font-size: 14px;">If you are currently a member of <strong>any other temple or religious organization</strong>, we kindly request that you check your existing memberships on BRREG using the link below and remove/cancel it <strong>within December (by December 31)</strong>.</p>
+	<div style="text-align: center; margin: 12px 0;">
+		<a href="{{brregUrl}}" class="button">Check Your Membership on BRREG</a>
+	</div>
+	<p style="margin: 6px 0 0 0; font-size: 13px; color: #57534e; word-break: break-all;">BRREG Link: <a href="{{brregUrl}}" style="color: #991b1b;">{{brregUrl}}</a></p>
+	<p style="margin: 6px 0 0 0; font-size: 13px; color: #57534e; word-break: break-all;">Cancellation Form (PDF): <a href="{{cancellationPdfUrl}}" style="color: #991b1b;">{{cancellationPdfUrl}}</a></p>
+</div>
+<div class="steps-box">
+	<h4 style="margin: 0 0 10px 0; font-size: 15px; color: #1c1917;">What Happens Next:</h4>
+	<ul>
+		<li>Your application will be reviewed and verified by our admin team.</li>
+		<li>Once verified and approved, you will become an Active Member and receive an email to set up your password for the member portal.</li>
+		<li>You will stay connected with updates about temple events and community programs.</li>
+	</ul>
+</div>
+<p style="margin-top: 20px;">If you have any questions, contact us at <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a>.</p>
+<p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
+				footerText: "This is an automated email. Please do not reply.",
+			},
+			ne: {
+				subject: "पशुपतिनाथ नर्वे मन्दिरमा स्वागत छ - सदस्यता दर्ता सफल",
+				headerTitle: "पशुपतिनाथ नर्वे मन्दिरमा स्वागत छ!",
+				headerSubtitle: "तपाईंको साधारण सदस्यता दर्ता भएको छ",
+				bodyHtml: `<p>नमस्ते <strong>{{name}}</strong> जी,</p>
+<p>पशुपतिनाथ नर्वे मन्दिरमा तपाईंलाई हार्दिक स्वागत छ! तपाईंको सदस्यता आवेदन सफलतापूर्वक प्राप्त भएको छ र तपाईं हाम्रो <strong>साधारण सदस्य (General Member)</strong> को रूपमा दर्ता हुनुभएको छ।</p>
+<div class="id-box">
+	<p style="margin: 0 0 4px 0; font-size: 13px; font-weight: bold; color: #991b1b;">तपाईंको सदस्यता आईडी</p>
+	<p style="margin: 0; font-size: 18px; font-weight: bold; font-family: monospace; color: #1c1917;">{{membershipId}}</p>
+	<p style="margin: 6px 0 0 0; font-size: 13px; color: #57534e;">कृपया यो आईडी आफ्नो रेकर्डका लागि सुरक्षित राख्नुहोस्।</p>
+	{{nepali_family_block}}
+</div>
+<div class="notice-box">
+	<h3 style="margin: 0 0 10px 0; font-size: 16px; color: #92400e;">महत्त्वपूर्ण सूचना: BRREG र अनुदान-योग्य सदस्यता</h3>
+	<p style="margin: 0 0 10px 0; font-size: 14px;">तपाईंको नाम <strong>आगामी वर्ष</strong> हाम्रो <strong>अनुदान-योग्य सदस्य</strong>को रूपमा <a href="{{brregUrl}}" style="color: #991b1b; font-weight: bold; text-decoration: underline;">Brønnøysundregistrene (BRREG)</a> मा अपडेट गरिनेछ।</p>
+	<p style="margin: 0 0 12px 0; font-size: 14px;">यदि तपाईं हाल <strong>अन्य कुनै मन्दिर वा धार्मिक संस्थाको सदस्य</strong> हुनुहुन्छ भने, कृपया तल दिइएको BRREG लिंकमा गई आफ्नो सदस्यता जाँच गर्नुहोस् र <strong>डिसेम्बर महिनाभित्र (३१ डिसेम्बर भित्र)</strong> उक्त संस्थाबाट आफ्नो सदस्यता हटाउनुहुन विनम्र अनुरोध गर्दछौं।</p>
+	<div style="text-align: center; margin: 12px 0;">
+		<a href="{{brregUrl}}" class="button">BRREG मा सदस्यता जाँच गर्नुहोस्</a>
+	</div>
+	<p style="margin: 6px 0 0 0; font-size: 13px; color: #57534e; word-break: break-all;">BRREG लिंक: <a href="{{brregUrl}}" style="color: #991b1b;">{{brregUrl}}</a></p>
+	<p style="margin: 6px 0 0 0; font-size: 13px; color: #57534e; word-break: break-all;">अन्य संस्थाबाट सदस्यता हटाउने फारम (PDF): <a href="{{cancellationPdfUrl}}" style="color: #991b1b;">{{cancellationPdfUrl}}</a></p>
+</div>
+<div class="steps-box">
+	<h4 style="margin: 0 0 10px 0; font-size: 15px; color: #1c1917;">आउने चरणहरू:</h4>
+	<ul>
+		<li>तपाईंको आवेदन हाम्रो प्रशासन टोलीद्वारा समीक्षा तथा प्रमाणीकरण गरिनेछ।</li>
+		<li>प्रमाणीकरण र स्वीकृति पछि तपाईं सक्रिय सदस्य बन्नुहुनेछ र सदस्य पोर्टलमा लगइन गर्न पासवर्ड सेट गर्ने इमेल प्राप्त गर्नुहुनेछ।</li>
+		<li>मन्दिरका कार्यक्रम तथा गतिविधिहरूको जानकारी नियमित रूपमा पाउनुहुनेछ।</li>
+	</ul>
+</div>
+<p style="margin-top: 20px;">कुनै जिज्ञासा भएमा <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a> मा सम्पर्क गर्नुहोस्।</p>
+<p>धन्यवाद,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ नदिनुहोस्।",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Member Name", sampleValue: "Sita Sharma" },
 			{ key: "membershipId", label: "Membership ID", sampleValue: "PNT-2026-0042" },
@@ -112,6 +182,22 @@ export const MEMBERSHIP_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 <p>When you turn <strong>15 years old</strong>, the system will automatically promote your membership and send an email with instructions to set up your own personal email and password for your member portal.</p>
 <p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
 		footerText: "This is an automated email. Please do not reply to this message.",
+		translations: {
+			ne: {
+				subject: "पशुपतिनाथ नर्वे मन्दिरमा स्वागत छ - बाल सदस्यता दर्ता",
+				headerTitle: "पशुपतिनाथ नर्वे मन्दिरमा स्वागत छ!",
+				headerSubtitle: "बाल सदस्यता दर्ता भएको छ",
+				bodyHtml: `<p>नमस्ते <strong>{{name}}</strong>,</p>
+<p>पशुपतिनाथ नर्वे मन्दिरमा स्वागत छ! तपाईंको <strong>बाल सदस्यता</strong> (१५ वर्ष मुनिका सदस्यहरूको लागि) दर्ता र स्वीकृत भएको छ।</p>
+<div style="background: #fdf2f8; border-left: 4px solid #ec4899; padding: 20px; margin: 20px 0; border-radius: 5px;">
+	<h3 style="margin: 0 0 10px 0; color: #be185d;">तपाईंको सदस्यता आईडी</h3>
+	<p style="margin: 0; font-size: 18px; font-weight: bold; font-family: monospace;">{{membershipId}}</p>
+</div>
+<p>तपाईं <strong>१५ वर्ष</strong> पुग्नुभएपछि प्रणालीले स्वतः तपाईंको सदस्यता पदोन्नति गरी व्यक्तिगत इमेल र पासवर्ड सेट गर्ने निर्देशन पठाउनेछ।</p>
+<p>सादर,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो एक स्वचालित इमेल हो। कृपया यो सन्देशमा जवाफ नदिनुहोस्।",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Child Name", sampleValue: "Aarav Sharma" },
 			{ key: "membershipId", label: "Membership ID", sampleValue: "PNT-2026-0118" },
@@ -316,6 +402,50 @@ export const MEMBERSHIP_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 </ol>
 <p>शुभकामना / Best regards,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली / Pashupatinath Norway Temple Team</strong></p>`,
 		footerText: "This is an automated email. Please contact post@nepalihindu.no if you need assistance.",
+		translations: {
+			en: {
+				subject: "Action Required: BRREG Membership Verification Follow-up - Pashupatinath Norway Temple",
+				headerTitle: "📋 BRREG Verification Required",
+				headerSubtitle: "Membership Verification Follow-up",
+				bodyHtml: `<p>Hello <strong>{{name}}</strong>,</p>
+{{members_list_block}}
+<p><strong>Common reasons:</strong></p>
+<ul>
+	<li>Invalid personal number or D-number</li>
+	<li>Already registered with another religious organization</li>
+</ul>
+<p><strong>Next steps:</strong></p>
+<ol>
+	<li>Check existing memberships on BRREG: <a href="{{brregMinsideUrl}}">{{brregMinsideUrl}}</a></li>
+	<li>Download the cancellation form (PDF): <a href="{{cancellationPdfUrl}}">{{cancellationPdfUrl}}</a></li>
+	{{child_phone_notice_block}}
+	<li>If your personal number needs to be corrected, contact <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a>.</li>
+</ol>
+<p>Best regards,<br /><strong>Pashupatinath Norway Temple Team</strong></p>`,
+				footerText: "This is an automated email. Please contact post@nepalihindu.no if you need assistance.",
+			},
+			ne: {
+				subject: "पशुपतिनाथ नर्वे मन्दिर - BRREG सदस्यता प्रमाणीकरण आवश्यक",
+				headerTitle: "📋 BRREG प्रमाणीकरण आवश्यक",
+				headerSubtitle: "सदस्यता प्रमाणीकरणमा थप जानकारी चाहिन्छ",
+				bodyHtml: `<p>नमस्ते <strong>{{name}}</strong> जी,</p>
+{{members_list_block}}
+<p><strong>यो सामान्यतया दुई कारणले हुन्छ:</strong></p>
+<ul>
+	<li>व्यक्तिगत नम्बर वा D-नम्बर गलत हुनु</li>
+	<li>अन्य धार्मिक संस्थामा पहिले नै सदस्यता दर्ता हुनु</li>
+</ul>
+<p><strong>कृपया निम्न कदम चाल्नुहोस्:</strong></p>
+<ol>
+	<li>अन्य संस्थामा तपाईंको सदस्यता हेर्नुहोस्: <a href="{{brregMinsideUrl}}">{{brregMinsideUrl}}</a></li>
+	<li>अन्य संस्थाबाट सदस्यता रद्द गर्न फारम (PDF): <a href="{{cancellationPdfUrl}}">{{cancellationPdfUrl}}</a></li>
+	{{child_phone_notice_block}}
+	<li>यदि व्यक्तिगत नम्बर सच्याउनु पर्ने भएमा <a href="mailto:post@nepalihindu.no">post@nepalihindu.no</a> मा सम्पर्क गर्नुहोस्।</li>
+</ol>
+<p>शुभकामना,<br /><strong>पशुपतिनाथ नर्वे मन्दिर टोली</strong></p>`,
+				footerText: "यो एक स्वचालित इमेल हो। सहायताका लागि post@nepalihindu.no मा सम्पर्क गर्नुहोस्।",
+			},
+		},
 		variables: [
 			{ key: "name", label: "Member Name", sampleValue: "Hari Bahadur Thapa" },
 			{ key: "brregMinsideUrl", label: "BRREG Minside URL", sampleValue: "https://person.brreg.no/en/minside/tros-og-livssyn" },
@@ -338,7 +468,7 @@ export const MEMBERSHIP_EMAIL_TEMPLATES: EmailTemplateDefinition[] = [
 		key: "brreg_verification_approval",
 		category: "membership",
 		name: "BRREG / Oslo Verification Approval (Nepali)",
-		description: "Sent in Nepali once Oslo Kommune / BRREG verification succeeds, with password setup button.",
+		description: "Sent in Nepali once BRREG verification succeeds, with password setup button.",
 		recipientType: "Member",
 		language: "Nepali",
 		shellVariant: "classic",

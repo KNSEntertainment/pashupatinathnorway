@@ -1,4 +1,4 @@
-import { BookImage, Settings, Book, User, Bell, Users, Mail, MailCheck, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag, CalendarClock, ClipboardList, Vote } from "lucide-react";
+import { BookImage, Settings, User, Bell, Users, Mail, MailCheck, Inbox, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag, CalendarClock, ClipboardList, Vote } from "lucide-react";
 import type { DashboardMenuRole } from "@/lib/roles";
 
 export interface MenuItem {
@@ -98,9 +98,9 @@ export const menuCategories: MenuCategory[] = [
 		title: "Communication",
 		icon: Send,
 		items: [
+			{ id: "inbox", label: "Inbox", icon: Inbox, color: "bg-brand_secondary", href: "/en/dashboard/inbox", role: "both" },
 			{ id: "broadcast", label: "Broadcast", icon: Send, color: "bg-blue-600", href: "/en/dashboard/broadcast", role: "admin" },
 			{ id: "email-templates", label: "Email Templates", icon: MailCheck, color: "bg-brand_secondary", href: "/en/dashboard/email-templates", role: "admin_only" },
-			{ id: "contactmessages", label: "Contact Messages", icon: Book, color: "bg-blue-600", href: "/en/dashboard/contactmessages", role: "admin" },
 			{ id: "notices", label: "Notices", icon: Bell, color: "bg-amber-600", href: "/en/dashboard/notices", role: "admin" },
 			{ id: "subscribers", label: "Subscribers", icon: Mail, color: "bg-violet-600", href: "/en/dashboard/subscribers", role: "admin" },
 			{ id: "messages", label: "Messages", icon: MessageSquare, color: "bg-blue-600", href: "/en/profile/messages", role: "member" },

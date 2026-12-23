@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Membership } from "@/types";
 import { getPostalCodeInfo } from "@/lib/postalCodeLookup";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import CommunicationLanguageCard from "@/components/profile/CommunicationLanguageCard";
 import { getDashboardLandingPath, isDashboardStaff } from "@/lib/roles";
 
 interface Translations {
@@ -574,6 +575,9 @@ export default function UpdateClient({ translations: t }: Props) {
 					</AlertDescription>
 				</Alert>
 			)}
+
+			{/* Central Communication Language Preference */}
+			<CommunicationLanguageCard />
 
 			{/* Personal Information Card */}
 			<Card className="shadow-lg border-0 mb-6 bg-brand_primary/10">

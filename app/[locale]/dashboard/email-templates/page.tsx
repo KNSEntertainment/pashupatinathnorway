@@ -42,6 +42,7 @@ import {
 	type EmailTemplateCategory,
 	type EmailTemplateDefinition,
 	type EmailTemplateEditorDraft,
+	type EmailTemplateLanguage,
 	type ResolvedEmailTemplate,
 } from "@/lib/emailTemplates/types";
 import { renderSamplePreview } from "@/lib/emailTemplates/renderer";
@@ -49,6 +50,7 @@ import { renderSamplePreview } from "@/lib/emailTemplates/renderer";
 interface TemplateEntry {
 	definition: EmailTemplateDefinition;
 	resolved: ResolvedEmailTemplate;
+	resolvedByLanguage: Record<EmailTemplateLanguage, ResolvedEmailTemplate>;
 }
 
 function toDraft(resolved: ResolvedEmailTemplate): EmailTemplateEditorDraft {
@@ -86,6 +88,7 @@ export default function EmailTemplatesDashboardPage() {
 	const [activeCategory, setActiveCategory] = useState<EmailTemplateCategory>("membership");
 	const [searchQuery, setSearchQuery] = useState("");
 	const [selectedKey, setSelectedKey] = useState<string>("");
+	const [activeLanguage, setActiveLanguage] = useState<EmailTemplateLanguage>("en");
 	const [workspaceTab, setWorkspaceTab] = useState<"edit" | "preview" | "source">("edit");
 	const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
 
@@ -141,16 +144,21 @@ export default function EmailTemplatesDashboardPage() {
 		[templates, selectedKey],
 	);
 
-	// Initialize draft when selected template changes
+	const selectedResolved = useMemo(() => {
+		if (!selectedEntry) return null;
+		return selectedEntry.resolvedByLanguage?.[activeLanguage] || selectedEntry.resolved;
+	}, [selectedEntry, activeLanguage]);
+
+	// Initialize draft when selected template or language changes
 	useEffect(() => {
-		if (!selectedEntry) return;
-		setDraft(toDraft(selectedEntry.resolved));
+		if (!selectedResolved) return;
+		setDraft(toDraft(selectedResolved));
 		setSyncVersion((v) => v + 1);
-	}, [selectedEntry]);
+	}, [selectedResolved]);
 
 	const baselineDraft = useMemo(
-		() => (selectedEntry ? toDraft(selectedEntry.resolved) : null),
-		[selectedEntry],
+		() => (selectedResolved ? toDraft(selectedResolved) : null),
+		[selectedResolved],
 	);
 
 	const isDirty = useMemo(() => !draftsEqual(draft, baselineDraft), [draft, baselineDraft]);
@@ -167,7 +175,13 @@ export default function EmailTemplatesDashboardPage() {
 	}, [templates]);
 
 	const customizedTotal = useMemo(
-		() => templates.filter((t) => t.resolved.isCustomized).length,
+		() =>
+			templates.filter(
+				(t) =>
+					t.resolvedByLanguage?.en?.isCustomized ||
+					t.resolvedByLanguage?.ne?.isCustomized ||
+					t.resolved.isCustomized,
+			).length,
 		[templates],
 	);
 
@@ -188,8 +202,8 @@ export default function EmailTemplatesDashboardPage() {
 
 	const livePreview = useMemo(() => {
 		if (!selectedEntry || !draft) return null;
-		return renderSamplePreview(selectedEntry.definition, draft);
-	}, [selectedEntry, draft]);
+		return renderSamplePreview(selectedEntry.definition, draft, activeLanguage);
+	}, [selectedEntry, draft, activeLanguage]);
 
 	const activeCategoryMeta = useMemo(
 		() => EMAIL_TEMPLATE_CATEGORIES.find((c) => c.id === activeCategory),
@@ -264,21 +278,28 @@ export default function EmailTemplatesDashboardPage() {
 			const res = await fetch(`/api/admin/email-templates/${encodeURIComponent(selectedEntry.definition.key)}`, {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(draft),
+				body: JSON.stringify({ ...draft, language: activeLanguage }),
 			});
 			const data = await res.json();
 			if (!res.ok) throw new Error(data?.error || "Failed to save template");
 
 			setTemplates((prev) =>
-				prev.map((item) =>
-					item.definition.key === selectedEntry.definition.key
-						? { definition: data.definition, resolved: data.resolved }
-						: item,
-				),
+				prev.map((item) => {
+					if (item.definition.key !== selectedEntry.definition.key) return item;
+					const nextByLang = {
+						...item.resolvedByLanguage,
+						[activeLanguage]: data.resolved,
+					};
+					return {
+						definition: data.definition,
+						resolved: nextByLang.en || data.resolved,
+						resolvedByLanguage: nextByLang,
+					};
+				}),
 			);
 			setDraft(toDraft(data.resolved));
 			setSyncVersion((v) => v + 1);
-			toast.success(`Saved "${selectedEntry.definition.name}"`);
+			toast.success(`Saved "${selectedEntry.definition.name}" (${activeLanguage === "ne" ? "Nepali" : "English"})`);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Failed to save template");
 		} finally {
@@ -290,23 +311,33 @@ export default function EmailTemplatesDashboardPage() {
 		if (!selectedEntry) return;
 		try {
 			setResetting(true);
-			const res = await fetch(`/api/admin/email-templates/${encodeURIComponent(selectedEntry.definition.key)}`, {
-				method: "DELETE",
-			});
+			const res = await fetch(
+				`/api/admin/email-templates/${encodeURIComponent(selectedEntry.definition.key)}?language=${activeLanguage}`,
+				{
+					method: "DELETE",
+				},
+			);
 			const data = await res.json();
 			if (!res.ok) throw new Error(data?.error || "Failed to reset template");
 
 			setTemplates((prev) =>
-				prev.map((item) =>
-					item.definition.key === selectedEntry.definition.key
-						? { definition: data.definition, resolved: data.resolved }
-						: item,
-				),
+				prev.map((item) => {
+					if (item.definition.key !== selectedEntry.definition.key) return item;
+					const nextByLang = {
+						...item.resolvedByLanguage,
+						[activeLanguage]: data.resolved,
+					};
+					return {
+						definition: data.definition,
+						resolved: nextByLang.en || data.resolved,
+						resolvedByLanguage: nextByLang,
+					};
+				}),
 			);
 			setDraft(toDraft(data.resolved));
 			setSyncVersion((v) => v + 1);
 			setResetDialogOpen(false);
-			toast.success("Template reset to built-in default.");
+			toast.success(`Reset ${activeLanguage === "ne" ? "Nepali" : "English"} version to default.`);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Failed to reset template");
 		} finally {
@@ -326,7 +357,7 @@ export default function EmailTemplatesDashboardPage() {
 			const res = await fetch(`/api/admin/email-templates/${encodeURIComponent(selectedEntry.definition.key)}/test`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ to, draft }),
+				body: JSON.stringify({ to, language: activeLanguage, draft }),
 			});
 			const data = await res.json();
 			if (!res.ok) throw new Error(data?.error || "Failed to send test email");
@@ -482,12 +513,19 @@ export default function EmailTemplatesDashboardPage() {
 											</p>
 											<div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-sm text-stone-500">
 												<span>{entry.definition.recipientType}</span>
-												<span>·</span>
-												<span>{entry.definition.language}</span>
-												{entry.resolved.isCustomized && (
+												{(entry.resolvedByLanguage?.en?.isCustomized ||
+													entry.resolvedByLanguage?.ne?.isCustomized) && (
 													<>
 														<span>·</span>
-														<span className="text-amber-900 font-medium">Customized</span>
+														<span className="text-amber-900 font-medium">
+															{[
+																entry.resolvedByLanguage?.en?.isCustomized ? "EN" : "",
+																entry.resolvedByLanguage?.ne?.isCustomized ? "NE" : "",
+															]
+																.filter(Boolean)
+																.join("/")}{" "}
+															customized
+														</span>
 													</>
 												)}
 											</div>
@@ -513,13 +551,13 @@ export default function EmailTemplatesDashboardPage() {
 											<h2 className="text-lg sm:text-xl font-semibold text-stone-900">
 												{selectedEntry.definition.name}
 											</h2>
-											{selectedEntry.resolved.isCustomized ? (
+											{selectedResolved?.isCustomized ? (
 												<span className="px-2.5 py-0.5 text-sm font-medium bg-amber-50 border border-amber-200/80 text-amber-900 rounded-md">
-													Customized
+													{activeLanguage.toUpperCase()} Customized
 												</span>
 											) : (
 												<span className="px-2.5 py-0.5 text-sm font-medium bg-stone-100 border border-stone-200 text-stone-700 rounded-md">
-													Built-in Default
+													{activeLanguage.toUpperCase()} Default
 												</span>
 											)}
 											{isDirty && (
@@ -530,24 +568,57 @@ export default function EmailTemplatesDashboardPage() {
 										</div>
 										<p className="text-sm text-stone-600 mt-1">
 											{selectedEntry.definition.description}
-											{selectedEntry.resolved.isCustomized && selectedEntry.resolved.updatedAt && (
+											{selectedResolved?.isCustomized && selectedResolved.updatedAt && (
 												<span className="ml-2 text-stone-500 tabular-nums">
 													· Last updated{" "}
-													{new Date(selectedEntry.resolved.updatedAt).toLocaleDateString("en-GB", {
+													{new Date(selectedResolved.updatedAt).toLocaleDateString("en-GB", {
 														day: "numeric",
 														month: "short",
 														year: "numeric",
 													})}
-													{selectedEntry.resolved.updatedBy?.name
-														? ` by ${selectedEntry.resolved.updatedBy.name}`
+													{selectedResolved.updatedBy?.name
+														? ` by ${selectedResolved.updatedBy.name}`
 														: ""}
 												</span>
 											)}
 										</p>
 									</div>
 
-									{/* Sub-view Switcher */}
-									<div className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50 p-1 shrink-0 self-start">
+									{/* Language & Sub-view Switchers */}
+									<div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+										<div className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-100/80 p-1">
+											{(
+												[
+													{ id: "en", label: "English" },
+													{ id: "ne", label: "नेपाली" },
+												] as const
+											).map((langOption) => {
+												const active = activeLanguage === langOption.id;
+												return (
+													<button
+														key={langOption.id}
+														type="button"
+														onClick={() => {
+															if (langOption.id === activeLanguage) return;
+															if (isDirty) {
+																toast.error("Please save or discard your current edits before switching language.");
+																return;
+															}
+															setActiveLanguage(langOption.id);
+														}}
+														className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+															active
+																? "bg-brand_secondary text-white shadow-sm"
+																: "text-stone-700 hover:text-stone-900"
+														}`}
+													>
+														{langOption.label}
+													</button>
+												);
+											})}
+										</div>
+
+										<div className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50 p-1">
 										<button
 											type="button"
 											onClick={() => setWorkspaceTab("edit")}
@@ -584,6 +655,7 @@ export default function EmailTemplatesDashboardPage() {
 											<Code2 className="w-4 h-4" />
 											Full HTML
 										</button>
+										</div>
 									</div>
 								</div>
 
@@ -718,7 +790,7 @@ export default function EmailTemplatesDashboardPage() {
 													value={draft.bodyHtml}
 													onChange={(html) => updateDraftField("bodyHtml", html)}
 													variables={selectedEntry.definition.variables}
-													syncKey={`${selectedEntry.definition.key}-${syncVersion}`}
+													syncKey={`${selectedEntry.definition.key}-${activeLanguage}-${syncVersion}`}
 												/>
 											</div>
 
@@ -854,7 +926,7 @@ export default function EmailTemplatesDashboardPage() {
 										</button>
 										<button
 											type="button"
-											disabled={!selectedEntry.resolved.isCustomized || resetting}
+											disabled={!selectedResolved?.isCustomized || resetting}
 											onClick={() => setResetDialogOpen(true)}
 											className="inline-flex items-center gap-2 h-11 px-4 text-base font-medium bg-white border border-stone-300 text-stone-700 rounded-lg hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-45 disabled:pointer-events-none transition-colors"
 										>

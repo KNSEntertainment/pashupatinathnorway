@@ -1,6 +1,8 @@
 import type {
 	EmailTemplateDefinition,
 	EmailTemplateEditorDraft,
+	EmailTemplateLanguage,
+	EmailTemplateLocalizedContent,
 	EmailTemplateOverride,
 	RenderedEmailOutput,
 	ResolvedEmailTemplate,
@@ -144,13 +146,48 @@ export function htmlToPlainText(html: string): string {
 }
 
 /**
- * Merges a database override with its built-in template definition.
- * Empty/missing fields gracefully fall back to the built-in default.
+ * Returns the single-language default content for a template ("en" or "ne").
+ * Falls back cleanly to the base definition when a dedicated translation isn't defined yet.
+ */
+export function getLocalizedDefaults(
+	definition: EmailTemplateDefinition,
+	language: EmailTemplateLanguage = "en",
+): EmailTemplateLocalizedContent {
+	const localized = definition.translations?.[language];
+	if (localized) {
+		return {
+			subject: localized.subject,
+			headerTitle: localized.headerTitle,
+			headerSubtitle: localized.headerSubtitle,
+			headerBadge: localized.headerBadge ?? definition.headerBadge,
+			bodyHtml: localized.bodyHtml,
+			footerText: localized.footerText,
+			sampleBlocks: localized.sampleBlocks ?? definition.sampleBlocks,
+		};
+	}
+
+	return {
+		subject: definition.subject,
+		headerTitle: definition.headerTitle,
+		headerSubtitle: definition.headerSubtitle,
+		headerBadge: definition.headerBadge,
+		bodyHtml: definition.bodyHtml,
+		footerText: definition.footerText,
+		sampleBlocks: definition.sampleBlocks,
+	};
+}
+
+/**
+ * Merges a database override with its built-in template definition for the given language.
+ * Empty/missing fields gracefully fall back to the built-in default for that language.
  */
 export function resolveTemplateWithOverride(
 	definition: EmailTemplateDefinition,
 	override?: EmailTemplateOverride | null,
+	language: EmailTemplateLanguage = "en",
 ): ResolvedEmailTemplate {
+	const defaults = getLocalizedDefaults(definition, language);
+
 	const hasContent =
 		override &&
 		override.isActive !== false &&
@@ -167,28 +204,38 @@ export function resolveTemplateWithOverride(
 	if (!override || !hasContent) {
 		return {
 			key: definition.key,
-			subject: definition.subject,
-			headerTitle: definition.headerTitle,
-			headerSubtitle: definition.headerSubtitle,
-			headerBadge: definition.headerBadge || "",
+			language,
+			subject: defaults.subject,
+			headerTitle: defaults.headerTitle,
+			headerSubtitle: defaults.headerSubtitle,
+			headerBadge: defaults.headerBadge || "",
 			headerBackground: definition.headerBackground,
-			bodyHtml: definition.bodyHtml,
-			footerText: definition.footerText,
+			bodyHtml: defaults.bodyHtml,
+			footerText: defaults.footerText,
 			isCustomized: false,
 		};
 	}
 
 	return {
 		key: definition.key,
-		subject: override.subject?.trim() ? override.subject : definition.subject,
-		headerTitle: override.headerTitle !== undefined && override.headerTitle.trim() ? override.headerTitle : definition.headerTitle,
-		headerSubtitle: override.headerSubtitle !== undefined ? override.headerSubtitle : definition.headerSubtitle,
-		headerBadge: override.headerBadge !== undefined ? override.headerBadge : definition.headerBadge || "",
+		language,
+		subject: override.subject?.trim() ? override.subject : defaults.subject,
+		headerTitle:
+			override.headerTitle !== undefined && override.headerTitle.trim()
+				? override.headerTitle
+				: defaults.headerTitle,
+		headerSubtitle:
+			override.headerSubtitle !== undefined ? override.headerSubtitle : defaults.headerSubtitle,
+		headerBadge:
+			override.headerBadge !== undefined ? override.headerBadge : defaults.headerBadge || "",
 		headerBackground: override.headerBackground?.trim()
 			? sanitizeCssBackground(override.headerBackground, definition.headerBackground)
 			: definition.headerBackground,
-		bodyHtml: override.bodyHtml?.trim() ? sanitizeEmailBodyHtml(override.bodyHtml) : definition.bodyHtml,
-		footerText: override.footerText !== undefined && override.footerText.trim() ? override.footerText : definition.footerText,
+		bodyHtml: override.bodyHtml?.trim() ? sanitizeEmailBodyHtml(override.bodyHtml) : defaults.bodyHtml,
+		footerText:
+			override.footerText !== undefined && override.footerText.trim()
+				? override.footerText
+				: defaults.footerText,
 		isCustomized: true,
 		updatedAt: override.updatedAt,
 		updatedBy: override.updatedBy,
@@ -490,28 +537,31 @@ export function getSampleVariables(definition: EmailTemplateDefinition): Record<
 export function renderSamplePreview(
 	definition: EmailTemplateDefinition,
 	overrideOrDraft?: EmailTemplateOverride | EmailTemplateEditorDraft | null,
+	language: EmailTemplateLanguage = "en",
 ): RenderedEmailOutput {
+	const defaults = getLocalizedDefaults(definition, language);
 	const resolved: ResolvedEmailTemplate =
 		overrideOrDraft && "key" in overrideOrDraft
-			? resolveTemplateWithOverride(definition, overrideOrDraft)
+			? resolveTemplateWithOverride(definition, overrideOrDraft, language)
 			: overrideOrDraft
 				? {
 						key: definition.key,
-						subject: overrideOrDraft.subject || definition.subject,
-						headerTitle: overrideOrDraft.headerTitle ?? definition.headerTitle,
-						headerSubtitle: overrideOrDraft.headerSubtitle ?? definition.headerSubtitle,
-						headerBadge: overrideOrDraft.headerBadge ?? definition.headerBadge ?? "",
+						language,
+						subject: overrideOrDraft.subject || defaults.subject,
+						headerTitle: overrideOrDraft.headerTitle ?? defaults.headerTitle,
+						headerSubtitle: overrideOrDraft.headerSubtitle ?? defaults.headerSubtitle,
+						headerBadge: overrideOrDraft.headerBadge ?? defaults.headerBadge ?? "",
 						headerBackground: overrideOrDraft.headerBackground || definition.headerBackground,
-						bodyHtml: overrideOrDraft.bodyHtml || definition.bodyHtml,
-						footerText: overrideOrDraft.footerText ?? definition.footerText,
+						bodyHtml: overrideOrDraft.bodyHtml || defaults.bodyHtml,
+						footerText: overrideOrDraft.footerText ?? defaults.footerText,
 						isCustomized: true,
 					}
-				: resolveTemplateWithOverride(definition, null);
+				: resolveTemplateWithOverride(definition, null, language);
 
 	return renderEmailFromResolved(
 		definition,
 		resolved,
 		getSampleVariables(definition),
-		definition.sampleBlocks || {},
+		defaults.sampleBlocks || definition.sampleBlocks || {},
 	);
 }
