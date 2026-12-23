@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-  workflow_dispatch: # Allow manual re-run from the Actions tab without a new commit
+  workflow_dispatch:
 
 concurrency:
   group: deploy-vps-main
@@ -21,16 +21,18 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 20m
           script: |
             set -e
             cd /home/hari/pashupatinathnorway
-            git pull origin main
-            npm install
-            echo "--- disk/memory before build ---"
-            df -h /
-            free -h
-            pm2 stop pashupati || true
-            rm -rf .next
-            npm run build
+            git pull --ff-only origin main
+            npm install --no-save
+
+            rm -rf .next-build
+            NEXT_DIST_DIR=.next-build npm run build
+
+            rm -rf .next-old
+            if [ -d .next ]; then mv .next .next-old; fi
+            mv .next-build .next
             pm2 restart pashupati
-            echo "✅ Deploy finished, restarted pashupati"
+            echo "✅ Deploy finished"

@@ -19,6 +19,8 @@
 
 # production
 /build
+.next-build/
+.next-old/
 
 # misc
 .DS_Store
