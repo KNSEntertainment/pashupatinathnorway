@@ -146,6 +146,10 @@ export function runRoleUnitTests(): void {
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/bulk-upload", "post"), true);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/voting", "post"), true);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/voting", "admin"), false);
+	assert.equal(isRestrictedDashboardPath("/en/dashboard/email-templates", "post"), true);
+	assert.equal(isRestrictedDashboardPath("/en/dashboard/email-templates", "treasurer"), true);
+	assert.equal(isRestrictedDashboardPath("/en/dashboard/email-templates", "web_update"), true);
+	assert.equal(isRestrictedDashboardPath("/en/dashboard/email-templates", "admin"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/users", "post"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/events", "post"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/memberships", "admin"), false);
