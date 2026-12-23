@@ -33,38 +33,28 @@ export async function POST(request) {
 		const trimmedMeetingLink = typeof rawMeetingLink === "string" ? rawMeetingLink.trim() : "";
 		if (eventMode === "online" || eventMode === "hybrid") {
 			if (!trimmedMeetingLink) {
-				return NextResponse.json(
-					{ success: false, error: "An online meeting link is required for online and hybrid events." },
-					{ status: 400 },
-				);
+				return NextResponse.json({ success: false, error: "An online meeting link is required for online and hybrid events." }, { status: 400 });
 			}
 			if (!isValidHttpUrl(trimmedMeetingLink)) {
-				return NextResponse.json(
-					{ success: false, error: "Online meeting link must be a valid URL starting with http:// or https://." },
-					{ status: 400 },
-				);
+				return NextResponse.json({ success: false, error: "Online meeting link must be a valid URL starting with http:// or https://." }, { status: 400 });
 			}
 		}
 
 		const onlineMeetingLink = eventMode === "physical" ? "" : trimmedMeetingLink;
-		const onlinePlatform =
-			eventMode === "physical"
-				? ""
-				: (typeof rawPlatform === "string" ? rawPlatform.trim() : "") || detectOnlinePlatform(onlineMeetingLink);
-		
+		const onlinePlatform = eventMode === "physical" ? "" : (typeof rawPlatform === "string" ? rawPlatform.trim() : "") || detectOnlinePlatform(onlineMeetingLink);
+
 		// New pricing and registration fields
 		const memberPrice = formData.get("memberPrice");
 		const guestPrice = formData.get("guestPrice");
 		const allowGuestRegistration = formData.get("allowGuestRegistration") === "true";
 		const registrationDeadline = formData.get("registrationDeadline");
 		const maxAttendees = formData.get("maxAttendees");
-		
+
 		// Festival linkage fields
 		const festivalId = formData.get("festivalId");
 		if (!eventposter || typeof eventposter.arrayBuffer !== "function") {
 			return NextResponse.json({ success: false, error: "Invalid file upload for eventposter" }, { status: 400 });
 		}
-
 
 		// Validate input
 		if (!eventname || !eventposter) {
@@ -75,7 +65,7 @@ export async function POST(request) {
 		const formattedDate = eventdate ? new Date(eventdate).toISOString().split("T")[0] : "";
 
 		// Upload images to Cloudinary
-		const eventposterUrl = await uploadToCloudinary(eventposter, "rspnorway_event_images");
+		const eventposterUrl = await uploadToCloudinary(eventposter, "pashupati_event_images");
 
 		// Save event to MongoDB
 		console.log("Creating event in database");

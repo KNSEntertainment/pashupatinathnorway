@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
 		// Create pending donation record
 		const pendingDonation = await Donation.create({
 			donorName: isAnonymous ? "Anonymous" : donorName,
-			donorEmail: isAnonymous ? "anonymous@nepalihindu.no" : donorEmail,
+			donorEmail: isAnonymous ? undefined : donorEmail,
 			donorPhone: normaliseMSISDN(donorPhone),
 			personalNumber: encryptedPersonalNumber,
 			membershipId: membershipId || undefined,
@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
 		const donationData = {
 			amount,
 			donorName: isAnonymous ? "Anonymous" : donorName,
-			donorEmail: isAnonymous ? "anonymous@nepalihindu.no" : donorEmail,
+			donorEmail: isAnonymous ? undefined : donorEmail,
 			donorPhone: isAnonymous ? null : normaliseMSISDN(donorPhone),
 			address: isAnonymous ? null : address || null,
 			message: message || null,

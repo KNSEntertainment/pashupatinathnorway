@@ -49,37 +49,24 @@ export async function PUT(request, { params }) {
 		}
 
 		// Handle event mode, online meeting link, and platform
-		const nextEventMode = formData.has("eventMode")
-			? normalizeEventMode(formData.get("eventMode"))
-			: normalizeEventMode(event.eventMode);
+		const nextEventMode = formData.has("eventMode") ? normalizeEventMode(formData.get("eventMode")) : normalizeEventMode(event.eventMode);
 
 		if (formData.has("eventMode") || formData.has("onlineMeetingLink") || formData.has("onlinePlatform")) {
 			eventData.eventMode = nextEventMode;
 
-			const rawMeetingLink = formData.has("onlineMeetingLink")
-				? formData.get("onlineMeetingLink")
-				: event.onlineMeetingLink;
+			const rawMeetingLink = formData.has("onlineMeetingLink") ? formData.get("onlineMeetingLink") : event.onlineMeetingLink;
 			const trimmedMeetingLink = typeof rawMeetingLink === "string" ? rawMeetingLink.trim() : "";
 
 			if (nextEventMode === "online" || nextEventMode === "hybrid") {
 				if (!trimmedMeetingLink) {
-					return NextResponse.json(
-						{ success: false, error: "An online meeting link is required for online and hybrid events." },
-						{ status: 400 },
-					);
+					return NextResponse.json({ success: false, error: "An online meeting link is required for online and hybrid events." }, { status: 400 });
 				}
 				if (!isValidHttpUrl(trimmedMeetingLink)) {
-					return NextResponse.json(
-						{ success: false, error: "Online meeting link must be a valid URL starting with http:// or https://." },
-						{ status: 400 },
-					);
+					return NextResponse.json({ success: false, error: "Online meeting link must be a valid URL starting with http:// or https://." }, { status: 400 });
 				}
 				eventData.onlineMeetingLink = trimmedMeetingLink;
-				const rawPlatform = formData.has("onlinePlatform")
-					? formData.get("onlinePlatform")
-					: event.onlinePlatform;
-				eventData.onlinePlatform =
-					(typeof rawPlatform === "string" ? rawPlatform.trim() : "") || detectOnlinePlatform(trimmedMeetingLink);
+				const rawPlatform = formData.has("onlinePlatform") ? formData.get("onlinePlatform") : event.onlinePlatform;
+				eventData.onlinePlatform = (typeof rawPlatform === "string" ? rawPlatform.trim() : "") || detectOnlinePlatform(trimmedMeetingLink);
 				if (nextEventMode === "online") {
 					eventData.eventvenue = "";
 				}
@@ -94,26 +81,26 @@ export async function PUT(request, { params }) {
 			const memberPrice = formData.get("memberPrice");
 			eventData.memberPrice = memberPrice ? parseFloat(memberPrice) : 0;
 		}
-		
+
 		if (formData.has("guestPrice")) {
 			const guestPrice = formData.get("guestPrice");
 			eventData.guestPrice = guestPrice ? parseFloat(guestPrice) : 0;
 		}
-		
+
 		if (formData.has("allowGuestRegistration")) {
 			eventData.allowGuestRegistration = formData.get("allowGuestRegistration") === "true";
 		}
-		
+
 		if (formData.has("registrationDeadline")) {
 			const registrationDeadline = formData.get("registrationDeadline");
 			eventData.registrationDeadline = registrationDeadline ? new Date(String(registrationDeadline)) : null;
 		}
-		
+
 		if (formData.has("maxAttendees")) {
 			const maxAttendees = formData.get("maxAttendees");
 			eventData.maxAttendees = maxAttendees ? parseInt(maxAttendees) : null;
 		}
-		
+
 		// Handle festival linkage fields
 		if (formData.has("festivalId")) {
 			const rawFestivalId = formData.get("festivalId");
@@ -134,7 +121,7 @@ export async function PUT(request, { params }) {
 			const file = formData.get(formKey);
 			if (file && typeof file.arrayBuffer === "function" && file.size > 0) {
 				const oldUrl = event[urlField];
-				const newUrl = await uploadToCloudinary(file, "rspnorway_event_images");
+				const newUrl = await uploadToCloudinary(file, "pashupati_event_images");
 				eventData[urlField] = newUrl;
 				if (oldUrl && oldUrl !== newUrl) {
 					urlsToDelete.push(oldUrl);
@@ -143,7 +130,6 @@ export async function PUT(request, { params }) {
 		};
 
 		await handleUpload("eventposter", "eventposterUrl");
-
 
 		const updatedEventDoc = await Event.findByIdAndUpdate(eventId, eventData, { new: true }).lean();
 		const updatedEvent = await attachFestivalToEvent(updatedEventDoc);
@@ -197,10 +183,7 @@ export async function GET(request, { params }) {
 	try {
 		await connectDB();
 
-		const [rawEvent, session] = await Promise.all([
-			Event.findById(id).lean(),
-			getServerSession(authOptions),
-		]);
+		const [rawEvent, session] = await Promise.all([Event.findById(id).lean(), getServerSession(authOptions)]);
 		if (!rawEvent) {
 			return NextResponse.json({ success: false, error: "Event not found" }, { status: 404 });
 		}

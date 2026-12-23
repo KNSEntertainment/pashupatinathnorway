@@ -136,7 +136,7 @@ export default function DonationForm({ preselectedCause, isInModal = false, loca
 				body: JSON.stringify({
 					amount,
 					donorName: isAnonymous ? "Anonymous" : donorName,
-					donorEmail: isAnonymous ? "anonymous@nepalihindu.no" : donorEmail,
+					donorEmail: isAnonymous ? undefined : donorEmail,
 					donorPhone,
 					personalNumber: personalNumber || undefined,
 					address: address || undefined,

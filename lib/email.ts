@@ -822,12 +822,7 @@ export async function sendDonationAccountingNotificationEmail(payload: DonationA
 		minute: "2-digit",
 	});
 	const displayDonorName = payload.isAnonymous ? "Anonymous Donor" : payload.donorName || "Unknown Donor";
-	const validDonorEmail =
-		payload.donorEmail &&
-		payload.donorEmail !== "anonymous@rspnorway.org" &&
-		payload.donorEmail !== "anonymous@nepalihindu.no"
-			? payload.donorEmail
-			: undefined;
+	const validDonorEmail = !payload.isAnonymous && payload.donorEmail ? payload.donorEmail : undefined;
 
 	const detailRows: Array<[string, string]> = [
 		["Donor Name", payload.isAnonymous ? `${displayDonorName} (Anonymous on website)` : displayDonorName],
@@ -846,18 +841,9 @@ export async function sendDonationAccountingNotificationEmail(payload: DonationA
 	if (payload.donationPurpose) detailRows.push(["Purpose", payload.donationPurpose]);
 	if (payload.message) detailRows.push(["Message", payload.message]);
 
-	const textLines = [
-		"New successful donation received at Pashupatinath Norway Temple.",
-		"",
-		...detailRows.map(([label, value]) => `${label}: ${value}`),
-	];
+	const textLines = ["New successful donation received at Pashupatinath Norway Temple.", "", ...detailRows.map(([label, value]) => `${label}: ${value}`)];
 
-	const htmlRows = detailRows
-		.map(
-			([label, value]) =>
-				`<tr><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#4b5563;font-weight:600;width:160px;">${escapeHtml(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#111827;">${escapeHtml(value)}</td></tr>`,
-		)
-		.join("");
+	const htmlRows = detailRows.map(([label, value]) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#4b5563;font-weight:600;width:160px;">${escapeHtml(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#111827;">${escapeHtml(value)}</td></tr>`).join("");
 
 	const html = `
 		<!DOCTYPE html>
@@ -896,12 +882,7 @@ export async function sendDonationAccountingNotificationEmail(payload: DonationA
 }
 
 export async function sendDonationSuccessEmails(payload: DonationAccountingNotificationPayload) {
-	const validDonorEmail =
-		payload.donorEmail &&
-		payload.donorEmail !== "anonymous@rspnorway.org" &&
-		payload.donorEmail !== "anonymous@nepalihindu.no"
-			? payload.donorEmail
-			: undefined;
+	const validDonorEmail = !payload.isAnonymous && payload.donorEmail ? payload.donorEmail : undefined;
 
 	if (validDonorEmail) {
 		try {
@@ -2064,9 +2045,7 @@ export interface EventRegistrationEmailPayload {
 	paymentStatus: string;
 }
 
-export async function sendEventRegistrationConfirmationEmail(
-	payload: EventRegistrationEmailPayload
-): Promise<boolean> {
+export async function sendEventRegistrationConfirmationEmail(payload: EventRegistrationEmailPayload): Promise<boolean> {
 	if (!payload.email) return false;
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 
@@ -2081,17 +2060,9 @@ export async function sendEventRegistrationConfirmationEmail(
 				eventMode,
 				onlineMeetingLink: safeMeetingLink,
 				onlinePlatform: payload.onlinePlatform,
-		  })
+			})
 		: "";
-	const formatLabel = isOnlineOnly
-		? resolvedPlatform
-			? `Online · ${resolvedPlatform}`
-			: "Online"
-		: isHybrid
-			? resolvedPlatform
-				? `Hybrid (In-Person & Online · ${resolvedPlatform})`
-				: "Hybrid (In-Person & Online)"
-			: "In-Person";
+	const formatLabel = isOnlineOnly ? (resolvedPlatform ? `Online · ${resolvedPlatform}` : "Online") : isHybrid ? (resolvedPlatform ? `Hybrid (In-Person & Online · ${resolvedPlatform})` : "Hybrid (In-Person & Online)") : "In-Person";
 
 	const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://nepalihindu.no").replace(/\/$/, "");
 	const eventUrl = `${baseUrl}/en/events/${payload.eventId}`;
@@ -2109,7 +2080,7 @@ export async function sendEventRegistrationConfirmationEmail(
 					margin: 2,
 					color: { dark: "#1c1917", light: "#ffffff" },
 				},
-		  )
+			)
 		: null;
 
 	const icsContent = payload.eventDate
@@ -2125,7 +2096,7 @@ export async function sendEventRegistrationConfirmationEmail(
 				onlinePlatform: resolvedPlatform || undefined,
 				eventUrl,
 				registrationId: payload.registrationId,
-		  })
+			})
 		: null;
 
 	const formattedDate = payload.eventDate
@@ -2133,26 +2104,15 @@ export async function sendEventRegistrationConfirmationEmail(
 				year: "numeric",
 				month: "short",
 				day: "numeric",
-		  })
+			})
 		: "TBA";
 
 	const totalAmount = (payload.paymentAmount || 0) + (payload.donationAmount || 0);
-	const familyNames = (payload.selectedFamilyMembers || [])
-		.map((fm) => (fm.relationship ? `${fm.name} (${fm.relationship})` : fm.name))
-		.filter(Boolean) as string[];
+	const familyNames = (payload.selectedFamilyMembers || []).map((fm) => (fm.relationship ? `${fm.name} (${fm.relationship})` : fm.name)).filter(Boolean) as string[];
 
-	const familyHtml =
-		familyNames.length > 0
-			? `<tr><td style="padding:8px 0;color:#57534e;vertical-align:top;">Family Members</td><td style="padding:8px 0;font-weight:600;text-align:right;color:#1c1917;">${familyNames
-					.map((n) => escapeHtml(n))
-					.join("<br/>")}</td></tr>`
-			: "";
+	const familyHtml = familyNames.length > 0 ? `<tr><td style="padding:8px 0;color:#57534e;vertical-align:top;">Family Members</td><td style="padding:8px 0;font-weight:600;text-align:right;color:#1c1917;">${familyNames.map((n) => escapeHtml(n)).join("<br/>")}</td></tr>` : "";
 
-	const introCopy = isOnlineOnly
-		? `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. This is an <strong>online event</strong>—use the meeting link below when it is time to join.`
-		: isHybrid
-			? `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. You can attend in person using the QR pass below, or join online using the meeting link.`
-			: `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. Please present the QR pass below at the temple entrance for quick check-in.`;
+	const introCopy = isOnlineOnly ? `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. This is an <strong>online event</strong>—use the meeting link below when it is time to join.` : isHybrid ? `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. You can attend in person using the QR pass below, or join online using the meeting link.` : `Thank you for registering for <strong>${escapeHtml(payload.eventName)}</strong>. Please present the QR pass below at the temple entrance for quick check-in.`;
 
 	const onlineBlockHtml = safeMeetingLink
 		? `<div style="text-align:center;margin:22px 0;padding:18px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;">
@@ -2173,11 +2133,7 @@ export async function sendEventRegistrationConfirmationEmail(
 				<p style="margin:0;font-size:13px;color:#57534e;font-family:monospace;">Registration ID: <strong style="color:#1c1917;">${escapeHtml(payload.registrationId)}</strong></p>
 			</div>`;
 
-	const footerCopy = isOnlineOnly
-		? `Keep this email handy when joining online.${icsContent ? " A calendar invite (.ics) is attached so you can add this event to your calendar." : ""}`
-		: isHybrid
-			? `Keep this email handy—use the QR code if attending in person, or the link above to join online.${icsContent ? " A calendar invite (.ics) is attached." : ""}`
-			: `Keep this email handy when arriving at the venue. Your QR code is also attached as a PNG image.${icsContent ? " A calendar invite (.ics) is attached." : ""}`;
+	const footerCopy = isOnlineOnly ? `Keep this email handy when joining online.${icsContent ? " A calendar invite (.ics) is attached so you can add this event to your calendar." : ""}` : isHybrid ? `Keep this email handy—use the QR code if attending in person, or the link above to join online.${icsContent ? " A calendar invite (.ics) is attached." : ""}` : `Keep this email handy when arriving at the venue. Your QR code is also attached as a PNG image.${icsContent ? " A calendar invite (.ics) is attached." : ""}`;
 
 	const html = `
 	<!DOCTYPE html>
@@ -2213,14 +2169,7 @@ export async function sendEventRegistrationConfirmationEmail(
 	</body>
 	</html>`;
 
-	const textLines = [
-		`Namaste ${payload.name},`,
-		"",
-		`Your registration for ${payload.eventName} is confirmed!`,
-		`Registration ID: ${payload.registrationId}`,
-		`Format: ${formatLabel}`,
-		`Date: ${formattedDate}${payload.eventTime ? ` ${payload.eventTime}` : ""}`,
-	];
+	const textLines = [`Namaste ${payload.name},`, "", `Your registration for ${payload.eventName} is confirmed!`, `Registration ID: ${payload.registrationId}`, `Format: ${formatLabel}`, `Date: ${formattedDate}${payload.eventTime ? ` ${payload.eventTime}` : ""}`];
 	if (!isOnlineOnly && payload.eventVenue) {
 		textLines.push(`Venue: ${payload.eventVenue}`);
 	}
@@ -2274,11 +2223,7 @@ export async function sendEventRegistrationConfirmationEmail(
 		const { error } = await resend.emails.send({
 			from: `"Pashupatinath Norway Temple" <${senderEmail}>`,
 			to: [payload.email],
-			subject: isOnlineOnly
-				? `Online Event Link & Confirmation: ${payload.eventName} (${payload.registrationId})`
-				: isHybrid
-					? `Event Pass, Online Link & Confirmation: ${payload.eventName} (${payload.registrationId})`
-					: `Event Pass & Confirmation: ${payload.eventName} (${payload.registrationId})`,
+			subject: isOnlineOnly ? `Online Event Link & Confirmation: ${payload.eventName} (${payload.registrationId})` : isHybrid ? `Event Pass, Online Link & Confirmation: ${payload.eventName} (${payload.registrationId})` : `Event Pass & Confirmation: ${payload.eventName} (${payload.registrationId})`,
 			text: textLines.join("\n"),
 			html,
 			attachments,
@@ -2295,19 +2240,7 @@ export async function sendEventRegistrationConfirmationEmail(
 	}
 }
 
-export async function sendElectionOtpEmail({
-	email,
-	memberName,
-	electionTitle,
-	code,
-	purpose,
-}: {
-	email: string;
-	memberName: string;
-	electionTitle: string;
-	code: string;
-	purpose: "vote" | "nominate";
-}): Promise<boolean> {
+export async function sendElectionOtpEmail({ email, memberName, electionTitle, code, purpose }: { email: string; memberName: string; electionTitle: string; code: string; purpose: "vote" | "nominate" }): Promise<boolean> {
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 	const actionLabel = purpose === "nominate" ? "Candidate Self-Nomination" : "Secret Ballot Voting";
 	const html = `
@@ -2352,25 +2285,7 @@ export async function sendElectionOtpEmail({
 	}
 }
 
-export async function sendElectionPhaseNotificationEmail({
-	email,
-	memberName,
-	electionTitle,
-	tenureLabel,
-	phase,
-	voteUrl,
-	portalUrl,
-	deadlineText,
-}: {
-	email: string;
-	memberName: string;
-	electionTitle: string;
-	tenureLabel: string;
-	phase: "nomination" | "voting" | "results_published";
-	voteUrl: string;
-	portalUrl: string;
-	deadlineText?: string;
-}): Promise<boolean> {
+export async function sendElectionPhaseNotificationEmail({ email, memberName, electionTitle, tenureLabel, phase, voteUrl, portalUrl, deadlineText }: { email: string; memberName: string; electionTitle: string; tenureLabel: string; phase: "nomination" | "voting" | "results_published"; voteUrl: string; portalUrl: string; deadlineText?: string }): Promise<boolean> {
 	const senderEmail = process.env.EMAIL_USER || "post@nepalihindu.no";
 	const subjectMap = {
 		nomination: `Nominations Open: ${electionTitle} (${tenureLabel})`,
