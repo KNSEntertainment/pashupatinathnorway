@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import {
 	buildEventPassQrPayload,
+	buildOnlineJoinPath,
 	generateCheckInToken,
 	generateRegistrationCode,
+	generateSelfCheckInCode,
+	normalizeEmailKey,
+	normalizePhoneKey,
 	parseScannedQrPayload,
 	verifyCheckInToken,
 } from "./eventPass";
@@ -57,4 +61,23 @@ export function runEventPassUnitTests(): void {
 	assert.equal(parseScannedQrPayload("").kind, "invalid");
 	assert.equal(parseScannedQrPayload("https://example.com").kind, "invalid");
 	assert.equal(parseScannedQrPayload('{"type":"event_pass"}').kind, "invalid");
+
+	// 7. Self check-in code & normalization helpers
+	const selfCode = generateSelfCheckInCode();
+	assert.equal(selfCode.length, 24);
+	assert.equal(normalizeEmailKey("  Sita.Sharma@Example.NO "), "sita.sharma@example.no");
+	assert.equal(normalizeEmailKey(""), undefined);
+	assert.equal(normalizeEmailKey("not-an-email"), undefined);
+	assert.equal(normalizePhoneKey("98765432"), "+4798765432");
+	assert.equal(normalizePhoneKey("+47 987 65 432"), "+4798765432");
+	assert.equal(normalizePhoneKey("004798765432"), "+4798765432");
+	assert.equal(normalizePhoneKey(""), undefined);
+	assert.equal(normalizePhoneKey("123"), undefined);
+
+	// 8. Tracked online join path helper
+	assert.equal(buildOnlineJoinPath("en", "evt123"), "/en/events/evt123/join");
+	assert.equal(
+		buildOnlineJoinPath("ne", "evt123", { registrationId: "REG_1", token: "abc" }),
+		"/ne/events/evt123/join?reg=REG_1&t=abc"
+	);
 }

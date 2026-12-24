@@ -20,6 +20,7 @@ const eventSchema = new mongoose.Schema({
 	// New fields for attendance tracking
 	enableAttendance: { type: Boolean, default: false },
 	attendanceStatus: { type: String, enum: ["not_started", "active", "closed"], default: "not_started" },
+	selfCheckInCode: { type: String, default: "" },
 	maxAttendees: { type: Number },
 	createdBy: { type: String }, // User ID who created the event (optional for backward compatibility)
 	updatedAt: { type: Date, default: Date.now },

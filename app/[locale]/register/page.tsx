@@ -61,6 +61,14 @@ export default function RegisterPage() {
 	const onlineOnly = isOnlineOnlyEvent(eventInfo);
 	const hasOnline = hasOnlineAccess(eventInfo);
 	const safeMeetingLink = getSafeMeetingLink(eventInfo);
+	const trackedJoinUrl =
+		hasOnline && safeMeetingLink && eventInfo?._id
+			? `${typeof window !== "undefined" ? window.location.origin : ""}/${locale}/events/${encodeURIComponent(eventInfo._id)}/join${
+					registrationData?.registrationId && registrationData?.checkInToken
+						? `?reg=${encodeURIComponent(registrationData.registrationId)}&t=${encodeURIComponent(registrationData.checkInToken)}`
+						: ""
+				}`
+			: "";
 	const formatLabel = getEventFormatLabel(eventInfo);
 
 	// Generate QR code only for physical and hybrid events
@@ -111,9 +119,10 @@ export default function RegisterPage() {
 	};
 
 	const handleCopyMeetingLink = async () => {
-		if (!safeMeetingLink) return;
+		const linkToCopy = trackedJoinUrl || safeMeetingLink;
+		if (!linkToCopy) return;
 		try {
-			await navigator.clipboard.writeText(safeMeetingLink);
+			await navigator.clipboard.writeText(linkToCopy);
 			setCopiedLink(true);
 			toast.success("Meeting link copied!");
 			setTimeout(() => setCopiedLink(false), 2000);
@@ -131,7 +140,7 @@ export default function RegisterPage() {
 			time: eventInfo.eventtime,
 			eventMode,
 			venue: eventInfo.eventvenue,
-			onlineMeetingLink: safeMeetingLink || undefined,
+			onlineMeetingLink: trackedJoinUrl || safeMeetingLink || undefined,
 			onlinePlatform: eventInfo.onlinePlatform,
 			registrationId: registrationData?.registrationId,
 		});
@@ -193,7 +202,7 @@ export default function RegisterPage() {
 								</p>
 								<div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
 									<a
-										href={safeMeetingLink}
+										href={trackedJoinUrl || safeMeetingLink}
 										target="_blank"
 										rel="noopener noreferrer"
 										className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-brand_secondary text-white hover:bg-red-800 text-base font-medium transition-colors"
@@ -210,7 +219,7 @@ export default function RegisterPage() {
 										{copiedLink ? "Copied" : "Copy Link"}
 									</button>
 								</div>
-								<p className="mt-3 text-xs text-stone-500 break-all">{safeMeetingLink}</p>
+								<p className="mt-3 text-xs text-stone-500 break-all">{trackedJoinUrl || safeMeetingLink}</p>
 							</div>
 						)}
 

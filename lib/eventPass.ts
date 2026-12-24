@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { extractNorwegianPhoneDigits } from "@/lib/phone";
 
 export interface EventPassQrPayload {
 	type: "event_pass";
@@ -143,4 +144,57 @@ export function parseScannedQrPayload(rawQr: string): ParsedQrResult {
 	}
 
 	return { kind: "invalid", reason: "Unrecognized QR code." };
+}
+
+/**
+ * Generates an unguessable code for venue self-check-in QR posters.
+ */
+export function generateSelfCheckInCode(): string {
+	return crypto.randomBytes(12).toString("hex");
+}
+
+/**
+ * Normalizes an email for deduplication. Returns undefined when empty.
+ */
+export function normalizeEmailKey(email?: string | null): string | undefined {
+	if (!email || typeof email !== "string") return undefined;
+	const trimmed = email.trim().toLowerCase();
+	if (!trimmed || !trimmed.includes("@")) return undefined;
+	return trimmed;
+}
+
+/**
+ * Normalizes a phone number into a consistent deduplication key.
+ * Norwegian numbers normalize to +47XXXXXXXX; other numbers keep digits only (min 6 digits).
+ */
+export function normalizePhoneKey(phone?: string | null): string | undefined {
+	if (!phone || typeof phone !== "string") return undefined;
+	const norwegianDigits = extractNorwegianPhoneDigits(phone);
+	if (norwegianDigits) {
+		return `+47${norwegianDigits}`;
+	}
+	const digits = phone.replace(/\D/g, "");
+	if (digits.length < 6) return undefined;
+	return digits;
+}
+
+/**
+ * Builds the tracked join path for online and hybrid events.
+ */
+export function buildOnlineJoinPath(
+	locale: string,
+	eventId: string,
+	options?: { registrationId?: string | null; token?: string | null }
+): string {
+	const safeLocale = locale || "en";
+	const base = `/${safeLocale}/events/${encodeURIComponent(eventId)}/join`;
+	const params = new URLSearchParams();
+	if (options?.registrationId) {
+		params.set("reg", options.registrationId);
+	}
+	if (options?.token) {
+		params.set("t", options.token);
+	}
+	const query = params.toString();
+	return query ? `${base}?${query}` : base;
 }

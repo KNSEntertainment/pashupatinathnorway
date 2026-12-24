@@ -216,6 +216,7 @@ export async function GET(request, { params }) {
 		const event = sanitizeEventForViewer(rawEvent, {
 			canViewPaidLink: isStaff || isRegistered,
 		});
+		delete event.selfCheckInCode;
 
 		return NextResponse.json({ success: true, event }, { status: 200 });
 	} catch (error) {

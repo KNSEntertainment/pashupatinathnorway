@@ -277,16 +277,16 @@ export default function EventDetailPage() {
 															</h4>
 															{safeLink ? (
 																<div className="mt-2 space-y-2">
-																	<a
-																		href={safeLink}
-																		target="_blank"
-																		rel="noopener noreferrer"
+																	<Link
+																		href={`/events/${event._id}/join`}
 																		className="inline-flex items-center gap-2 px-4 py-2 bg-brand_secondary text-white text-sm font-medium rounded-lg hover:bg-red-800 transition-colors"
 																	>
 																		<ExternalLink className="w-4 h-4" />
 																		{t("join_meeting") || "Join Online Meeting"}
-																	</a>
-																	<p className="text-xs text-stone-500 break-all">{safeLink}</p>
+																	</Link>
+																	<p className="text-xs text-stone-500">
+																		Attendance is recorded automatically when you join online.
+																	</p>
 																</div>
 															) : event.meetingLinkRestricted ? (
 																<p className="text-sm text-stone-600 mt-1 flex items-start gap-1.5">

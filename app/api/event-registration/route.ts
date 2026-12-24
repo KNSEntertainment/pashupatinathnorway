@@ -7,9 +7,10 @@ import Donation from "@/models/Donation.Model";
 import Income from "@/models/Income.Model";
 import mongoose from "mongoose";
 import { requireAdmin, requireAttendanceAccess } from "@/lib/apiAuth";
-import { generateCheckInToken, generateRegistrationCode } from "@/lib/eventPass";
+import { generateCheckInToken, generateRegistrationCode, buildOnlineJoinPath } from "@/lib/eventPass";
 import { sendEventRegistrationConfirmationEmail } from "@/lib/email";
-import { normalizeEventMode } from "@/lib/eventFormat";
+import { detectOnlinePlatform, normalizeEventMode, normalizeMeetingLink } from "@/lib/eventFormat";
+import { resolveRecipientLanguage } from "@/lib/communicationLanguage";
 
 export async function GET(request: Request) {
 	try {
@@ -70,6 +71,9 @@ export async function POST(request: Request) {
 		if (!eventId || !registrationType || !email) {
 			return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
 		}
+
+		const normalizedEmail = String(email).trim().toLowerCase();
+		const safeAttendeeCount = Math.max(1, Math.floor(Number(attendeeCount) || 1));
 		
 		// Convert event ID to ObjectId
 		const eventObjectId = new mongoose.Types.ObjectId(eventId);
@@ -85,38 +89,38 @@ export async function POST(request: Request) {
 			return NextResponse.json({ error: "Registration deadline has passed" }, { status: 400 });
 		}
 		
-		// Check max attendees limit
+		// Check max attendees limit using actual headcount (attendeeCount)
 		if (event.maxAttendees) {
-			const currentRegistrations = await EventRegistration.countDocuments({
-				eventId: eventObjectId,
-				registrationStatus: "registered"
-			});
+			const headcountAgg = await EventRegistration.aggregate([
+				{ $match: { eventId: eventObjectId, registrationStatus: "registered" } },
+				{ $group: { _id: null, total: { $sum: { $ifNull: ["$attendeeCount", 1] } } } },
+			]);
+			const currentRegistrations = headcountAgg[0]?.total || 0;
 			
-			console.log(`Event capacity check: ${currentRegistrations} + ${attendeeCount} > ${event.maxAttendees}`);
-			
-			if (currentRegistrations + attendeeCount > event.maxAttendees) {
+			if (currentRegistrations + safeAttendeeCount > event.maxAttendees) {
 				return NextResponse.json({ 
-					error: `Event is full. Current: ${currentRegistrations}, Requested: ${attendeeCount}, Max: ${event.maxAttendees}` 
+					error: `Event is full. Current: ${currentRegistrations}, Requested: ${safeAttendeeCount}, Max: ${event.maxAttendees}` 
 				}, { status: 400 });
 			}
 		}
 		
-		// Check for duplicate registrations
+		// Check for duplicate registrations (case-insensitive email)
+		const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 		if (registrationType === "member" && membershipId) {
-			// For members, check by membershipId
+			// For members, check by membershipId or email
 			const existingMemberRegistration = await EventRegistration.findOne({
 				eventId: eventObjectId,
-				membershipId: membershipId,
-				registrationStatus: "registered"
+				registrationStatus: "registered",
+				$or: [{ membershipId }, { email: new RegExp(`^${escapedEmail}$`, "i") }],
 			});
 			if (existingMemberRegistration) {
 				return NextResponse.json({ error: "You have already registered for this event" }, { status: 400 });
 			}
 		} else {
-			// For guests, check by email
+			// For guests, check by normalized email
 			const existingGuestRegistration = await EventRegistration.findOne({
 				eventId: eventObjectId,
-				email: email,
+				email: new RegExp(`^${escapedEmail}$`, "i"),
 				registrationStatus: "registered"
 			});
 			if (existingGuestRegistration) {
@@ -132,7 +136,7 @@ export async function POST(request: Request) {
 			basePrice = event.guestPrice || 0;
 		}
 		
-		const paymentAmount = basePrice * attendeeCount;
+		const paymentAmount = basePrice * safeAttendeeCount;
 		const totalPayment = paymentAmount + donationAmount;
 		
 		// Validate membership for member registrations
@@ -165,11 +169,11 @@ export async function POST(request: Request) {
 			registrationType,
 			userId: userId ? new mongoose.Types.ObjectId(userId) : null,
 			membershipRef,
-			attendeeCount,
+			attendeeCount: safeAttendeeCount,
 			selectedFamilyMembers,
-			name,
-			email,
-			phone,
+			name: String(name || "").trim(),
+			email: normalizedEmail,
+			phone: typeof phone === "string" ? phone.trim() : phone,
 			address,
 			donationAmount,
 			paymentAmount,
@@ -233,12 +237,25 @@ export async function POST(request: Request) {
 			.populate('membershipRef', 'firstName lastName email membershipId');
 
 		const eventMode = normalizeEventMode(event.eventMode);
+		const hasRawOnlineLink = eventMode !== "physical" && Boolean(normalizeMeetingLink(event.onlineMeetingLink));
+		const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://nepalihindu.no").replace(/\/$/, "");
+		const recipientLang = await resolveRecipientLanguage({ email: normalizedEmail });
+		const trackedJoinUrl = hasRawOnlineLink
+			? `${baseUrl}${buildOnlineJoinPath(recipientLang, event._id.toString(), {
+					registrationId: generatedRegistrationId,
+					token: generatedCheckInToken,
+				})}`
+			: undefined;
+		const resolvedPlatform =
+			eventMode !== "physical"
+				? (event.onlinePlatform || "").trim() || detectOnlinePlatform(event.onlineMeetingLink) || undefined
+				: undefined;
 
 		let emailSent = false;
 		try {
 			emailSent = await sendEventRegistrationConfirmationEmail({
-				name,
-				email,
+				name: String(name || "").trim(),
+				email: normalizedEmail,
 				registrationId: generatedRegistrationId,
 				checkInToken: generatedCheckInToken,
 				eventId: event._id.toString(),
@@ -248,10 +265,10 @@ export async function POST(request: Request) {
 				eventTime: event.eventtime ?? undefined,
 				eventVenue: event.eventvenue ?? undefined,
 				eventMode,
-				onlineMeetingLink: eventMode !== "physical" ? event.onlineMeetingLink ?? undefined : undefined,
-				onlinePlatform: eventMode !== "physical" ? event.onlinePlatform ?? undefined : undefined,
+				onlineMeetingLink: trackedJoinUrl,
+				onlinePlatform: resolvedPlatform,
 				registrationType: registrationType === "member" ? "member" : "guest",
-				attendeeCount,
+				attendeeCount: safeAttendeeCount,
 				selectedFamilyMembers,
 				paymentAmount,
 				donationAmount,
