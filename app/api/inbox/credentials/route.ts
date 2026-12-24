@@ -48,6 +48,23 @@ export async function POST(req: Request) {
 				imapPort,
 			});
 		} catch (imapError) {
+			const err = imapError as {
+				code?: string;
+				responseStatus?: string;
+				responseText?: string;
+				authenticationFailed?: boolean;
+				message?: string;
+			};
+			console.error("[inbox/credentials] IMAP verification failed:", {
+				email: auth.email,
+				imapHost: DEFAULT_IMAP_HOST,
+				imapPort,
+				code: err?.code,
+				responseStatus: err?.responseStatus,
+				responseText: err?.responseText,
+				authenticationFailed: err?.authenticationFailed,
+				message: err?.message,
+			});
 			return NextResponse.json(
 				{ error: formatImapErrorMessage(imapError) },
 				{ status: 400 },

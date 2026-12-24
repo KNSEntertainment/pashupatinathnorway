@@ -29,9 +29,7 @@ type MailboxStatus = {
 	connected: boolean;
 	source: "database" | "env" | null;
 	imapHost: string;
-	imapPort: number;
 	smtpHost: string;
-	smtpPort: number;
 	lastVerifiedAt: string | null;
 };
 
@@ -158,7 +156,6 @@ export default function InboxClient() {
 	// Connection modal state
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [passwordInput, setPasswordInput] = useState("");
-	const [smtpPortInput, setSmtpPortInput] = useState<number>(465);
 	const [savingCreds, setSavingCreds] = useState(false);
 	const [credsError, setCredsError] = useState("");
 	const [credsSuccess, setCredsSuccess] = useState("");
@@ -170,7 +167,6 @@ export default function InboxClient() {
 			if (res.ok) {
 				const data: MailboxStatus = await res.json();
 				setStatus(data);
-				setSmtpPortInput(data.smtpPort || 465);
 			}
 		} catch {
 			// keep UI usable
@@ -466,8 +462,6 @@ export default function InboxClient() {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					password: passwordInput,
-					imapPort: 993,
-					smtpPort: smtpPortInput,
 				}),
 			});
 			const data = await res.json();
@@ -631,16 +625,6 @@ export default function InboxClient() {
 								and reply directly through Webhuset. Your password is verified live and encrypted with
 								AES-256-GCM before saving.
 							</p>
-							<div className="mt-5 p-4 rounded-xl bg-stone-50/70 border border-stone-200 text-sm text-stone-700 space-y-1 tabular-nums">
-								<p>
-									<span className="font-medium text-stone-900">Incoming (IMAPS):</span>{" "}
-									{status?.imapHost || "imap.webhuset.no"}:{status?.imapPort || 993} (SSL/TLS)
-								</p>
-								<p>
-									<span className="font-medium text-stone-900">Outgoing (SMTP):</span>{" "}
-									{status?.smtpHost || "smtp.webhuset.no"}:{status?.smtpPort || 465} (SSL/TLS)
-								</p>
-							</div>
 							<button
 								type="button"
 								onClick={() => setSettingsOpen(true)}
@@ -1239,22 +1223,11 @@ export default function InboxClient() {
 							</button>
 						</div>
 
-						<div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-sm text-stone-700 space-y-1 tabular-nums">
-							<p>
-								<span className="font-medium text-stone-900">IMAP:</span>{" "}
-								{status?.imapHost || "imap.webhuset.no"}:{status?.imapPort || 993} (SSL/TLS)
-							</p>
-							<p>
-								<span className="font-medium text-stone-900">SMTP:</span>{" "}
-								{status?.smtpHost || "smtp.webhuset.no"}:{smtpPortInput} (
-								{smtpPortInput === 465 ? "SSL/TLS" : "STARTTLS"})
-							</p>
-							{status?.connected && (
-								<p className="text-emerald-700 font-medium pt-1">
-									Status: Connected ({status.source === "env" ? "server environment variable" : "saved encrypted password"})
-								</p>
-							)}
-						</div>
+						{status?.connected && (
+							<div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-sm text-emerald-700 font-medium">
+								Status: Connected ({status.source === "env" ? "server environment variable" : "saved encrypted password"})
+							</div>
+						)}
 
 						<form onSubmit={handleSaveCredentials} className="space-y-4">
 							<div className="space-y-1.5">
@@ -1271,21 +1244,6 @@ export default function InboxClient() {
 									placeholder="Enter your Webhuset email password"
 									className="w-full h-11 px-3.5 rounded-lg border border-stone-300 bg-white text-base text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand_secondary/20 focus:border-brand_secondary"
 								/>
-							</div>
-
-							<div className="space-y-1.5">
-								<label htmlFor="smtp-port" className="text-sm font-medium text-stone-800 block">
-									Outgoing SMTP Port
-								</label>
-								<select
-									id="smtp-port"
-									value={smtpPortInput}
-									onChange={(e) => setSmtpPortInput(Number(e.target.value))}
-									className="w-full h-11 px-3.5 rounded-lg border border-stone-300 bg-white text-base text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand_secondary/20 focus:border-brand_secondary"
-								>
-									<option value={465}>465 (SSL/TLS — Recommended)</option>
-									<option value={587}>587 (STARTTLS)</option>
-								</select>
 							</div>
 
 							{credsError && (

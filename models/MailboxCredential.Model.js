@@ -21,7 +21,7 @@ const MailboxCredentialSchema = new mongoose.Schema(
 		},
 		imapPort: {
 			type: Number,
-			default: 993,
+			default: 143,
 		},
 		smtpHost: {
 			type: String,
@@ -30,7 +30,7 @@ const MailboxCredentialSchema = new mongoose.Schema(
 		},
 		smtpPort: {
 			type: Number,
-			default: 465,
+			default: 25,
 		},
 		lastVerifiedAt: {
 			type: Date,

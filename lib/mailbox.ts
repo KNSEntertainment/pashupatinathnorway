@@ -7,12 +7,12 @@ import { decryptMailboxPassword } from "@/lib/encryption";
 import { sanitizeEmailBodyHtml } from "@/lib/emailTemplates/renderer";
 
 export const DEFAULT_IMAP_HOST = process.env.WEBHUSET_IMAP_HOST || "imap.webhuset.no";
-export const DEFAULT_IMAP_PORT = Number(process.env.WEBHUSET_IMAP_PORT || 993);
+export const DEFAULT_IMAP_PORT = Number(process.env.WEBHUSET_IMAP_PORT || 143);
 export const DEFAULT_SMTP_HOST = process.env.WEBHUSET_SMTP_HOST || "smtp.webhuset.no";
-export const DEFAULT_SMTP_PORT = Number(process.env.WEBHUSET_SMTP_PORT || 465);
+export const DEFAULT_SMTP_PORT = Number(process.env.WEBHUSET_SMTP_PORT || 25);
 
-const ALLOWED_IMAP_PORTS = new Set([993]);
-const ALLOWED_SMTP_PORTS = new Set([465, 587]);
+const ALLOWED_IMAP_PORTS = new Set([143, 993]);
+const ALLOWED_SMTP_PORTS = new Set([25, 465, 587]);
 
 export type MailboxFolder = "INBOX" | "SENT";
 
@@ -32,9 +32,7 @@ export interface MailboxStatus {
 	connected: boolean;
 	source: "database" | "env" | null;
 	imapHost: string;
-	imapPort: number;
 	smtpHost: string;
-	smtpPort: number;
 	lastVerifiedAt: string | null;
 }
 
@@ -102,9 +100,7 @@ export async function getMailboxStatus(rawEmail: string): Promise<MailboxStatus>
 			connected: true,
 			source: "database",
 			imapHost: DEFAULT_IMAP_HOST,
-			imapPort: normalizeImapPort(doc.imapPort),
 			smtpHost: DEFAULT_SMTP_HOST,
-			smtpPort: normalizeSmtpPort(doc.smtpPort),
 			lastVerifiedAt: doc.lastVerifiedAt ? doc.lastVerifiedAt.toISOString() : null,
 		};
 	}
@@ -116,9 +112,7 @@ export async function getMailboxStatus(rawEmail: string): Promise<MailboxStatus>
 			connected: true,
 			source: "env",
 			imapHost: DEFAULT_IMAP_HOST,
-			imapPort: DEFAULT_IMAP_PORT,
 			smtpHost: DEFAULT_SMTP_HOST,
-			smtpPort: DEFAULT_SMTP_PORT,
 			lastVerifiedAt: null,
 		};
 	}
@@ -128,9 +122,7 @@ export async function getMailboxStatus(rawEmail: string): Promise<MailboxStatus>
 		connected: false,
 		source: null,
 		imapHost: DEFAULT_IMAP_HOST,
-		imapPort: DEFAULT_IMAP_PORT,
 		smtpHost: DEFAULT_SMTP_HOST,
-		smtpPort: DEFAULT_SMTP_PORT,
 		lastVerifiedAt: null,
 	};
 }
@@ -185,7 +177,7 @@ function createImapClient(creds: Pick<ResolvedMailboxCredentials, "email" | "pas
 	return new ImapFlow({
 		host: creds.imapHost,
 		port: creds.imapPort,
-		secure: true,
+		secure: creds.imapPort === 993,
 		auth: {
 			user: creds.email,
 			pass: creds.password,
