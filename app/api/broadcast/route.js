@@ -8,7 +8,11 @@ import { sendSMS } from "@/lib/sms";
 import { sendInternalMessage } from "@/lib/internalMessages";
 import connectDB from "@/lib/mongodb";
 import { processBroadcastEmailChunk, getBroadcastEmailsSentToday, syncBroadcastProgress, DAILY_BROADCAST_EMAIL_LIMIT } from "@/lib/broadcastQueue";
-import { buildGroupRecipientQuery, sanitizeGroupFilters } from "@/lib/broadcastFilters";
+import {
+	buildGroupRecipientQuery,
+	filterMembersByChildCategories,
+	sanitizeGroupFilters,
+} from "@/lib/broadcastFilters";
 
 export const maxDuration = 60;
 
@@ -28,17 +32,36 @@ export async function GET(request) {
 				.split(",")
 				.map((s) => s.trim())
 				.filter(Boolean);
+			const rawChildCategories = (searchParams.get("recipientChildCategories") || "")
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
 			const rawBrreg = (searchParams.get("recipientBrregStatuses") || "")
 				.split(",")
 				.map((s) => s.trim())
 				.filter(Boolean);
 
-			const groupQuery = buildGroupRecipientQuery({
+			const { validGroups, validBrregStatuses, validChildCategories } = sanitizeGroupFilters({
 				recipientGroups: rawGroups,
 				recipientBrregStatuses: rawBrreg,
+				recipientChildCategories: rawChildCategories,
 			});
 
-			const count = groupQuery ? await Membership.countDocuments(groupQuery) : 0;
+			const groupQuery = buildGroupRecipientQuery({
+				recipientGroups: validGroups,
+				recipientBrregStatuses: validBrregStatuses,
+				recipientChildCategories: validChildCategories,
+			});
+
+			let count = 0;
+			if (groupQuery) {
+				if (validChildCategories.length > 0) {
+					const candidates = await Membership.find(groupQuery).select("_id personalNumber").lean();
+					count = filterMembersByChildCategories(candidates, validChildCategories).length;
+				} else {
+					count = await Membership.countDocuments(groupQuery);
+				}
+			}
 			return NextResponse.json({ count });
 		}
 
@@ -91,6 +114,7 @@ export async function POST(request) {
 			sendingMethod,
 			recipientType,
 			recipientGroups,
+			recipientChildCategories,
 			recipientBrregStatuses,
 			individualRecipients,
 			scheduledFor,
@@ -103,14 +127,23 @@ export async function POST(request) {
 			return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
 		}
 
-		const { validGroups, validBrregStatuses } = sanitizeGroupFilters({
+		const { validGroups, validBrregStatuses, validChildCategories } = sanitizeGroupFilters({
 			recipientGroups,
 			recipientBrregStatuses,
+			recipientChildCategories,
 		});
 
 		// Validate recipient selection
-		if (recipientType === "group" && validGroups.length === 0 && validBrregStatuses.length === 0) {
-			return NextResponse.json({ error: "Please select at least one membership type or BRREG status group" }, { status: 400 });
+		if (
+			recipientType === "group" &&
+			validGroups.length === 0 &&
+			validBrregStatuses.length === 0 &&
+			validChildCategories.length === 0
+		) {
+			return NextResponse.json(
+				{ error: "Please select at least one membership type, child age category, or BRREG status group" },
+				{ status: 400 },
+			);
 		}
 
 		if (recipientType === "individual" && (!individualRecipients || individualRecipients.length === 0)) {
@@ -125,8 +158,10 @@ export async function POST(request) {
 			const groupQuery = buildGroupRecipientQuery({
 				recipientGroups: validGroups,
 				recipientBrregStatuses: validBrregStatuses,
+				recipientChildCategories: validChildCategories,
 			});
-			recipients = groupQuery ? await Membership.find(groupQuery) : [];
+			const candidates = groupQuery ? await Membership.find(groupQuery) : [];
+			recipients = filterMembersByChildCategories(candidates, validChildCategories);
 		} else if (recipientType === "individual") {
 			recipients = await Membership.find({
 				_id: { $in: individualRecipients },
@@ -147,6 +182,7 @@ export async function POST(request) {
 			sendingMethod,
 			recipientType,
 			recipientGroups: recipientType === "group" ? validGroups : [],
+			recipientChildCategories: recipientType === "group" ? validChildCategories : [],
 			recipientBrregStatuses: recipientType === "group" ? validBrregStatuses : [],
 			individualRecipients: individualRecipients || [],
 			scheduledFor: isScheduled ? new Date(scheduledFor) : null,

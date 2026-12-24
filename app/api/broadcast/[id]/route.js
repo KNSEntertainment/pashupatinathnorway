@@ -5,6 +5,7 @@ import { canAccessCommunication } from "@/lib/roles";
 import { Broadcast, BroadcastTracking } from "@/models/Broadcast.Model";
 import connectDB from "@/lib/mongodb";
 import { processBroadcastEmailChunk, getBroadcastEmailsSentToday, getNextDailyResetUTC, syncBroadcastProgress, DAILY_BROADCAST_EMAIL_LIMIT } from "@/lib/broadcastQueue";
+import { getChildCategoryFromPersonalNumber } from "@/lib/membership/age";
 
 export const maxDuration = 60;
 
@@ -29,8 +30,23 @@ export async function GET(request, { params }) {
 			return NextResponse.json({ error: "Broadcast not found" }, { status: 404 });
 		}
 
-		// Get tracking information
-		const tracking = await BroadcastTracking.find({ broadcast: id }).populate("recipient", "firstName lastName email membershipType osloVerificationStatus").sort({ createdAt: -1 });
+		// Get tracking information (compute childCategory server-side and never expose raw personalNumber)
+		const rawTracking = await BroadcastTracking.find({ broadcast: id })
+			.populate("recipient", "firstName lastName email membershipType osloVerificationStatus personalNumber")
+			.sort({ createdAt: -1 })
+			.lean();
+
+		const tracking = rawTracking.map((t) => {
+			if (!t.recipient) return t;
+			const { personalNumber, ...safeRecipient } = t.recipient;
+			return {
+				...t,
+				recipient: {
+					...safeRecipient,
+					childCategory: getChildCategoryFromPersonalNumber(personalNumber),
+				},
+			};
+		});
 
 		// Calculate statistics
 		const stats = {

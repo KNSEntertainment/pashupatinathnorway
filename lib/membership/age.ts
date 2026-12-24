@@ -1,4 +1,4 @@
-import { ADULT_MINIMUM_AGE } from "./constants";
+import { ADULT_MINIMUM_AGE, CHILD_AGE_CATEGORIES, CHILD_AGE_CATEGORY_CONFIG, ChildAgeCategory } from "./constants";
 
 /**
  * Strip non-digit characters from a Norwegian personal number.
@@ -139,4 +139,30 @@ export function isChildPersonalNumber(personalNumber: string, referenceDate: Dat
 
 export function isAdultPersonalNumber(personalNumber: string, referenceDate: Date = new Date()): boolean {
 	return isAdultAge(calculateAgeFromPersonalNumber(personalNumber, referenceDate));
+}
+
+/**
+ * Map a numeric age to a child broadcast category (dynamically computed, no DB mutation):
+ * B: 0–5, G: 6–9, M: 10–12, U: 13–15 (includes 15-year-olds even if already promoted).
+ */
+export function getChildCategoryFromAge(age: number | null): ChildAgeCategory | null {
+	if (age === null || age < 0) return null;
+	for (const code of CHILD_AGE_CATEGORIES) {
+		const cfg = CHILD_AGE_CATEGORY_CONFIG[code];
+		if (age >= cfg.minAge && age <= cfg.maxAge) {
+			return code;
+		}
+	}
+	return null;
+}
+
+/**
+ * Compute child category (B/G/M/U) directly from a Norwegian 11-digit personal number.
+ */
+export function getChildCategoryFromPersonalNumber(
+	personalNumber?: string | null,
+	referenceDate: Date = new Date(),
+): ChildAgeCategory | null {
+	if (!personalNumber) return null;
+	return getChildCategoryFromAge(calculateAgeFromPersonalNumber(personalNumber, referenceDate));
 }

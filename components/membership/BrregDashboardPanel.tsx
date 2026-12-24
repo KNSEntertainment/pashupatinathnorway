@@ -46,6 +46,8 @@ import {
 	OsloVerificationStatus,
 	getAvailableReportingYears,
 	getBrregReasonConfig,
+	getChildAgeCategoryConfig,
+	getChildCategoryFromPersonalNumber,
 	getOsloVerificationConfig,
 	validateBrregCsvColumns,
 } from "@/lib/membership";
@@ -1298,6 +1300,10 @@ export default function BrregDashboardPanel({
 															</code>
 															<span className="text-xs text-gray-500 ml-2">
 																{member.membershipType} / {member.membershipStatus}
+																{(() => {
+																	const catCfg = getChildAgeCategoryConfig(getChildCategoryFromPersonalNumber(member.personalNumber));
+																	return catCfg ? ` · ${catCfg.shortLabel}` : "";
+																})()}
 															</span>
 														</div>
 														<div className="flex items-center gap-2">

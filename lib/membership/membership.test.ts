@@ -12,6 +12,8 @@ import {
 	findUpcomingBirthdayMembers,
 	MISSING_FODSELSNUMMER_COLUMN_ERROR,
 	getAvailableReportingYears,
+	getChildCategoryFromAge,
+	getChildCategoryFromPersonalNumber,
 	getMembershipTypeBadgeClass,
 	getReportingPeriodBounds,
 	isAdultAge,
@@ -70,6 +72,23 @@ export function runMembershipUnitTests(): void {
 	// D-number (day + 40): 46121060000 -> born 2010-12-06 -> age 16
 	const dNumber16 = "46121060000";
 	assert.equal(calculateAgeFromPersonalNumber(dNumber16, refDate), 16);
+
+	// 2b. Child broadcast age categories (B: 0-5, G: 6-9, M: 10-12, U: 13-15 including promoted 15-year-olds)
+	assert.equal(getChildCategoryFromAge(null), null);
+	assert.equal(getChildCategoryFromAge(-1), null);
+	assert.equal(getChildCategoryFromAge(0), "B");
+	assert.equal(getChildCategoryFromAge(5), "B");
+	assert.equal(getChildCategoryFromAge(6), "G");
+	assert.equal(getChildCategoryFromAge(9), "G");
+	assert.equal(getChildCategoryFromAge(10), "M");
+	assert.equal(getChildCategoryFromAge(12), "M");
+	assert.equal(getChildCategoryFromAge(13), "U");
+	assert.equal(getChildCategoryFromAge(14), "U");
+	assert.equal(getChildCategoryFromAge(15), "U");
+	assert.equal(getChildCategoryFromAge(16), null);
+	assert.equal(getChildCategoryFromPersonalNumber(pn14, refDate), "U");
+	assert.equal(getChildCategoryFromPersonalNumber(pn15Adult, refDate), "U");
+	assert.equal(getChildCategoryFromPersonalNumber(pn16, refDate), null);
 
 	// 3. Initial membership resolution (public vs admin)
 	// Using a clearly <15 PN relative to today (2015-05-10) and clearly >=15 PN (1990-03-12)

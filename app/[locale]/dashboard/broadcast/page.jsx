@@ -4,7 +4,13 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useActiveMenu } from "@/context/ActiveMenuContext";
 import { Send, Users, Mail, MessageSquare, Search, CheckCircle, Clock, AlertCircle, XCircle, Upload, FileText, X, Eye, ShieldCheck, Sparkles } from "lucide-react";
-import { MEMBERSHIP_TYPES, OSLO_VERIFICATION_STATUSES, OSLO_VERIFICATION_CONFIG } from "@/lib/membership";
+import {
+	CHILD_AGE_CATEGORIES,
+	CHILD_AGE_CATEGORY_CONFIG,
+	MEMBERSHIP_TYPES,
+	OSLO_VERIFICATION_STATUSES,
+	OSLO_VERIFICATION_CONFIG,
+} from "@/lib/membership";
 import { formatBroadcastGroupLabels } from "@/lib/broadcastFilters";
 
 export default function BroadcastPage() {
@@ -29,6 +35,7 @@ export default function BroadcastPage() {
 		sendingMethod: "email",
 		recipientType: "all",
 		recipientGroups: [],
+		recipientChildCategories: [],
 		recipientBrregStatuses: [],
 		scheduledFor: undefined,
 		attachment: null,
@@ -47,7 +54,11 @@ export default function BroadcastPage() {
 			setMatchingCount(null);
 			return;
 		}
-		if (formData.recipientGroups.length === 0 && formData.recipientBrregStatuses.length === 0) {
+		if (
+			formData.recipientGroups.length === 0 &&
+			formData.recipientChildCategories.length === 0 &&
+			formData.recipientBrregStatuses.length === 0
+		) {
 			setMatchingCount(0);
 			return;
 		}
@@ -59,6 +70,7 @@ export default function BroadcastPage() {
 				const qs = new URLSearchParams({
 					preview: "1",
 					recipientGroups: formData.recipientGroups.join(","),
+					recipientChildCategories: formData.recipientChildCategories.join(","),
 					recipientBrregStatuses: formData.recipientBrregStatuses.join(","),
 				});
 				const res = await fetch(`/api/broadcast?${qs.toString()}`, { signal: controller.signal });
@@ -79,7 +91,12 @@ export default function BroadcastPage() {
 
 		fetchPreviewCount();
 		return () => controller.abort();
-	}, [formData.recipientType, formData.recipientGroups, formData.recipientBrregStatuses]);
+	}, [
+		formData.recipientType,
+		formData.recipientGroups,
+		formData.recipientChildCategories,
+		formData.recipientBrregStatuses,
+	]);
 
 	const fetchBroadcasts = async () => {
 		try {
@@ -131,6 +148,15 @@ export default function BroadcastPage() {
 		setFormData((prev) => ({
 			...prev,
 			recipientGroups: prev.recipientGroups.includes(group) ? prev.recipientGroups.filter((g) => g !== group) : [...prev.recipientGroups, group],
+		}));
+	};
+
+	const handleChildCategoryToggle = (category) => {
+		setFormData((prev) => ({
+			...prev,
+			recipientChildCategories: prev.recipientChildCategories.includes(category)
+				? prev.recipientChildCategories.filter((c) => c !== category)
+				: [...prev.recipientChildCategories, category],
 		}));
 	};
 
@@ -202,8 +228,13 @@ export default function BroadcastPage() {
 	const handleSubmit = async (e) => {
 		e.preventDefault();
 
-		if (formData.recipientType === "group" && formData.recipientGroups.length === 0 && formData.recipientBrregStatuses.length === 0) {
-			alert("Please select at least one membership type or BRREG verification status.");
+		if (
+			formData.recipientType === "group" &&
+			formData.recipientGroups.length === 0 &&
+			formData.recipientChildCategories.length === 0 &&
+			formData.recipientBrregStatuses.length === 0
+		) {
+			alert("Please select at least one membership type, child age category, or BRREG verification status.");
 			return;
 		}
 
@@ -229,6 +260,7 @@ export default function BroadcastPage() {
 					sendingMethod: "email",
 					recipientType: "all",
 					recipientGroups: [],
+					recipientChildCategories: [],
 					recipientBrregStatuses: [],
 					scheduledFor: undefined,
 					attachment: null,
@@ -394,9 +426,9 @@ export default function BroadcastPage() {
 								<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
 									<div>
 										<label className="block text-sm font-medium text-gray-800">Select Target Groups</label>
-										<p className="text-xs text-gray-500">Filter by Membership Type, BRREG Verification Status, or combine both to narrow recipients.</p>
+										<p className="text-xs text-gray-500">Filter by Membership Type, Children Age Category, BRREG Verification Status, or combine them to narrow recipients.</p>
 									</div>
-									<div className="text-xs font-medium px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-700 self-start sm:self-auto">
+									<div className="text-xs font-medium px-2.5 py-1 rounded-full bg-white border border-gray-200 text-gray-700 self-start sm:self-auto tabular-nums">
 										{loadingCount ? "Counting recipients..." : `Matching recipients: ${matchingCount ?? 0}`}
 									</div>
 								</div>
@@ -410,6 +442,37 @@ export default function BroadcastPage() {
 												<span className="text-sm text-gray-800">{group}</span>
 											</label>
 										))}
+									</div>
+								</div>
+
+								<div>
+									<div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 mb-2">
+										<span className="block text-xs font-semibold uppercase tracking-wider text-stone-600">Children Age Categories</span>
+										<span className="text-xs text-stone-500">1 email per child · Category U (13–15 yrs) includes promoted 15-year-olds when Membership Types are unchecked.</span>
+									</div>
+									<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+										{CHILD_AGE_CATEGORIES.map((category) => {
+											const cfg = CHILD_AGE_CATEGORY_CONFIG[category];
+											const isSelected = formData.recipientChildCategories.includes(category);
+											return (
+												<label
+													key={category}
+													className={`flex items-center space-x-2.5 cursor-pointer px-3 py-2 rounded-md border transition-colors ${
+														isSelected ? "bg-amber-50/60 border-amber-400" : "bg-white border-stone-200 hover:border-stone-400"
+													}`}
+												>
+													<input
+														type="checkbox"
+														checked={isSelected}
+														onChange={() => handleChildCategoryToggle(category)}
+														className="rounded border-stone-300 text-brand_secondary focus:ring-amber-500"
+													/>
+													<span className="text-sm text-stone-900 font-medium tabular-nums">
+														{cfg.code} <span className="font-normal text-stone-600">· {cfg.ageRangeLabel}</span>
+													</span>
+												</label>
+											);
+										})}
 									</div>
 								</div>
 
@@ -464,6 +527,11 @@ export default function BroadcastPage() {
 															</div>
 															<div className="text-sm text-gray-500">
 																{member.email} • {member.phone ? member.phone : "No phone"} • {member.membershipType}
+																{member.childCategory && CHILD_AGE_CATEGORY_CONFIG[member.childCategory] && (
+																	<span className="ml-2 inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-medium tabular-nums bg-amber-50 border-amber-200/80 text-amber-900">
+																		{CHILD_AGE_CATEGORY_CONFIG[member.childCategory].shortLabel}
+																	</span>
+																)}
 															</div>
 														</div>
 														<input type="checkbox" checked={!!selectedRecipients.find((r) => r._id === member._id)} onChange={() => {}} className="text-blue-600" />
@@ -486,6 +554,11 @@ export default function BroadcastPage() {
 													<div className="text-sm">
 														{member.firstName} {member.middleName && member.middleName + " "}
 														{member.lastName} • {member.email} {member.phone && "• " + member.phone}
+														{member.childCategory && CHILD_AGE_CATEGORY_CONFIG[member.childCategory] && (
+															<span className="ml-2 inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-medium tabular-nums bg-amber-50 border-amber-200/80 text-amber-900">
+																{CHILD_AGE_CATEGORY_CONFIG[member.childCategory].shortLabel}
+															</span>
+														)}
 													</div>
 													<button type="button" onClick={() => handleRecipientToggle(member)} className="text-red-500 hover:text-brand_secondary">
 														<XCircle className="w-4 h-4" />

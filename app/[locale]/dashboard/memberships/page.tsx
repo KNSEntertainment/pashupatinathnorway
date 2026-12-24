@@ -23,6 +23,8 @@ import {
 	ADULT_MINIMUM_AGE,
 	BRREG_REASON_CODES,
 	BRREG_REASON_CONFIG,
+	CHILD_AGE_CATEGORIES,
+	CHILD_AGE_CATEGORY_CONFIG,
 	MEMBERSHIP_TYPES,
 	MEMBERSHIP_TYPE_CONFIG,
 	OSLO_VERIFICATION_CONFIG,
@@ -30,6 +32,8 @@ import {
 	calculateAgeFromPersonalNumber,
 	getAvailableReportingYears,
 	getBrregReasonConfig,
+	getChildAgeCategoryConfig,
+	getChildCategoryFromPersonalNumber,
 	getMembershipTypeBadgeClass,
 	getOsloVerificationConfig,
 	isAdultAge,
@@ -52,6 +56,7 @@ export default function MembershipsPage() {
 	const [search, setSearch] = useState("");
 	const [statusFilter, setStatusFilter] = useState("");
 	const [typeFilter, setTypeFilter] = useState("");
+	const [childCategoryFilter, setChildCategoryFilter] = useState("");
 	const [osloStatusFilter, setOsloStatusFilter] = useState("");
 	const [brregReasonFilter, setBrregReasonFilter] = useState("");
 	const [yearFilter, setYearFilter] = useState("");
@@ -525,6 +530,8 @@ export default function MembershipsPage() {
 				(/^\d+$/.test(compactSearch) && (member.personalNumber?.includes(compactSearch) ?? false));
 			const matchesStatus = statusFilter ? member.membershipStatus === statusFilter : true;
 			const matchesType = typeFilter ? member.membershipType === typeFilter : true;
+			const memberChildCategory = getChildCategoryFromPersonalNumber(member.personalNumber);
+			const matchesChildCategory = childCategoryFilter ? memberChildCategory === childCategoryFilter : true;
 			const currentBrregStatus = member.osloVerificationStatus || "pending";
 			const matchesOsloStatus = !osloStatusFilter
 				? true
@@ -537,7 +544,7 @@ export default function MembershipsPage() {
 			const matchesYear = yearFilter
 				? Boolean(member.createdAt && new Date(member.createdAt).getUTCFullYear() === Number(yearFilter))
 				: true;
-			return matchesSearch && matchesStatus && matchesType && matchesOsloStatus && matchesBrregReason && matchesYear;
+			return matchesSearch && matchesStatus && matchesType && matchesChildCategory && matchesOsloStatus && matchesBrregReason && matchesYear;
 		}) || [];
 
 	// Pagination
@@ -992,11 +999,12 @@ export default function MembershipsPage() {
 		});
 	};
 
-	const hasActiveFilters = Boolean(search || statusFilter || typeFilter || osloStatusFilter || brregReasonFilter || yearFilter);
+	const hasActiveFilters = Boolean(search || statusFilter || typeFilter || childCategoryFilter || osloStatusFilter || brregReasonFilter || yearFilter);
 	const clearAllFilters = () => {
 		setSearch("");
 		setStatusFilter("");
 		setTypeFilter("");
+		setChildCategoryFilter("");
 		setOsloStatusFilter("");
 		setBrregReasonFilter("");
 		setYearFilter("");
@@ -1195,7 +1203,7 @@ export default function MembershipsPage() {
 							)}
 						</div>
 
-						<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+						<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
 							<select
 								aria-label="Filter by membership status"
 								className={filterSelectClass}
@@ -1223,6 +1231,22 @@ export default function MembershipsPage() {
 								{MEMBERSHIP_TYPES.map((type) => (
 									<option key={type} value={type}>
 										{MEMBERSHIP_TYPE_CONFIG[type].label}
+									</option>
+								))}
+							</select>
+							<select
+								aria-label="Filter by child age category"
+								className={filterSelectClass}
+								value={childCategoryFilter}
+								onChange={(e) => {
+									setChildCategoryFilter(e.target.value);
+									setCurrentPage(1);
+								}}
+							>
+								<option value="">All Age Categories</option>
+								{CHILD_AGE_CATEGORIES.map((cat) => (
+									<option key={cat} value={cat}>
+										{CHILD_AGE_CATEGORY_CONFIG[cat].label}
 									</option>
 								))}
 							</select>
@@ -1430,9 +1454,21 @@ export default function MembershipsPage() {
 												</div>
 											</TableCell>
 											<TableCell className="py-4">
-												<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(member.membershipType)}`}>
-													{member.membershipType}
-												</Badge>
+												{(() => {
+													const catCfg = getChildAgeCategoryConfig(getChildCategoryFromPersonalNumber(member.personalNumber));
+													return (
+														<div className="flex flex-col items-start gap-1">
+															<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(member.membershipType)}`}>
+																{member.membershipType}
+															</Badge>
+															{catCfg && (
+																<Badge variant="outline" className={`text-xs font-medium tabular-nums ${catCfg.badgeClass}`} title={catCfg.label}>
+																	{catCfg.shortLabel}
+																</Badge>
+															)}
+														</div>
+													);
+												})()}
 											</TableCell>
 											<TableCell className="py-4">{getStatusBadge(member.membershipStatus)}</TableCell>
 											<TableCell className="py-4">
@@ -1651,9 +1687,21 @@ export default function MembershipsPage() {
 											<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 												<div>
 													<p className="text-sm text-gray-500">Type</p>
-													<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(viewingMember.membershipType)}`}>
-														{viewingMember.membershipType}
-													</Badge>
+													{(() => {
+														const catCfg = getChildAgeCategoryConfig(getChildCategoryFromPersonalNumber(viewingMember.personalNumber));
+														return (
+															<div className="flex flex-wrap items-center gap-2 mt-0.5">
+																<Badge variant="outline" className={`capitalize ${getMembershipTypeBadgeClass(viewingMember.membershipType)}`}>
+																	{viewingMember.membershipType}
+																</Badge>
+																{catCfg && (
+																	<Badge variant="outline" className={`text-xs font-medium tabular-nums ${catCfg.badgeClass}`}>
+																		{catCfg.label}
+																	</Badge>
+																)}
+															</div>
+														);
+													})()}
 												</div>
 												<div>
 													<p className="text-sm text-gray-500">Status</p>

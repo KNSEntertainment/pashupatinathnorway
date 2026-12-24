@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
-import { MEMBERSHIP_TYPES, OSLO_VERIFICATION_STATUSES } from "@/lib/membership/constants";
+import {
+	CHILD_AGE_CATEGORIES,
+	MEMBERSHIP_TYPES,
+	OSLO_VERIFICATION_STATUSES,
+} from "@/lib/membership/constants";
 
 const BroadcastSchema = new mongoose.Schema({
 	subject: { type: String, required: true },
@@ -23,6 +27,12 @@ const BroadcastSchema = new mongoose.Schema({
 		{
 			type: String,
 			enum: [...MEMBERSHIP_TYPES],
+		},
+	],
+	recipientChildCategories: [
+		{
+			type: String,
+			enum: [...CHILD_AGE_CATEGORIES],
 		},
 	],
 	recipientBrregStatuses: [
@@ -90,6 +100,10 @@ const BroadcastTrackingSchema = new mongoose.Schema({
 
 BroadcastTrackingSchema.index({ broadcast: 1, sendingMethod: 1, status: 1 });
 BroadcastTrackingSchema.index({ sendingMethod: 1, status: 1, sentAt: 1 });
+
+if (mongoose.models.Broadcast && !mongoose.models.Broadcast.schema.path("recipientChildCategories")) {
+	mongoose.deleteModel("Broadcast");
+}
 
 const Broadcast = mongoose.models.Broadcast || mongoose.model("Broadcast", BroadcastSchema);
 const BroadcastTracking = mongoose.models.BroadcastTracking || mongoose.model("BroadcastTracking", BroadcastTrackingSchema);

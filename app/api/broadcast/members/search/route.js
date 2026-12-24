@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCommunicationAccess } from "@/lib/apiAuth";
 import Membership from "@/models/Membership.Model";
 import connectDB from "@/lib/mongodb";
+import { getChildCategoryFromPersonalNumber } from "@/lib/membership/age";
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -66,11 +67,18 @@ export async function GET(request) {
       searchQuery.membershipType = membershipType;
     }
 
-    const members = await Membership.find(searchQuery)
-      .select("firstName middleName lastName email membershipType membershipId phone")
+    const rawMembers = await Membership.find(searchQuery)
+      .select("firstName middleName lastName email membershipType membershipId phone personalNumber")
       .sort({ lastName: 1, firstName: 1 })
       .limit(limit)
-      .skip((page - 1) * limit);
+      .skip((page - 1) * limit)
+      .lean();
+
+    // Compute childCategory server-side and never return raw personalNumber to broadcast users
+    const members = rawMembers.map(({ personalNumber, ...safeMember }) => ({
+      ...safeMember,
+      childCategory: getChildCategoryFromPersonalNumber(personalNumber),
+    }));
 
     const total = await Membership.countDocuments(searchQuery);
 

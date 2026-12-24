@@ -4,6 +4,75 @@
 
 export const ADULT_MINIMUM_AGE = 15;
 
+export const CHILD_AGE_CATEGORIES = ["B", "G", "M", "U"] as const;
+export type ChildAgeCategory = (typeof CHILD_AGE_CATEGORIES)[number];
+
+export interface ChildAgeCategoryMetadata {
+	code: ChildAgeCategory;
+	label: string;
+	shortLabel: string;
+	ageRangeLabel: string;
+	minAge: number;
+	maxAge: number;
+	badgeClass: string;
+}
+
+export const CHILD_AGE_CATEGORY_CONFIG: Record<ChildAgeCategory, ChildAgeCategoryMetadata> = {
+	B: {
+		code: "B",
+		label: "Category B (0–5 yrs)",
+		shortLabel: "B · 0–5 yrs",
+		ageRangeLabel: "0–5 yrs",
+		minAge: 0,
+		maxAge: 5,
+		badgeClass: "bg-amber-50 text-amber-900 border-amber-200/80",
+	},
+	G: {
+		code: "G",
+		label: "Category G (6–9 yrs)",
+		shortLabel: "G · 6–9 yrs",
+		ageRangeLabel: "6–9 yrs",
+		minAge: 6,
+		maxAge: 9,
+		badgeClass: "bg-stone-100 text-stone-800 border-stone-300",
+	},
+	M: {
+		code: "M",
+		label: "Category M (10–12 yrs)",
+		shortLabel: "M · 10–12 yrs",
+		ageRangeLabel: "10–12 yrs",
+		minAge: 10,
+		maxAge: 12,
+		badgeClass: "bg-amber-50/70 text-stone-800 border-amber-300/70",
+	},
+	U: {
+		code: "U",
+		label: "Category U (13–15 yrs)",
+		shortLabel: "U · 13–15 yrs",
+		ageRangeLabel: "13–15 yrs",
+		minAge: 13,
+		maxAge: 15,
+		badgeClass: "bg-stone-100 text-stone-900 border-stone-300",
+	},
+};
+
+export function isValidChildAgeCategory(value: unknown): value is ChildAgeCategory {
+	return typeof value === "string" && (CHILD_AGE_CATEGORIES as readonly string[]).includes(value);
+}
+
+export function getChildAgeCategoryConfig(category?: string | null): ChildAgeCategoryMetadata | null {
+	if (category && isValidChildAgeCategory(category)) {
+		return CHILD_AGE_CATEGORY_CONFIG[category];
+	}
+	return null;
+}
+
+export function getChildAgeCategoryLabel(category?: string | null, includeAgeRange: boolean = true): string {
+	const config = getChildAgeCategoryConfig(category);
+	if (!config) return category || "";
+	return includeAgeRange ? config.label : config.code;
+}
+
 export const MEMBERSHIP_TYPES = ["Children", "General", "Active", "Executive", "Advisor"] as const;
 export type MembershipType = (typeof MEMBERSHIP_TYPES)[number];
 
