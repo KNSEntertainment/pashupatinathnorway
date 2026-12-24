@@ -40,6 +40,7 @@ export const DEFAULT_PUJA_SEEDS = [
 		durationMinutes: 120,
 		priceNOK: 1500,
 		allowsHomeVisit: true,
+		imageUrl: "https://res.cloudinary.com/dspsvccws/image/upload/v1779543718/rituals_images/jqblubuslqe8075m011a.jpg",
 		samagriItems: {
 			en: ["Kalash & Coconut", "Panchamrit", "Fruits & Sweets", "Incense & Diya", "Red/Yellow Cloth"],
 			no: ["Kalash og kokosnøtt", "Panchamrit", "Frukt og søtsaker", "Røkelse og diya", "Rødt/gult klede"],
@@ -64,6 +65,7 @@ export const DEFAULT_PUJA_SEEDS = [
 		durationMinutes: 90,
 		priceNOK: 1100,
 		allowsHomeVisit: false,
+		imageUrl: "https://res.cloudinary.com/dspsvccws/image/upload/v1779543599/rituals_images/eowmmpqfj1nzqtcivq1z.jpg",
 		samagriItems: {
 			en: ["Milk, Yogurt & Honey", "Bel Patra", "White Flowers", "Bhasma & Chandan"],
 			no: ["Melk, yoghurt og honning", "Bel-blader", "Hvite blomster", "Bhasma og sandeltre"],
@@ -146,6 +148,64 @@ export const DEFAULT_PUJA_SEEDS = [
 			ne: ["फूलको माला", "कागती र नरिवल", "सिन्दूर र अक्षता"],
 		},
 		order: 5,
+		isActive: true,
+	},
+	{
+		slug: "daily-puja-aarti",
+		title: {
+			en: "Daily Puja & Aarti",
+			no: "Daglig Puja & Aarti",
+			ne: "दैनिक पूजा र आरती",
+		},
+		subtitle: {
+			en: "Worship and prayers for peace and prosperity. Daily: 6:00 AM & 6:00 PM.",
+			no: "Tilbeding og bønner for fred og velstand. Daglig: 06:00 & 18:00.",
+			ne: "शान्ति र समृद्धिको लागि पूजा र प्रार्थना। दैनिक: बिहान ६:०० र बेलुका ६:००।",
+		},
+		badge: {
+			en: "Daily Ritual",
+			no: "Daglig ritual",
+			ne: "दैनिक पूजा",
+		},
+		durationMinutes: 60,
+		priceNOK: 500,
+		allowsHomeVisit: false,
+		imageUrl: "https://res.cloudinary.com/dspsvccws/image/upload/v1779542195/rituals_images/a0gcrqowhu8qz2ymwujb.jpg",
+		samagriItems: {
+			en: ["Flowers & Garland", "Incense & Diya", "Prasad Offering", "Akshata & Chandan"],
+			no: ["Blomster og krans", "Røkelse og diya", "Prasad-offer", "Akshata og sandeltre"],
+			ne: ["फूल र माला", "धूप र दियो", "प्रसाद अर्पण", "अक्षता र चन्दन"],
+		},
+		order: 6,
+		isActive: true,
+	},
+	{
+		slug: "hawan-yagya",
+		title: {
+			en: "Hawan & Yagya",
+			no: "Hawan & Yagya",
+			ne: "हवन र यज्ञ",
+		},
+		subtitle: {
+			en: "Sacred fire rituals for purification, peace, and divine blessings.",
+			no: "Hellige ild-ritualer for renselse, fred og guddommelige velsignelser.",
+			ne: "शुद्धिकरण, शान्ति र दिव्य आशीर्वादका लागि पवित्र हवन तथा यज्ञ अनुष्ठान।",
+		},
+		badge: {
+			en: "Sacred Fire",
+			no: "Hellig ild",
+			ne: "पवित्र हवन",
+		},
+		durationMinutes: 120,
+		priceNOK: 1800,
+		allowsHomeVisit: true,
+		imageUrl: "https://res.cloudinary.com/dspsvccws/image/upload/v1779543746/rituals_images/n7trvu7ngsfefzi3w049.jpg",
+		samagriItems: {
+			en: ["Havan Samagri", "Ghee & Camphor", "Mango Wood & Leaves", "Kalash & Coconut"],
+			no: ["Havan-samagri", "Ghee og kamfer", "Mangotre og blader", "Kalash og kokosnøtt"],
+			ne: ["हवन सामग्री", "घिउ र कपुर", "आँपको दाउरा र पात", "कलश र नरिवल"],
+		},
+		order: 7,
 		isActive: true,
 	},
 ];
@@ -303,6 +363,7 @@ export async function getPublicBookingCatalog(locale: string = "en") {
 		durationMinutes: p.durationMinutes,
 		priceNOK: p.priceNOK,
 		allowsHomeVisit: Boolean(p.allowsHomeVisit),
+		imageUrl: typeof p.imageUrl === "string" ? p.imageUrl : "",
 		samagriItems: pickLocalizedArray(p.samagriItems, locale),
 	}));
 

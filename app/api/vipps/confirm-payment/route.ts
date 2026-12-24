@@ -49,20 +49,23 @@ export async function POST(request: Request) {
 			console.warn(`[VIPPS Confirm] Payment ${ref} may already be captured:`, captureError);
 		}
 
-		// Atomically complete existing pending donation (or return already-completed record)
+		// Atomically complete existing pending donation and/or event registration
 		const completion = await completeVippsDonation({ reference: ref, orderId });
 		if (completion.status === "completed" || completion.status === "already_completed") {
 			const completedDonation = completion.donation;
 			return NextResponse.json({
 				success: true,
 				alreadyProcessed: completion.status === "already_completed",
-				donation: {
-					id: completedDonation._id,
-					amount: completedDonation.amount,
-					donorName: completedDonation.donorName,
-					paymentStatus: completedDonation.paymentStatus,
-					taxId: completedDonation.taxId,
-				},
+				donation: completedDonation
+					? {
+							id: completedDonation._id,
+							amount: completedDonation.amount,
+							donorName: completedDonation.donorName,
+							paymentStatus: completedDonation.paymentStatus,
+							taxId: completedDonation.taxId,
+						}
+					: undefined,
+				eventRegistration: completion.eventRegistration || undefined,
 			});
 		}
 

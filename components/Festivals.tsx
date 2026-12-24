@@ -137,7 +137,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import { ImageIcon, Calendar, Clock, MapPin, Ticket } from "lucide-react";
+import { ImageIcon, Calendar, Clock, MapPin, Ticket, ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import SectionHeader from "./SectionHeader";
@@ -191,9 +191,10 @@ const ACCENTS = [
 function EventCard({ event, accent, locale }: { event: FestivalEvent; accent: (typeof ACCENTS)[0]; locale: string }) {
   const isUpcoming = new Date(event.eventdate) > new Date();
   const hasRegistration = event.allowGuestRegistration || event.memberPrice > 0;
+  const eventHref = `/${locale}/events/${event._id}`;
   
   return (
-    <div className="bg-white rounded-xl shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden border border-gray-100">
+    <div className="relative group/event bg-white rounded-xl shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden border border-gray-100 hover:border-gray-200 focus-within:ring-2 focus-within:ring-amber-600/40">
       {/* Event poster */}
       <div className="relative h-32 overflow-hidden" style={{ background: accent.bg }}>
         {event.eventposterUrl ? (
@@ -201,7 +202,7 @@ function EventCard({ event, accent, locale }: { event: FestivalEvent; accent: (t
             src={event.eventposterUrl}
             alt={event.eventname}
             fill
-            className="object-cover opacity-90"
+            className="object-cover opacity-90 group-hover/event:scale-105 transition-transform duration-500"
             sizes="(max-width: 768px) 100vw, 200px"
           />
         ) : (
@@ -226,11 +227,22 @@ function EventCard({ event, accent, locale }: { event: FestivalEvent; accent: (t
       
       {/* Event details */}
       <div className="p-4">
-        <h4 className="font-semibold text-gray-900 mb-2 line-clamp-1">{event.eventname}</h4>
+        <h4 className="font-semibold text-gray-900 mb-2 flex items-center justify-between gap-2">
+          <Link
+            href={eventHref}
+            className="line-clamp-1 transition-colors group-hover/event:text-brand_secondary focus:outline-none after:absolute after:inset-0"
+          >
+            {event.eventname}
+          </Link>
+          <ArrowRight className="w-4 h-4 flex-shrink-0 text-gray-400 transition-transform group-hover/event:translate-x-0.5 group-hover/event:text-brand_secondary" />
+        </h4>
         
         {event.eventdescription && (
           <p className="text-sm text-gray-600 mb-3 line-clamp-2">
-            <LinkifiedText text={event.eventdescription} />
+            <LinkifiedText
+              text={event.eventdescription}
+              linkClassName="relative z-10 text-brand_secondary hover:text-red-800 underline underline-offset-2 break-all font-medium transition-colors"
+            />
           </p>
         )}
         
@@ -282,7 +294,7 @@ function EventCard({ event, accent, locale }: { event: FestivalEvent; accent: (t
             
             <Link
               href={`/${locale}/register?eventId=${event._id}`}
-              className="block w-full text-center px-3 py-2 text-xs font-medium rounded-lg transition-colors"
+              className="relative z-10 block w-full text-center px-3 py-2 text-xs font-medium rounded-lg transition-colors"
               style={{ 
                 background: accent.bg, 
                 color: "white" 

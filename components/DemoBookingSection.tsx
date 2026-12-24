@@ -177,7 +177,18 @@ export default function DemoBookingSection({
 				if (data.config) setConfig(data.config);
 
 				if (loadedPujas.length > 0) {
-					setPujaId((prev) => (loadedPujas.some((p) => p.id === prev) ? prev : loadedPujas[0].id));
+					const serviceParam =
+						typeof window !== "undefined"
+							? new URLSearchParams(window.location.search).get("service")?.trim()
+							: null;
+					const matchedPuja = serviceParam
+						? loadedPujas.find((p) => p.slug === serviceParam || p.id === serviceParam)
+						: null;
+					if (matchedPuja) {
+						setPujaId(matchedPuja.id);
+					} else {
+						setPujaId((prev) => (loadedPujas.some((p) => p.id === prev) ? prev : loadedPujas[0].id));
+					}
 				}
 				if (loadedHalls.length > 0) {
 					setHallId((prev) => (loadedHalls.some((h) => h.id === prev) ? prev : loadedHalls[0].id));

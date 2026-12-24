@@ -320,12 +320,17 @@ export default function EventRegistrationFlow({ eventId, onRegistrationComplete,
 				body: JSON.stringify(registrationData),
 			});
 
+			const registration = await response.json().catch(() => ({}));
 			if (!response.ok) {
-				const errorData = await response.json();
-				throw new Error(errorData.error || "Failed to register");
+				throw new Error(registration.error || "Failed to register");
 			}
 
-			const registration = await response.json();
+			if (registration.requiresPayment && registration.redirectUrl) {
+				toast.success("Redirecting to Vipps to complete payment...");
+				window.location.href = registration.redirectUrl;
+				return;
+			}
+
 			toast.success("Registration successful!");
 			onRegistrationComplete?.(registration);
 		} catch (error: unknown) {
@@ -793,7 +798,9 @@ export default function EventRegistrationFlow({ eventId, onRegistrationComplete,
 
 				{registrationData.donationAmount > 0 && (
 					<div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3 sm:p-4">
-						<p className="text-emerald-900 text-sm tabular-nums">Thank you for your generous donation of kr{registrationData.donationAmount}.</p>
+						<p className="text-emerald-900 text-sm tabular-nums">
+							Thank you for your generous donation of kr{registrationData.donationAmount}. You will complete payment securely via Vipps on the next step.
+						</p>
 					</div>
 				)}
 			</div>
@@ -926,8 +933,20 @@ export default function EventRegistrationFlow({ eventId, onRegistrationComplete,
 					disabled={loading || !captchaVerified}
 					className="w-full h-12 bg-brand_secondary text-white rounded-lg hover:bg-red-800 transition-colors disabled:bg-stone-300 disabled:cursor-not-allowed text-base font-semibold tabular-nums"
 				>
-					{loading ? "Processing..." : `Complete Registration ${totalPayment > 0 ? `- kr${totalPayment}` : "- FREE"}`}
+					{loading
+						? totalPayment > 0
+							? "Redirecting to Vipps..."
+							: "Processing..."
+						: totalPayment > 0
+							? `Pay with Vipps - kr${totalPayment}`
+							: "Complete Registration - FREE"}
 				</button>
+
+				{totalPayment > 0 && (
+					<p className="text-sm text-stone-600 text-center">
+						You will be redirected to Vipps to complete payment. Your confirmation email will be sent once payment is confirmed.
+					</p>
+				)}
 
 				{!captchaVerified && <p className="text-sm text-stone-500 text-center mt-2">Please complete the security verification to proceed</p>}
 			</div>

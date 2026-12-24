@@ -6,13 +6,16 @@ import {
 	Building2,
 	Edit,
 	Flame,
+	Image as ImageIcon,
 	Plus,
 	RefreshCw,
 	Save,
 	Settings,
 	Trash2,
+	Upload,
 	X,
 } from "lucide-react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +44,7 @@ interface PujaItem {
 	durationMinutes: number;
 	priceNOK: number;
 	allowsHomeVisit: boolean;
+	imageUrl?: string;
 	samagriItems: LocalizedListField;
 	order: number;
 	isActive: boolean;
@@ -93,6 +97,7 @@ export default function BookingCatalogAdmin() {
 	const [langTab, setLangTab] = useState<LocaleCode>("en");
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
+	const [uploadingImage, setUploadingImage] = useState(false);
 
 	const [pujas, setPujas] = useState<PujaItem[]>([]);
 	const [halls, setHalls] = useState<HallItem[]>([]);
@@ -122,6 +127,29 @@ export default function BookingCatalogAdmin() {
 	useEffect(() => {
 		fetchCatalog();
 	}, []);
+
+	const uploadPujaImage = async (file: File) => {
+		try {
+			setUploadingImage(true);
+			const formData = new FormData();
+			formData.append("file", file);
+			formData.append("folder", "rituals_images");
+			const res = await fetch("/api/upload", {
+				method: "POST",
+				body: formData,
+			});
+			const data = await res.json();
+			if (!res.ok || !data.url) {
+				throw new Error(data?.error || "Failed to upload image");
+			}
+			setEditingPuja((prev) => (prev ? { ...prev, imageUrl: data.url } : prev));
+			toast.success("Image uploaded");
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Failed to upload image");
+		} finally {
+			setUploadingImage(false);
+		}
+	};
 
 	const savePuja = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -328,6 +356,7 @@ export default function BookingCatalogAdmin() {
 									durationMinutes: 90,
 									priceNOK: 1100,
 									allowsHomeVisit: true,
+									imageUrl: "",
 									samagriItems: { ...EMPTY_LIST },
 									order: pujas.length + 1,
 									isActive: true,
@@ -422,6 +451,58 @@ export default function BookingCatalogAdmin() {
 								/>
 							</div>
 
+							<div className="space-y-2">
+								<Label>Ritual Photo (shown on /rituals page)</Label>
+								<div className="flex flex-wrap items-center gap-3">
+									<input
+										type="file"
+										accept="image/jpeg,image/png,image/webp,image/gif"
+										id="puja-image-upload"
+										className="hidden"
+										onChange={(e) => {
+											const file = e.target.files?.[0];
+											if (file) uploadPujaImage(file);
+											e.target.value = "";
+										}}
+									/>
+									<label
+										htmlFor="puja-image-upload"
+										className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors"
+									>
+										<Upload className="w-4 h-4" />
+										{uploadingImage ? "Uploading..." : "Upload Image"}
+									</label>
+									<Input
+										value={editingPuja.imageUrl || ""}
+										onChange={(e) => setEditingPuja({ ...editingPuja, imageUrl: e.target.value })}
+										placeholder="Or paste image URL..."
+										className="flex-1 min-w-[220px]"
+									/>
+									{editingPuja.imageUrl && (
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => setEditingPuja({ ...editingPuja, imageUrl: "" })}
+											className="text-red-600 hover:text-red-700"
+										>
+											Remove
+										</Button>
+									)}
+								</div>
+								{editingPuja.imageUrl && (
+									<div className="relative w-32 h-24 rounded-lg overflow-hidden border border-gray-200">
+										<Image
+											src={editingPuja.imageUrl}
+											alt={editingPuja.title.en || "Puja preview"}
+											fill
+											className="object-cover"
+											sizes="128px"
+										/>
+									</div>
+								)}
+							</div>
+
 							<div className="grid grid-cols-2 md:grid-cols-4 gap-4">
 								<div>
 									<Label>Rate (NOK)</Label>
@@ -495,14 +576,25 @@ export default function BookingCatalogAdmin() {
 									p.isActive ? "border-gray-200" : "border-gray-200 opacity-60"
 								}`}
 							>
-								<div className="flex items-start justify-between gap-2">
-									<div>
-										<div className="font-bold text-gray-900">{p.title.en}</div>
-										<div className="text-xs text-gray-500">
-											NO: {p.title.no || "—"} | NE: {p.title.ne || "—"}
+								<div className="flex items-start justify-between gap-3">
+									<div className="flex items-start gap-3 min-w-0">
+										{p.imageUrl ? (
+											<div className="relative w-14 h-14 rounded-lg overflow-hidden border border-gray-200 flex-shrink-0">
+												<Image src={p.imageUrl} alt={p.title.en} fill className="object-cover" sizes="56px" />
+											</div>
+										) : (
+											<div className="w-14 h-14 rounded-lg bg-stone-100 border border-stone-200 flex items-center justify-center flex-shrink-0 text-stone-400">
+												<ImageIcon className="w-5 h-5" />
+											</div>
+										)}
+										<div className="min-w-0">
+											<div className="font-bold text-gray-900 truncate">{p.title.en}</div>
+											<div className="text-xs text-gray-500">
+												NO: {p.title.no || "—"} | NE: {p.title.ne || "—"}
+											</div>
 										</div>
 									</div>
-									<span className="font-bold text-brand_secondary text-sm">{p.priceNOK} NOK</span>
+									<span className="font-bold text-brand_secondary text-sm whitespace-nowrap">{p.priceNOK} NOK</span>
 								</div>
 								<p className="text-xs text-gray-600">{p.subtitle?.en}</p>
 								<div className="flex flex-wrap gap-1.5 text-[11px]">

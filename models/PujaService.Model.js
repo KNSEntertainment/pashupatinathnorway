@@ -21,6 +21,7 @@ const PujaServiceSchema = new mongoose.Schema(
 		durationMinutes: { type: Number, required: true, default: 90, min: 15 },
 		priceNOK: { type: Number, required: true, default: 1100, min: 0 },
 		allowsHomeVisit: { type: Boolean, default: true },
+		imageUrl: { type: String, default: "" },
 		samagriItems: { type: LocalizedStringArraySchema, default: () => ({ en: [], no: [], ne: [] }) },
 		order: { type: Number, default: 0 },
 		isActive: { type: Boolean, default: true },

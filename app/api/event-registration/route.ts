@@ -4,13 +4,14 @@ import EventRegistration from "@/models/EventRegistration.Model";
 import Event from "@/models/Event.Model";
 import Membership from "@/models/Membership.Model";
 import Donation from "@/models/Donation.Model";
-import Income from "@/models/Income.Model";
 import mongoose from "mongoose";
 import { requireAdmin, requireAttendanceAccess } from "@/lib/apiAuth";
 import { generateCheckInToken, generateRegistrationCode, buildOnlineJoinPath } from "@/lib/eventPass";
 import { sendEventRegistrationConfirmationEmail } from "@/lib/email";
 import { detectOnlinePlatform, normalizeEventMode, normalizeMeetingLink } from "@/lib/eventFormat";
 import { resolveRecipientLanguage } from "@/lib/communicationLanguage";
+import { createVippsPayment, generateVippsReference, getAccessToken, normaliseMSISDN } from "@/lib/vipps";
+import { syncVippsPaymentStatus } from "@/lib/vippsDonation";
 
 export async function GET(request: Request) {
 	try {
@@ -73,7 +74,21 @@ export async function POST(request: Request) {
 		}
 
 		const normalizedEmail = String(email).trim().toLowerCase();
+		const safeName = String(name || "").trim();
+		const safePhone = typeof phone === "string" ? phone.trim() : "";
 		const safeAttendeeCount = Math.max(1, Math.floor(Number(attendeeCount) || 1));
+		const safeDonationAmount = Number(donationAmount ?? 0);
+
+		if (!safeName) {
+			return NextResponse.json({ error: "Name is required" }, { status: 400 });
+		}
+		if (!Number.isFinite(safeDonationAmount) || safeDonationAmount < 0) {
+			return NextResponse.json({ error: "Invalid donation amount" }, { status: 400 });
+		}
+
+		if (!mongoose.Types.ObjectId.isValid(eventId)) {
+			return NextResponse.json({ error: "Invalid event ID" }, { status: 400 });
+		}
 		
 		// Convert event ID to ObjectId
 		const eventObjectId = new mongoose.Types.ObjectId(eventId);
@@ -88,56 +103,20 @@ export async function POST(request: Request) {
 		if (event.registrationDeadline && new Date() > new Date(event.registrationDeadline)) {
 			return NextResponse.json({ error: "Registration deadline has passed" }, { status: 400 });
 		}
-		
-		// Check max attendees limit using actual headcount (attendeeCount)
-		if (event.maxAttendees) {
-			const headcountAgg = await EventRegistration.aggregate([
-				{ $match: { eventId: eventObjectId, registrationStatus: "registered" } },
-				{ $group: { _id: null, total: { $sum: { $ifNull: ["$attendeeCount", 1] } } } },
-			]);
-			const currentRegistrations = headcountAgg[0]?.total || 0;
-			
-			if (currentRegistrations + safeAttendeeCount > event.maxAttendees) {
-				return NextResponse.json({ 
-					error: `Event is full. Current: ${currentRegistrations}, Requested: ${safeAttendeeCount}, Max: ${event.maxAttendees}` 
-				}, { status: 400 });
-			}
-		}
-		
-		// Check for duplicate registrations (case-insensitive email)
-		const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		if (registrationType === "member" && membershipId) {
-			// For members, check by membershipId or email
-			const existingMemberRegistration = await EventRegistration.findOne({
-				eventId: eventObjectId,
-				registrationStatus: "registered",
-				$or: [{ membershipId }, { email: new RegExp(`^${escapedEmail}$`, "i") }],
-			});
-			if (existingMemberRegistration) {
-				return NextResponse.json({ error: "You have already registered for this event" }, { status: 400 });
-			}
-		} else {
-			// For guests, check by normalized email
-			const existingGuestRegistration = await EventRegistration.findOne({
-				eventId: eventObjectId,
-				email: new RegExp(`^${escapedEmail}$`, "i"),
-				registrationStatus: "registered"
-			});
-			if (existingGuestRegistration) {
-				return NextResponse.json({ error: "You have already registered for this event" }, { status: 400 });
-			}
-		}
-		
+
 		// Calculate pricing
-		let basePrice = 0;
-		if (registrationType === "member") {
-			basePrice = event.memberPrice || 0;
-		} else {
-			basePrice = event.guestPrice || 0;
-		}
-		
+		const basePrice = registrationType === "member" ? event.memberPrice || 0 : event.guestPrice || 0;
 		const paymentAmount = basePrice * safeAttendeeCount;
-		const totalPayment = paymentAmount + donationAmount;
+		const totalPayment = paymentAmount + safeDonationAmount;
+
+		// Validate phone number up front before any Vipps payment or DB writes
+		const normalizedPhone = safePhone ? normaliseMSISDN(safePhone) : "";
+		if (totalPayment > 0 && (!normalizedPhone || !/^\d{9,15}$/.test(normalizedPhone))) {
+			return NextResponse.json(
+				{ error: "A valid phone number is required to pay with Vipps." },
+				{ status: 400 },
+			);
+		}
 		
 		// Validate membership for member registrations
 		let membershipRef = null;
@@ -158,7 +137,102 @@ export async function POST(request: Request) {
 			membershipRef = membership._id;
 		}
 		
-		// Create registration with safe opaque registrationId + checkInToken
+		// Check for duplicate registrations (case-insensitive email)
+		const escapedEmail = normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		const existingQuery =
+			registrationType === "member" && membershipId
+				? {
+						eventId: eventObjectId,
+						$or: [{ membershipId }, { email: new RegExp(`^${escapedEmail}$`, "i") }],
+					}
+				: {
+						eventId: eventObjectId,
+						email: new RegExp(`^${escapedEmail}$`, "i"),
+					};
+
+		let existingRegistration = await EventRegistration.findOne(existingQuery);
+
+		// If a previous attempt is still pending with a Vipps reference, sync first to prevent double charges
+		if (
+			existingRegistration &&
+			existingRegistration.registrationStatus === "registered" &&
+			existingRegistration.paymentStatus === "pending" &&
+			existingRegistration.paymentReference
+		) {
+			try {
+				await syncVippsPaymentStatus(existingRegistration.paymentReference);
+				existingRegistration = await EventRegistration.findById(existingRegistration._id);
+			} catch (syncErr) {
+				console.warn("[EventRegistration] Could not sync previous pending Vipps payment:", syncErr);
+			}
+		}
+
+		if (
+			existingRegistration &&
+			existingRegistration.registrationStatus === "registered" &&
+			(existingRegistration.paymentStatus === "completed" || existingRegistration.paymentStatus === "free")
+		) {
+			return NextResponse.json({ error: "You have already registered for this event" }, { status: 400 });
+		}
+
+		// Check max attendees limit using actual headcount (excluding this user's retry doc if any)
+		if (event.maxAttendees) {
+			const matchFilter: Record<string, unknown> = {
+				eventId: eventObjectId,
+				registrationStatus: "registered",
+			};
+			if (existingRegistration) {
+				matchFilter._id = { $ne: existingRegistration._id };
+			}
+			const headcountAgg = await EventRegistration.aggregate([
+				{ $match: matchFilter },
+				{ $group: { _id: null, total: { $sum: { $ifNull: ["$attendeeCount", 1] } } } },
+			]);
+			const currentRegistrations = headcountAgg[0]?.total || 0;
+			
+			if (currentRegistrations + safeAttendeeCount > event.maxAttendees) {
+				return NextResponse.json({ 
+					error: `Event is full. Current: ${currentRegistrations}, Requested: ${safeAttendeeCount}, Max: ${event.maxAttendees}` 
+				}, { status: 400 });
+			}
+		}
+
+		const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://nepalihindu.no").replace(/\/$/, "");
+		const recipientLang = await resolveRecipientLanguage({ email: normalizedEmail });
+
+		// If payment is required (paid event or optional donation), create Vipps payment BEFORE persisting DB rows
+		let paymentReference: string | undefined;
+		let vippsRedirectUrl: string | undefined;
+		if (totalPayment > 0) {
+			paymentReference = generateVippsReference("evreg", safeName);
+			const returnUrl = `${baseUrl}/${recipientLang}/payment-success?reference=${encodeURIComponent(paymentReference)}&type=event-registration`;
+			const paymentLabel =
+				paymentAmount > 0 && safeDonationAmount > 0
+					? "Event + Donation"
+					: safeDonationAmount > 0
+						? "Event Donation"
+						: "Event Registration";
+			const paymentDescription = `${paymentLabel} - ${event.eventname}`.slice(0, 100);
+
+			const accessToken = await getAccessToken();
+			const vippsPayment = await createVippsPayment(accessToken, {
+				amountNOK: totalPayment,
+				phoneNumber: safePhone,
+				reference: paymentReference,
+				paymentDescription,
+				returnUrl,
+				metadata: {
+					eventId: event._id.toString(),
+					donorName: safeName,
+					donorEmail: normalizedEmail,
+					paymentAmount: String(paymentAmount),
+					donationAmount: String(safeDonationAmount),
+				},
+			});
+			vippsRedirectUrl = vippsPayment.redirectUrl;
+		}
+		
+		// Create or reuse registration with safe opaque registrationId + checkInToken
 		const generatedRegistrationId = generateRegistrationCode();
 		const generatedCheckInToken = generateCheckInToken();
 
@@ -167,17 +241,19 @@ export async function POST(request: Request) {
 			registrationId: generatedRegistrationId,
 			checkInToken: generatedCheckInToken,
 			registrationType,
-			userId: userId ? new mongoose.Types.ObjectId(userId) : null,
+			userId: userId && mongoose.Types.ObjectId.isValid(userId) ? new mongoose.Types.ObjectId(userId) : null,
 			membershipRef,
 			attendeeCount: safeAttendeeCount,
 			selectedFamilyMembers,
-			name: String(name || "").trim(),
+			name: safeName,
 			email: normalizedEmail,
-			phone: typeof phone === "string" ? phone.trim() : phone,
+			phone: safePhone,
 			address,
-			donationAmount,
+			donationAmount: safeDonationAmount,
 			paymentAmount,
 			paymentStatus: totalPayment > 0 ? "pending" : "free",
+			paymentReference,
+			registrationStatus: "registered",
 		};
 		
 		// Only set membershipId for members, not for guests
@@ -185,61 +261,82 @@ export async function POST(request: Request) {
 			registrationData.membershipId = membershipId;
 		} else {
 			// For guests, add a unique identifier to avoid MongoDB duplicate key conflicts
-			registrationData.membershipId = `GUEST_${Date.now()}_${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+			registrationData.membershipId = existingRegistration?.membershipId?.startsWith("GUEST_")
+				? existingRegistration.membershipId
+				: `GUEST_${Date.now()}_${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
 		}
 		
-		const registration = await EventRegistration.create(registrationData);
+		let registration;
+		if (existingRegistration) {
+			// Mark any stale pending donation attached to the abandoned attempt as failed
+			await Donation.updateMany(
+				{ linkedRegistrationId: existingRegistration._id, paymentStatus: "pending" },
+				{ $set: { paymentStatus: "failed" } },
+			);
+			const updateOps: Record<string, unknown> = { $set: registrationData };
+			if (!paymentReference) {
+				delete registrationData.paymentReference;
+				updateOps.$unset = { paymentReference: "" };
+			}
+			registration = await EventRegistration.findByIdAndUpdate(
+				existingRegistration._id,
+				updateOps,
+				{ new: true, runValidators: true },
+			);
+		} else {
+			registration = await EventRegistration.create(registrationData);
+		}
 		
-		// Create donation and income records if donation amount > 0
-		if (donationAmount > 0) {
-			// Create donation record
-			const donationData = {
-				donorName: name,
-				donorEmail: email,
-				amount: donationAmount,
+		// Create pending Donation linked to Vipps reference if donationAmount > 0.
+		// Income records are created ONLY once Vipps confirms payment (in lib/vippsDonation.ts).
+		if (safeDonationAmount > 0 && paymentReference) {
+			const validMembershipId =
+				registrationType === "member" && typeof membershipId === "string" && /^MEM-\d{4}-\d{6}$/.test(membershipId)
+					? membershipId
+					: undefined;
+
+			await Donation.create({
+				donorName: safeName,
+				donorEmail: normalizedEmail,
+				donorPhone: normalizedPhone,
+				address: address || undefined,
+				membershipId: validMembershipId,
+				userId: userId && mongoose.Types.ObjectId.isValid(userId) ? new mongoose.Types.ObjectId(userId) : undefined,
+				amount: safeDonationAmount,
+				currency: "NOK",
+				donationType: "general",
 				donationPurpose: "event",
 				eventId: eventObjectId,
 				linkedRegistrationId: registration._id,
 				paymentStatus: "pending",
-			};
-			
-			const donation = await Donation.create(donationData);
-			
-			// Create income record
-			const incomeData = {
-				eventId: eventObjectId,
-				title: `Event Donation - ${event.eventname}`,
-				amount: donationAmount,
-				sourceType: "donation",
-				description: `Donation from ${name} for event registration`,
-				referenceId: donation._id.toString(),
-			};
-			
-			await Income.create(incomeData);
-		}
-		
-		// Create income record for registration fee if paymentAmount > 0
-		if (paymentAmount > 0) {
-			const incomeData = {
-				eventId: eventObjectId,
-				title: `Event Registration - ${event.eventname}`,
-				amount: paymentAmount,
-				sourceType: "registration",
-				description: `Registration fee from ${name} (${registrationType})`,
-				referenceId: registration._id.toString(),
-			};
-			
-			await Income.create(incomeData);
+				stripeSessionId: paymentReference,
+				stripePaymentIntentId: paymentReference,
+			});
 		}
 		
 		const populatedRegistration = await EventRegistration.findById(registration._id)
 			.populate('eventId', 'eventname eventdate eventtime eventvenue eventMode onlineMeetingLink onlinePlatform memberPrice guestPrice')
 			.populate('membershipRef', 'firstName lastName email membershipId');
 
+		const responseObj = populatedRegistration?.toObject ? populatedRegistration.toObject() : populatedRegistration;
+
+		// For paid registrations/donations, defer confirmation email until Vipps payment succeeds
+		if (totalPayment > 0 && vippsRedirectUrl && paymentReference) {
+			return NextResponse.json(
+				{
+					...responseObj,
+					requiresPayment: true,
+					redirectUrl: vippsRedirectUrl,
+					reference: paymentReference,
+					totalPayment,
+					emailSent: false,
+				},
+				{ status: 201 },
+			);
+		}
+
 		const eventMode = normalizeEventMode(event.eventMode);
 		const hasRawOnlineLink = eventMode !== "physical" && Boolean(normalizeMeetingLink(event.onlineMeetingLink));
-		const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://nepalihindu.no").replace(/\/$/, "");
-		const recipientLang = await resolveRecipientLanguage({ email: normalizedEmail });
 		const trackedJoinUrl = hasRawOnlineLink
 			? `${baseUrl}${buildOnlineJoinPath(recipientLang, event._id.toString(), {
 					registrationId: generatedRegistrationId,
@@ -254,7 +351,7 @@ export async function POST(request: Request) {
 		let emailSent = false;
 		try {
 			emailSent = await sendEventRegistrationConfirmationEmail({
-				name: String(name || "").trim(),
+				name: safeName,
 				email: normalizedEmail,
 				registrationId: generatedRegistrationId,
 				checkInToken: generatedCheckInToken,
@@ -271,15 +368,14 @@ export async function POST(request: Request) {
 				attendeeCount: safeAttendeeCount,
 				selectedFamilyMembers,
 				paymentAmount,
-				donationAmount,
-				paymentStatus: totalPayment > 0 ? "pending" : "free",
+				donationAmount: safeDonationAmount,
+				paymentStatus: "free",
 			});
 		} catch (emailErr) {
 			console.error("Failed to send event registration QR email:", emailErr);
 		}
 
-		const responseObj = populatedRegistration?.toObject ? populatedRegistration.toObject() : populatedRegistration;
-		return NextResponse.json({ ...responseObj, emailSent }, { status: 201 });
+		return NextResponse.json({ ...responseObj, requiresPayment: false, emailSent }, { status: 201 });
 	} catch (error) {
 		console.error("Error creating registration:", error);
 		return NextResponse.json({ error: "Failed to create registration" }, { status: 500 });

@@ -41,6 +41,7 @@ interface RegistrationData {
 	attendeeCount: number;
 	registrationType: string;
 	paymentAmount?: number;
+	donationAmount?: number;
 }
 
 export default function RegisterPage() {
@@ -264,9 +265,17 @@ export default function RegisterPage() {
 									<span className="text-stone-600 text-sm">Attendees:</span>
 									<span className="font-medium text-sm sm:text-base sm:text-right tabular-nums text-stone-900">{registrationData?.attendeeCount || 1}</span>
 								</div>
+								{(registrationData?.donationAmount || 0) > 0 && (
+									<div className="flex flex-col sm:flex-row sm:justify-between gap-1">
+										<span className="text-stone-600 text-sm">Donation:</span>
+										<span className="font-medium text-sm sm:text-base sm:text-right tabular-nums text-emerald-700">kr{registrationData?.donationAmount}</span>
+									</div>
+								)}
 								<div className="flex flex-col sm:flex-row sm:justify-between gap-1">
 									<span className="text-stone-600 text-sm">Total Amount:</span>
-									<span className="font-medium text-sm sm:text-base sm:text-right tabular-nums text-stone-900">kr{registrationData?.paymentAmount || 0}</span>
+									<span className="font-medium text-sm sm:text-base sm:text-right tabular-nums text-stone-900">
+										kr{(registrationData?.paymentAmount || 0) + (registrationData?.donationAmount || 0)}
+									</span>
 								</div>
 							</div>
 						</div>

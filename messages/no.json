@@ -857,7 +857,10 @@
 	},
 	"rituals": {
 		"title": "Ritualer",
-		"subtitle": "Opplev hellige hinduistiske seremonier og tradisjonelle ritualer som kobler oss til vår åndelige arv"
+		"subtitle": "Opplev hellige hinduistiske seremonier og tradisjonelle ritualer som kobler oss til vår åndelige arv",
+		"book_now": "Bestill nå",
+		"samagri_included": "Vanlig samagri",
+		"no_rituals": "Ingen ritualer er tilgjengelige akkurat nå."
 	},
 	"publication": {
 		"title": "Publikasjoner",

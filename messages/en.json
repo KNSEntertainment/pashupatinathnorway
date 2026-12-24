@@ -849,7 +849,10 @@
 	},
 	"rituals": {
 		"title": "Rituals",
-		"subtitle": "Experience sacred Hindu ceremonies and traditional rituals that connect us to our spiritual heritage"
+		"subtitle": "Experience sacred Hindu ceremonies and traditional rituals that connect us to our spiritual heritage",
+		"book_now": "Book Now",
+		"samagri_included": "Common Samagri",
+		"no_rituals": "No rituals are available right now."
 	},
 	"publication": {
 		"title": "Publications",

@@ -67,6 +67,10 @@ const EventRegistrationSchema = new mongoose.Schema(
 			enum: ["pending", "completed", "failed", "free"],
 			default: "pending",
 		},
+		paymentReference: {
+			type: String,
+			index: true,
+		},
 		registrationStatus: {
 			type: String,
 			enum: ["registered", "cancelled"],
@@ -92,7 +96,11 @@ const EventRegistrationSchema = new mongoose.Schema(
 EventRegistrationSchema.index({ eventId: 1, membershipId: 1 }, { unique: true, sparse: true });
 EventRegistrationSchema.index({ eventId: 1, email: 1 }, { unique: true, sparse: true });
 
-if (mongoose.models.EventRegistration && !mongoose.models.EventRegistration.schema.path("checkInToken")) {
+if (
+	mongoose.models.EventRegistration &&
+	(!mongoose.models.EventRegistration.schema.path("checkInToken") ||
+		!mongoose.models.EventRegistration.schema.path("paymentReference"))
+) {
 	mongoose.deleteModel("EventRegistration");
 }
 
