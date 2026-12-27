@@ -2,14 +2,14 @@
 
 import { Suspense } from "react";
 import HeaderScrollWrapper from "@/components/header/HeaderScrollWrapper";
-import TopBar from "@/components/header/TopBar";
+import TopBar, { type TopBarSettings } from "@/components/header/TopBar";
 import MainHeader from "@/components/header/MainHeader";
 
-export default function Header() {
+export default function Header({ initialSettings }: { initialSettings?: TopBarSettings[] }) {
 	return (
 		<HeaderScrollWrapper>
 			<Suspense fallback={null}>
-				<TopBar />
+				<TopBar initialSettings={initialSettings} />
 			</Suspense>
 			<Suspense fallback={null}>
 				<MainHeader />

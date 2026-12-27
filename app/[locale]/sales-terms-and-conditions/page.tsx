@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Link } from "@/i18n/navigation";
 import { getSettings } from "@/lib/data/settings";
 import { normalizeDocs } from "@/lib/utils";
+import { toTelHref } from "@/lib/phone";
 
 export const metadata: Metadata = {
   title: "Terms & Conditions | Pashupatinath Norway Temple",
@@ -66,7 +67,7 @@ export default async function TermsAndConditionsPage() {
   const orgSettings = settingsNorm[0] || {};
   const orgName = orgSettings.name || 'Pashupatinath Norway Temple';
   const orgEmail = orgSettings.email || 'nepalihindusamfunn@gmail.com';
-  const orgPhone = orgSettings.phone || '41267124';
+  const orgPhone = orgSettings.phone?.trim() || '41267124';
   const orgNumber = orgSettings.organizationNumber || '926499211';
 
   return (
@@ -504,7 +505,10 @@ export default async function TermsAndConditionsPage() {
                 Email:{" "}
                 <a href={`mailto:${orgEmail}`}>{orgEmail}</a>
               </span>
-              <span>Contact: {orgPhone}</span>
+              <span>
+                Contact:{" "}
+                <a href={`tel:${toTelHref(orgPhone)}`}>{orgPhone}</a>
+              </span>
               <span>Organisation number: {orgNumber}</span>
             </div>
             <p>

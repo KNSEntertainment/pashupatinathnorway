@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import connectDB from "@/lib/mongodb";
 import Setting from "@/models/Setting.Model";
 import { uploadToCloudinary, deleteFromCloudinary } from "@/utils/saveFileToCloudinaryUtils";
@@ -48,6 +49,7 @@ export async function PUT(request) {
 			}
 		}
 
+		revalidatePath("/", "layout");
 		return NextResponse.json({ success: true, setting: updatedSetting }, { status: 200 });
 	} catch (error) {
 		console.error("Error updating setting:", error);

@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import connectDB from "@/lib/mongodb";
 import Setting from "@/models/Setting.Model";
 import { uploadToCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 import { requireWebContentAccess } from "@/lib/apiAuth";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request) {
 	try {
@@ -29,6 +32,7 @@ export async function POST(request) {
 
 		const newSetting = new Setting(data);
 		await newSetting.save();
+		revalidatePath("/", "layout");
 		return NextResponse.json({ success: true, setting: newSetting }, { status: 201 });
 	} catch (error) {
 		console.error("Error creating setting:", error);
@@ -40,7 +44,10 @@ export async function GET() {
 	try {
 		await connectDB();
 		const settings = await Setting.find();
-		return NextResponse.json(settings, { status: 200 });
+		return NextResponse.json(settings, {
+			status: 200,
+			headers: { "Cache-Control": "no-store" },
+		});
 	} catch (error) {
 		console.error("Error fetching settings:", error);
 		return NextResponse.json({ success: false, error: error.message }, { status: 500 });

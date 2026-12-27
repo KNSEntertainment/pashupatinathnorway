@@ -1,13 +1,39 @@
 
 
 "use client";
+import { useEffect, useState } from "react";
 import { MapPin, Mail, Phone, Facebook, ArrowUpRight } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
+import { toTelHref } from "@/lib/phone";
 
 export default function FooterClient({ settings }) {
 	const t = useTranslations("footer");
+	const [liveSettings, setLiveSettings] = useState(settings);
+
+	useEffect(() => {
+		setLiveSettings(settings);
+	}, [settings]);
+
+	useEffect(() => {
+		const handleSettingsUpdated = (event) => {
+			const updated = event.detail;
+			if (updated) {
+				setLiveSettings((prev) => {
+					const list = Array.isArray(prev) ? prev : [];
+					if (list.length === 0) return [updated];
+					return [updated, ...list.slice(1)];
+				});
+			}
+		};
+		window.addEventListener("settings-updated", handleSettingsUpdated);
+		return () => window.removeEventListener("settings-updated", handleSettingsUpdated);
+	}, []);
+
+	const activeSetting = liveSettings?.[0] || settings?.[0] || {};
+	const contactPhone = activeSetting.phone?.trim() || t("phone");
+	const contactEmail = activeSetting.email?.trim() || "";
 
 	return (
 		<footer className="relative bg-stone-950 text-white overflow-hidden">
@@ -52,7 +78,7 @@ export default function FooterClient({ settings }) {
 						<div className="flex flex-col leading-snug">
 							<span className="font-bold text-white text-base tracking-wide">Pashupatinath Norway</span>
 							<span className="text-amber-400/80 text-sm tracking-widest uppercase font-light">Temple</span>
-							<span className="text-gray-300 text-md mt-0.5">Org nr. {settings?.[0]?.organizationNumber || '926499211'}</span>
+							<span className="text-gray-300 text-md mt-0.5">Org nr. {activeSetting.organizationNumber || '926499211'}</span>
 						</div>
 					</Link>
 					<p className="text-stone-400 ml-2 text-md leading-relaxed max-w-xs">
@@ -73,28 +99,28 @@ export default function FooterClient({ settings }) {
 
 							<li>
 								<a
-									href={`mailto:${settings?.[0]?.email}`}
+									href={`mailto:${contactEmail}`}
 									className="flex items-start gap-3 group"
 								>
 									<IconBubble>
 										<Mail className="h-4 w-4" />
 									</IconBubble>
 									<span className="text-md text-stone-300 group-hover:text-amber-400 transition-colors duration-300 break-all pt-0.5">
-										{settings?.[0]?.email}
+										{contactEmail}
 									</span>
 								</a>
 							</li>
 
 							<li>
 								<a
-									href={`tel:${t("phone")}`}
+									href={`tel:${toTelHref(contactPhone)}`}
 									className="flex items-start gap-3 group"
 								>
 									<IconBubble>
 										<Phone className="h-4 w-4" />
 									</IconBubble>
-									<span className="text-md text-stone-300 group-hover:text-amber-400 transition-colors duration-300 pt-0.5">
-										{t("phone")}
+									<span className="text-md text-stone-300 group-hover:text-amber-400 transition-colors duration-300 pt-0.5 tabular-nums">
+										{contactPhone}
 									</span>
 								</a>
 							</li>
@@ -105,9 +131,9 @@ export default function FooterClient({ settings }) {
 					<div>
 						<SectionLabel>{t("follow_us")}</SectionLabel>
 						<div className="flex gap-3 mt-5">
-							{settings?.[0]?.facebook && (
+							{activeSetting.facebook && (
 								<SocialButton
-									href={settings[0].facebook}
+									href={activeSetting.facebook}
 									label="Facebook"
 									hoverClass="hover:bg-blue-600 hover:border-blue-600"
 								>

@@ -2,6 +2,7 @@
 import { Mail, MapPin, Phone, Send, CheckCircle, AlertCircle } from "lucide-react";
 import React, { useState } from "react";
 import { DEFAULT_CONTACT_RECIPIENT_EMAIL } from "@/lib/contactRecipients";
+import { toTelHref } from "@/lib/phone";
 
 type Setting = {
 	_id?: string;
@@ -182,7 +183,7 @@ export default function ContactPageClient({ settings, translations: t, recipient
 								</div>
 							)}
 
-							{setting.phone && (
+							{setting.phone?.trim() && (
 								<div className="flex items-start gap-3.5">
 									<div className="mt-0.5 p-2 rounded-lg bg-white border border-stone-200 text-stone-600 shrink-0">
 										<Phone className="w-4 h-4" />
@@ -190,10 +191,10 @@ export default function ContactPageClient({ settings, translations: t, recipient
 									<div>
 										<p className="text-sm font-medium text-stone-600">{t.info.phone}</p>
 										<a
-											href={`tel:${setting.phone}`}
+											href={`tel:${toTelHref(setting.phone)}`}
 											className="text-base text-stone-900 hover:text-brand_secondary transition-colors mt-0.5 inline-block tabular-nums"
 										>
-											{setting.phone}
+											{setting.phone.trim()}
 										</a>
 									</div>
 								</div>

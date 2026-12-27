@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { toast } from "react-hot-toast";
 
 export default function EmployeeForm({ settingdata }) {
+	const router = useRouter();
 	const [formData, setFormData] = useState({
 		name: "",
 		address: "",
@@ -88,9 +90,13 @@ export default function EmployeeForm({ settingdata }) {
 			}
 
 			const result = await response.json();
-			if (result.setting && result.setting.companyLogo) {
-				setFormData((prev) => ({ ...prev, companyLogo: result.setting.companyLogo }));
+			if (result.setting) {
+				setFormData((prev) => ({ ...prev, ...result.setting }));
+				if (typeof window !== "undefined") {
+					window.dispatchEvent(new CustomEvent("settings-updated", { detail: result.setting }));
+				}
 			}
+			router.refresh();
 
 			toast.success(method === "POST" ? "Profile created successfully" : "Profile updated successfully");
 			setMessage(method === "POST" ? "Profile created successfully" : "Profile updated successfully");

@@ -33,6 +33,18 @@ export function formatNorwegianPhoneNumber(phone: string): string {
 }
 
 /**
+ * Formats a phone string for use in a `tel:` URI by converting Devanagari
+ * digits to ASCII and keeping only digits and an optional leading `+`.
+ */
+export function toTelHref(phone: string): string {
+	if (!phone) return "";
+	const ascii = phone.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966)).trim();
+	const hasPlus = ascii.startsWith("+");
+	const digits = ascii.replace(/\D/g, "");
+	return hasPlus ? `+${digits}` : digits;
+}
+
+/**
  * Masks a phone number for UI display, keeping only the last 4 digits visible.
  */
 export function maskPhoneNumber(phone?: string | null): string {

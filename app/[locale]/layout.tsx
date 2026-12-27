@@ -9,6 +9,8 @@ import { CartProvider } from "@/context/CartContext";
 import { Toaster } from "@/components/ui/toaster";
 import MobileQuickNav from "@/components/pwa/MobileQuickNav";
 import StandaloneFooterGuard from "@/components/pwa/StandaloneFooterGuard";
+import { getSettings } from "@/lib/data/settings";
+import { normalizeDocs } from "@/lib/utils";
 
 export const metadata: Metadata = {
 	manifest: "/manifest.webmanifest",
@@ -35,7 +37,9 @@ const geistMono = localFont({
 	weight: "100 900",
 });
 
-export default function LocaleLayout({ children }: { children: React.ReactNode }) {
+export default async function LocaleLayout({ children }: { children: React.ReactNode }) {
+	const settingsNorm = normalizeDocs(await getSettings());
+
 	return (
 		<html lang="en">
 			<head>
@@ -48,10 +52,10 @@ export default function LocaleLayout({ children }: { children: React.ReactNode }
 				<CartProvider>
 					<ClientLayout>
 						<NextIntlClientProvider>
-							<Header />
+							<Header initialSettings={settingsNorm} />
 							<div className="pt-[108px] md:pt-[140px] min-h-screen">{children}</div>
 							<StandaloneFooterGuard>
-								<Footer />
+								<Footer initialSettings={settingsNorm} />
 							</StandaloneFooterGuard>
 							<MobileQuickNav />
 						</NextIntlClientProvider>
