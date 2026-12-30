@@ -1130,5 +1130,24 @@
 		"offline_retry": "पुनः प्रयास गर्नुहोस्",
 		"offline_open_quick": "द्रुत पहुँच खोल्नुहोस्",
 		"offline_cached_card_title": "सुरक्षित सदस्य परिचयपत्र"
+	},
+	"videoGuides": {
+		"heading": "भिडियो गाइड र प्रायः सोधिने प्रश्न",
+		"subtitle": "सदस्य कसरी बन्ने, सदस्य ड्यासबोर्ड कसरी चलाउने, दान गर्ने प्रक्रिया र आर्थिक पारदर्शिता सम्बन्धी छोटो भिडियो जानकारीहरू।",
+		"video_count": "{count} भिडियो",
+		"all_topics": "सबै विषय",
+		"filter_aria": "विषयअनुसार भिडियो गाइड छान्नुहोस्",
+		"playlist_title": "गाइडहरू",
+		"play_video": "भिडियो प्ले गर्नुहोस्: {title}",
+		"now_playing": "बजिरहेको छ",
+		"watch_on_youtube": "YouTube मा हेर्नुहोस्",
+		"categories": {
+			"membership": "सदस्यता",
+			"dashboard": "ड्यासबोर्ड",
+			"donations": "दान प्रक्रिया",
+			"transparency": "पारदर्शिता",
+			"events": "कार्यक्रम र बुकिङ",
+			"general": "सामान्य"
+		}
 	}
 }

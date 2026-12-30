@@ -130,6 +130,7 @@ export function runRoleUnitTests(): void {
 
 	// Web Update menu visibility
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "content", itemId: "hero" }), true);
+	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "content", itemId: "video-guides" }), true);
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "events", itemId: "festivals" }), true);
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "events", itemId: "attendance" }), true);
 	assert.equal(canAccessDashboardMenuItem("web_update", { categoryId: "system", itemId: "settings" }), true);
@@ -164,6 +165,7 @@ export function runRoleUnitTests(): void {
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/hero", "treasurer"), true);
 
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/hero", "web_update"), false);
+	assert.equal(isRestrictedDashboardPath("/en/dashboard/video-guides", "web_update"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/events", "web_update"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/attendance", "web_update"), false);
 	assert.equal(isRestrictedDashboardPath("/en/dashboard/settings", "web_update"), false);

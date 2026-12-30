@@ -37,6 +37,14 @@ const NewsletterSection = dynamic(() => import("@/components/NewsletterSection")
 	),
 });
 
+const VideoGuidesSection = dynamic(() => import("@/components/VideoGuidesSection"), {
+	loading: () => (
+		<div className="py-16 flex items-center justify-center">
+			<UniversalLoader size="md" variant="pulse" text="Loading video guides..." />
+		</div>
+	),
+});
+
 export const metadata: Metadata = {
 	title: "Home | Pashupatinath Norway Temple",
 	description: "Welcome to Pashupatinath Norway Temple. Explore our latest news, events, and gallery showcasing our vibrant community.",
@@ -68,6 +76,9 @@ export default function LandingPage() {
 
 			{/* About Preview Section */}
 			<AboutPreview />
+
+			{/* Helpful Video Guides / FAQ Tutorials Section */}
+			<VideoGuidesSection />
 
 			{/* Featured News/Updates Section */}
 			{/* <Blogs /> */}

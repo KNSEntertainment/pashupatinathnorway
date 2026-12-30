@@ -1131,5 +1131,24 @@
 		"offline_retry": "Prøv igjen",
 		"offline_open_quick": "Åpne hurtigtilgang",
 		"offline_cached_card_title": "Ditt lagrede medlemskort"
+	},
+	"videoGuides": {
+		"heading": "Videoveiledninger og FAQ",
+		"subtitle": "Korte gjennomganger om hvordan du blir medlem, bruker medlemsportalen, gir donasjoner og hvordan midlene forvaltes.",
+		"video_count": "{count, plural, one {# video} other {# videoer}}",
+		"all_topics": "Alle temaer",
+		"filter_aria": "Filtrer videoveiledninger etter tema",
+		"playlist_title": "Veiledninger",
+		"play_video": "Spill av video: {title}",
+		"now_playing": "Spilles nå",
+		"watch_on_youtube": "Se på YouTube",
+		"categories": {
+			"membership": "Medlemskap",
+			"dashboard": "Medlemsportal",
+			"donations": "Donasjoner",
+			"transparency": "Åpenhet",
+			"events": "Arrangementer og booking",
+			"general": "Generelt"
+		}
 	}
 }

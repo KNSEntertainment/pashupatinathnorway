@@ -1123,5 +1123,24 @@
 		"offline_retry": "Retry Connection",
 		"offline_open_quick": "Open Quick Access",
 		"offline_cached_card_title": "Your Saved Member ID Card"
+	},
+	"videoGuides": {
+		"heading": "Video Guides & FAQ",
+		"subtitle": "Short walkthroughs covering how to become a member, navigate your dashboard, make donations, and see how funds are managed.",
+		"video_count": "{count, plural, one {# video} other {# videos}}",
+		"all_topics": "All topics",
+		"filter_aria": "Filter video guides by topic",
+		"playlist_title": "Guides",
+		"play_video": "Play video: {title}",
+		"now_playing": "Now playing",
+		"watch_on_youtube": "Watch on YouTube",
+		"categories": {
+			"membership": "Membership",
+			"dashboard": "Dashboard",
+			"donations": "Donations",
+			"transparency": "Transparency",
+			"events": "Events & Bookings",
+			"general": "General"
+		}
 	}
 }

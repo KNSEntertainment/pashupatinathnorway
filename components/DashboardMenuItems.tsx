@@ -1,4 +1,4 @@
-import { BookImage, Settings, User, Bell, Users, Mail, MailCheck, Inbox, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag, CalendarClock, ClipboardList, Vote } from "lucide-react";
+import { BookImage, Settings, User, Bell, Users, Mail, MailCheck, Inbox, DollarSign, Image, Heart, QrCode, Gift, LucideIcon, FileText, Shield, FolderOpen, PiggyBank, Info, Target, Sparkles, Flame, PartyPopper, Send, MessageSquare, TrendingUp, TrendingDown, ShoppingBag, CalendarClock, ClipboardList, Vote, PlayCircle } from "lucide-react";
 import type { DashboardMenuRole } from "@/lib/roles";
 
 export interface MenuItem {
@@ -64,6 +64,7 @@ export const menuCategories: MenuCategory[] = [
 			{ id: "mission-vision", label: "Mission & Vision", icon: Target, color: "bg-purple-600", href: "/en/dashboard/mission-vision", role: "admin" },
 			{ id: "values", label: "Values", icon: Sparkles, color: "bg-pink-600", href: "/en/dashboard/values", role: "admin" },
 			{ id: "publications", label: "Publications", icon: FolderOpen, color: "bg-indigo-600", href: "/en/dashboard/publications", role: "admin" },
+			{ id: "video-guides", label: "Video Guides", icon: PlayCircle, color: "bg-brand_secondary", href: "/en/dashboard/video-guides", role: "admin" },
 			{ id: "products", label: "Products", icon: ShoppingBag, color: "bg-teal-600", href: "/en/dashboard/products", role: "admin" },
 		],
 		role: "admin"
