@@ -3,10 +3,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ExternalLink, Play } from "lucide-react";
-import { VIDEO_GUIDE_CATEGORY_LABELS, getYouTubeEmbedUrl, getYouTubeThumbnailUrl, getYouTubeWatchUrl, pickInitialFeaturedIndex, type VideoGuideCategory, type VideoGuidePublicItem } from "@/lib/videoGuides";
+import {
+	VIDEO_GUIDE_CATEGORY_LABELS,
+	getYouTubeEmbedUrl,
+	getYouTubeThumbnailUrl,
+	getYouTubeWatchUrl,
+	pickInitialFeaturedIndex,
+	type VideoGuideCategory,
+	type VideoGuidePublicItem,
+} from "@/lib/videoGuides";
 
-function YouTubeThumbnail({ videoId, alt, className, preferHighRes = false }: { videoId: string; alt: string; className?: string; preferHighRes?: boolean }) {
-	const [src, setSrc] = useState(() => getYouTubeThumbnailUrl(videoId, preferHighRes ? "maxresdefault" : "hqdefault"));
+function YouTubeThumbnail({
+	videoId,
+	alt,
+	className,
+	preferHighRes = false,
+}: {
+	videoId: string;
+	alt: string;
+	className?: string;
+	preferHighRes?: boolean;
+}) {
+	const [src, setSrc] = useState(() =>
+		getYouTubeThumbnailUrl(videoId, preferHighRes ? "maxresdefault" : "hqdefault"),
+	);
 
 	useEffect(() => {
 		setSrc(getYouTubeThumbnailUrl(videoId, preferHighRes ? "maxresdefault" : "hqdefault"));
@@ -57,7 +77,9 @@ export default function VideoGuidesSection() {
 				});
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
 				const data = await res.json();
-				const list = Array.isArray(data?.videos) ? (data.videos as VideoGuidePublicItem[]) : [];
+				const list = Array.isArray(data?.videos)
+					? (data.videos as VideoGuidePublicItem[])
+					: [];
 
 				if (active) {
 					setVideos(list);
@@ -105,7 +127,8 @@ export default function VideoGuidesSection() {
 	const handleSelectCategory = (category: "all" | VideoGuideCategory) => {
 		setActiveCategory(category);
 		setIsPlaying(false);
-		const nextList = category === "all" ? videos : videos.filter((v) => v.category === category);
+		const nextList =
+			category === "all" ? videos : videos.filter((v) => v.category === category);
 		if (nextList.length > 0 && !nextList.some((v) => v.id === selectedId)) {
 			const idx = pickInitialFeaturedIndex(nextList);
 			setSelectedId(nextList[idx].id);
@@ -165,31 +188,67 @@ export default function VideoGuidesSection() {
 	const isSingleVideo = filteredVideos.length === 1;
 
 	return (
-		<section id="video-guides" className="scroll-mt-36 w-full py-16 sm:py-20 lg:py-24 bg-stone-50/70 border-y border-stone-200/80" aria-labelledby="video-guides-heading">
+		<section
+			id="video-guides"
+			className="scroll-mt-36 w-full py-16 sm:py-20 lg:py-24 bg-stone-50/70 border-y border-stone-200/80"
+			aria-labelledby="video-guides-heading"
+		>
 			<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 				{/* Restrained Header */}
 				<div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8 sm:mb-10">
 					<div className="max-w-2xl">
 						<div className="h-0.5 w-10 bg-amber-500/80 mb-4" aria-hidden="true" />
-						<h2 id="video-guides-heading" className="text-3xl sm:text-4xl font-bold tracking-tight text-stone-900">
+						<h2
+							id="video-guides-heading"
+							className="text-3xl sm:text-4xl font-bold tracking-tight text-stone-900"
+						>
 							{t("heading")}
 						</h2>
-						<p className="mt-3 text-base text-stone-600 leading-relaxed">{t("subtitle")}</p>
+						<p className="mt-3 text-base text-stone-600 leading-relaxed">
+							{t("subtitle")}
+						</p>
 					</div>
 
-					<p className="text-sm text-stone-500 tabular-nums shrink-0">{t("video_count", { count: videos.length })}</p>
+					<p className="text-sm text-stone-500 tabular-nums shrink-0">
+						{t("video_count", { count: videos.length })}
+					</p>
 				</div>
 
 				{/* Clean Underline Category Tabs */}
 				{availableCategories.length > 1 && (
-					<div role="tablist" aria-label={t("filter_aria")} className="flex items-center gap-6 overflow-x-auto border-b border-stone-200 mb-8 pb-px">
-						<button type="button" role="tab" aria-selected={activeCategory === "all"} onClick={() => handleSelectCategory("all")} className={`whitespace-nowrap pb-3 text-sm sm:text-base transition-colors border-b-2 -mb-px ${activeCategory === "all" ? "border-brand_secondary text-stone-900 font-semibold" : "border-transparent text-stone-600 hover:text-stone-900"}`}>
+					<div
+						role="tablist"
+						aria-label={t("filter_aria")}
+						className="flex items-center gap-6 overflow-x-auto border-b border-stone-200 mb-8 pb-px"
+					>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={activeCategory === "all"}
+							onClick={() => handleSelectCategory("all")}
+							className={`whitespace-nowrap pb-3 text-sm sm:text-base transition-colors border-b-2 -mb-px ${
+								activeCategory === "all"
+									? "border-brand_secondary text-stone-900 font-semibold"
+									: "border-transparent text-stone-600 hover:text-stone-900"
+							}`}
+						>
 							{t("all_topics")}
 						</button>
 						{availableCategories.map((category) => {
 							const active = activeCategory === category;
 							return (
-								<button key={category} type="button" role="tab" aria-selected={active} onClick={() => handleSelectCategory(category)} className={`whitespace-nowrap pb-3 text-sm sm:text-base transition-colors border-b-2 -mb-px ${active ? "border-brand_secondary text-stone-900 font-semibold" : "border-transparent text-stone-600 hover:text-stone-900"}`}>
+								<button
+									key={category}
+									type="button"
+									role="tab"
+									aria-selected={active}
+									onClick={() => handleSelectCategory(category)}
+									className={`whitespace-nowrap pb-3 text-sm sm:text-base transition-colors border-b-2 -mb-px ${
+										active
+											? "border-brand_secondary text-stone-900 font-semibold"
+											: "border-transparent text-stone-600 hover:text-stone-900"
+									}`}
+								>
 									{getCategoryLabel(category)}
 								</button>
 							);
@@ -198,28 +257,62 @@ export default function VideoGuidesSection() {
 				)}
 
 				{/* Main Showcase: Theater Player + Minimal Playlist */}
-				<div className={isSingleVideo ? "max-w-4xl mx-auto" : "grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start"}>
+				<div
+					className={
+						isSingleVideo
+							? "max-w-4xl mx-auto"
+							: "grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start"
+					}
+				>
 					{/* Featured / Active Player */}
-					<div className={`${isSingleVideo ? "" : "lg:col-span-7 xl:col-span-8"} bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-sm`}>
+					<div
+						className={`${
+							isSingleVideo ? "" : "lg:col-span-7 xl:col-span-8"
+						} bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-sm`}
+					>
 						<div className="relative aspect-video bg-stone-900">
 							{isPlaying ? (
-								<iframe key={activeVideo.youtubeVideoId} src={getYouTubeEmbedUrl(activeVideo.youtubeVideoId, true)} title={activeVideo.title} className="w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+								<iframe
+									key={activeVideo.youtubeVideoId}
+									src={getYouTubeEmbedUrl(activeVideo.youtubeVideoId, true)}
+									title={activeVideo.title}
+									className="w-full h-full border-0"
+									allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+									allowFullScreen
+									referrerPolicy="strict-origin-when-cross-origin"
+								/>
 							) : (
-								<button type="button" onClick={() => setIsPlaying(true)} className="group relative w-full h-full block focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand_secondary" aria-label={t("play_video", { title: activeVideo.title })}>
-									<YouTubeThumbnail videoId={activeVideo.youtubeVideoId} alt={activeVideo.title} preferHighRes className="w-full h-full object-cover" />
+								<button
+									type="button"
+									onClick={() => setIsPlaying(true)}
+									className="group relative w-full h-full block focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand_secondary"
+									aria-label={t("play_video", { title: activeVideo.title })}
+								>
+									<YouTubeThumbnail
+										videoId={activeVideo.youtubeVideoId}
+										alt={activeVideo.title}
+										preferHighRes
+										className="w-full h-full object-cover"
+									/>
 									<span className="absolute inset-0 bg-gradient-to-t from-stone-950/55 via-stone-950/15 to-transparent group-hover:from-stone-950/65 group-hover:via-stone-950/25 transition-colors flex items-center justify-center">
 										<span className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full bg-white/95 text-stone-900 group-hover:bg-brand_secondary group-hover:text-white flex items-center justify-center shadow-sm transition-all duration-200 group-hover:scale-105">
 											<Play className="w-7 h-7 fill-current ml-1" />
 										</span>
 									</span>
-									{activeVideo.duration && <span className="absolute bottom-3.5 right-3.5 rounded-md bg-stone-900/85 px-2.5 py-1 text-sm font-medium text-white tabular-nums">{activeVideo.duration}</span>}
+									{activeVideo.duration && (
+										<span className="absolute bottom-3.5 right-3.5 rounded-md bg-stone-900/85 px-2.5 py-1 text-sm font-medium text-white tabular-nums">
+											{activeVideo.duration}
+										</span>
+									)}
 								</button>
 							)}
 						</div>
 
 						<div className="p-6 sm:p-7">
 							<div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-stone-500 tabular-nums mb-3">
-								<span className="inline-flex items-center rounded-md border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-sm font-medium text-amber-900">{getCategoryLabel(activeVideo.category)}</span>
+								<span className="inline-flex items-center rounded-md border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-sm font-medium text-amber-900">
+									{getCategoryLabel(activeVideo.category)}
+								</span>
 								{activeVideo.duration && (
 									<>
 										<span aria-hidden="true">·</span>
@@ -228,13 +321,28 @@ export default function VideoGuidesSection() {
 								)}
 							</div>
 
-							<h3 className="text-lg sm:text-xl font-semibold text-stone-900 leading-snug">{activeVideo.title}</h3>
+							<h3 className="text-lg sm:text-xl font-semibold text-stone-900 leading-snug">
+								{activeVideo.title}
+							</h3>
 
-							{activeVideo.description && <p className="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed">{activeVideo.description}</p>}
+							{activeVideo.description && (
+								<p className="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed">
+									{activeVideo.description}
+								</p>
+							)}
 
 							<div className="mt-5 pt-4 border-t border-stone-200/80 flex items-center justify-between gap-4">
-								<span className="text-sm text-stone-500"></span>
-								<a href={activeVideo.youtubeUrl || getYouTubeWatchUrl(activeVideo.youtubeVideoId)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-700 hover:text-brand_secondary transition-colors">
+								<span className="text-sm text-stone-500">
+								</span>
+								<a
+									href={
+										activeVideo.youtubeUrl ||
+										getYouTubeWatchUrl(activeVideo.youtubeVideoId)
+									}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-700 hover:text-brand_secondary transition-colors"
+								>
 									<span>{t("watch_on_youtube")}</span>
 									<ExternalLink className="w-4 h-4" />
 								</a>
@@ -246,34 +354,84 @@ export default function VideoGuidesSection() {
 					{!isSingleVideo && (
 						<div className="lg:col-span-5 xl:col-span-4 bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-sm">
 							<div className="px-5 py-3.5 bg-stone-100/70 border-b border-stone-200 flex items-center justify-between">
-								<h3 className="text-sm font-semibold text-stone-800 tracking-wide uppercase">{t("playlist_title")}</h3>
-								<span className="text-sm text-stone-500 tabular-nums">{filteredVideos.length}</span>
+								<h3 className="text-sm font-semibold text-stone-800 tracking-wide uppercase">
+									{t("playlist_title")}
+								</h3>
+								<span className="text-sm text-stone-500 tabular-nums">
+									{filteredVideos.length}
+								</span>
 							</div>
 
-							<ul className="divide-y divide-stone-200/80 max-h-[540px] overflow-y-auto" aria-label={t("playlist_title")}>
+							<ul
+								className="divide-y divide-stone-200/80 max-h-[540px] overflow-y-auto"
+								aria-label={t("playlist_title")}
+							>
 								{filteredVideos.map((video, idx) => {
 									const isSelected = video.id === activeVideo.id;
 									return (
 										<li key={video.id}>
-											<button type="button" onClick={() => handleSelectVideo(video.id)} aria-current={isSelected ? "true" : undefined} className={`w-full text-left p-4 flex items-start gap-3.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand_secondary ${isSelected ? "bg-amber-50/45 border-l-2 border-l-brand_secondary" : "hover:bg-stone-50/90 border-l-2 border-l-transparent"}`}>
+											<button
+												type="button"
+												onClick={() => handleSelectVideo(video.id)}
+												aria-current={isSelected ? "true" : undefined}
+												className={`w-full text-left p-4 flex items-start gap-3.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand_secondary ${
+													isSelected
+														? "bg-amber-50/45 border-l-2 border-l-brand_secondary"
+														: "hover:bg-stone-50/90 border-l-2 border-l-transparent"
+												}`}
+											>
 												<div className="relative w-28 sm:w-32 aspect-video rounded-lg overflow-hidden border border-stone-200/80 bg-stone-200 shrink-0">
-													<YouTubeThumbnail videoId={video.youtubeVideoId} alt={video.title} className="w-full h-full object-cover" />
-													<span className={`absolute inset-0 flex items-center justify-center transition-colors ${isSelected ? "bg-stone-950/30" : "bg-stone-950/10 group-hover:bg-stone-950/25"}`}>
-														<span className={`w-7 h-7 rounded-full flex items-center justify-center ${isSelected ? "bg-brand_secondary text-white" : "bg-white/90 text-stone-900"}`}>
+													<YouTubeThumbnail
+														videoId={video.youtubeVideoId}
+														alt={video.title}
+														className="w-full h-full object-cover"
+													/>
+													<span
+														className={`absolute inset-0 flex items-center justify-center transition-colors ${
+															isSelected
+																? "bg-stone-950/30"
+																: "bg-stone-950/10 group-hover:bg-stone-950/25"
+														}`}
+													>
+														<span
+															className={`w-7 h-7 rounded-full flex items-center justify-center ${
+																isSelected
+																	? "bg-brand_secondary text-white"
+																	: "bg-white/90 text-stone-900"
+															}`}
+														>
 															<Play className="w-3.5 h-3.5 fill-current ml-0.5" />
 														</span>
 													</span>
-													{video.duration && <span className="absolute bottom-1 right-1 rounded bg-stone-900/85 px-1.5 py-0.5 text-[11px] leading-none font-medium text-white tabular-nums">{video.duration}</span>}
+													{video.duration && (
+														<span className="absolute bottom-1 right-1 rounded bg-stone-900/85 px-1.5 py-0.5 text-[11px] leading-none font-medium text-white tabular-nums">
+															{video.duration}
+														</span>
+													)}
 												</div>
 
 												<div className="min-w-0 flex-1 pt-0.5">
-													<p className={`text-base leading-snug line-clamp-2 ${isSelected ? "font-semibold text-stone-900" : "font-medium text-stone-800"}`}>{video.title}</p>
+													<p
+														className={`text-base leading-snug line-clamp-2 ${
+															isSelected
+																? "font-semibold text-stone-900"
+																: "font-medium text-stone-800"
+														}`}
+													>
+														{video.title}
+													</p>
 													<p className="mt-1.5 text-sm text-stone-500 tabular-nums truncate">
-														<span className="font-medium text-stone-600">{String(idx + 1).padStart(2, "0")}</span>
+														<span className="font-medium text-stone-600">
+															{String(idx + 1).padStart(2, "0")}
+														</span>
 														<span className="mx-1.5" aria-hidden="true">
 															·
 														</span>
-														<span>{isSelected && isPlaying ? t("now_playing") : getCategoryLabel(video.category)}</span>
+														<span>
+															{isSelected && isPlaying
+																? t("now_playing")
+																: getCategoryLabel(video.category)}
+														</span>
 													</p>
 												</div>
 											</button>
