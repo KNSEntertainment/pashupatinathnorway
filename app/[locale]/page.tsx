@@ -3,6 +3,8 @@ import dynamic from "next/dynamic";
 import Hero from "@/components/Hero";
 // import DemoBookingSection from "@/components/DemoBookingSection";
 import UniversalLoader from "@/components/ui/UniversalLoader";
+import { getSettings } from "@/lib/data/settings";
+import { resolveYouTubeChannelUrl, type SocialSettingsInput } from "@/lib/socialLinks";
 
 // Dynamic imports for non-critical components with loading states
 const NoticesPreview = dynamic(() => import("@/components/NoticesPreview"), {
@@ -57,7 +59,10 @@ export const metadata: Metadata = {
 	},
 };
 
-export default function LandingPage() {
+export default async function LandingPage() {
+	const settings = (await getSettings()) as SocialSettingsInput[];
+	const youtubeChannelUrl = resolveYouTubeChannelUrl(settings[0]);
+
 	return (
 		<main>
 			{/* Hero Section - Critical, loaded immediately */}
@@ -78,7 +83,7 @@ export default function LandingPage() {
 			<AboutPreview />
 
 			{/* Helpful Video Guides / FAQ Tutorials Section */}
-			<VideoGuidesSection />
+			<VideoGuidesSection youtubeChannelUrl={youtubeChannelUrl} />
 
 			{/* Featured News/Updates Section */}
 			{/* <Blogs /> */}

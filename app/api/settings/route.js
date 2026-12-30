@@ -4,8 +4,30 @@ import connectDB from "@/lib/mongodb";
 import Setting from "@/models/Setting.Model";
 import { uploadToCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 import { requireWebContentAccess } from "@/lib/apiAuth";
+import { SETTING_ALLOWED_FIELDS, SOCIAL_PLATFORMS, validateSocialField } from "@/lib/socialLinks";
 
 export const dynamic = "force-dynamic";
+
+function sanitizeSettingPayload(raw) {
+	const cleaned = {};
+	for (const field of SETTING_ALLOWED_FIELDS) {
+		if (Object.prototype.hasOwnProperty.call(raw, field) && raw[field] !== undefined) {
+			cleaned[field] = raw[field];
+		}
+	}
+
+	for (const platform of SOCIAL_PLATFORMS) {
+		if (Object.prototype.hasOwnProperty.call(cleaned, platform.key)) {
+			const check = validateSocialField(cleaned[platform.key], platform.label);
+			if (!check.valid) {
+				return { error: check.error };
+			}
+			cleaned[platform.key] = check.value;
+		}
+	}
+
+	return { data: cleaned };
+}
 
 export async function POST(request) {
 	try {
@@ -16,21 +38,26 @@ export async function POST(request) {
 
 		// Check if request is FormData (has file) or JSON
 		const contentType = request.headers.get("content-type");
-		let data;
+		let rawData;
 
 		if (contentType && contentType.includes("multipart/form-data")) {
 			const formData = await request.formData();
-			data = Object.fromEntries(formData);
+			rawData = Object.fromEntries(formData);
 
 			// Upload companyLogo to Cloudinary if present
-			if (data.companyLogo && data.companyLogo instanceof File) {
-				data.companyLogo = await uploadToCloudinary(data.companyLogo, "settings");
+			if (rawData.companyLogo && rawData.companyLogo instanceof File) {
+				rawData.companyLogo = await uploadToCloudinary(rawData.companyLogo, "settings");
 			}
 		} else {
-			data = await request.json();
+			rawData = await request.json();
 		}
 
-		const newSetting = new Setting(data);
+		const sanitized = sanitizeSettingPayload(rawData || {});
+		if (sanitized.error) {
+			return NextResponse.json({ success: false, error: sanitized.error }, { status: 400 });
+		}
+
+		const newSetting = new Setting(sanitized.data);
 		await newSetting.save();
 		revalidatePath("/", "layout");
 		return NextResponse.json({ success: true, setting: newSetting }, { status: 201 });

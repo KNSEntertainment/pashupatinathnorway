@@ -1134,6 +1134,7 @@
 		"play_video": "Play video: {title}",
 		"now_playing": "Now playing",
 		"watch_on_youtube": "Watch on YouTube",
+		"visit_channel": "YouTube channel",
 		"categories": {
 			"membership": "Membership",
 			"dashboard": "Dashboard",

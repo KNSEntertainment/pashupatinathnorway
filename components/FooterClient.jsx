@@ -2,11 +2,12 @@
 
 "use client";
 import { useEffect, useState } from "react";
-import { MapPin, Mail, Phone, Facebook, ArrowUpRight } from "lucide-react";
+import { MapPin, Mail, Phone, ArrowUpRight } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { toTelHref } from "@/lib/phone";
+import SocialMediaLinks from "@/components/SocialMediaLinks";
 
 export default function FooterClient({ settings }) {
 	const t = useTranslations("footer");
@@ -130,18 +131,7 @@ export default function FooterClient({ settings }) {
 					{/* Social */}
 					<div>
 						<SectionLabel>{t("follow_us")}</SectionLabel>
-						<div className="flex gap-3 mt-5">
-							{activeSetting.facebook && (
-								<SocialButton
-									href={activeSetting.facebook}
-									label="Facebook"
-									hoverClass="hover:bg-blue-600 hover:border-blue-600"
-								>
-									<Facebook className="h-5 w-5" />
-								</SocialButton>
-							)}
-							
-						</div>
+						<SocialMediaLinks setting={activeSetting} variant="footer" className="mt-5" />
 						<div className="mt-4">
 							<Link href="/membership-status" className="text-md text-stone-400 hover:text-amber-400 transition-colors duration-300">
 								{t("check_membership_status")}
@@ -211,21 +201,6 @@ function ContactRow({ icon, children }) {
 			<IconBubble>{icon}</IconBubble>
 			<div className="pt-0.5">{children}</div>
 		</li>
-	);
-}
-
-function SocialButton({ href, label, hoverClass, children }) {
-	return (
-		<a
-			href={href}
-			target="_blank"
-			rel="noopener noreferrer"
-			aria-label={label}
-			className={`w-11 h-11 rounded-xl bg-stone-800 border border-stone-700 flex items-center justify-center text-stone-400 hover:text-white hover:scale-105 hover:shadow-lg transition-all duration-300 ${hoverClass}`}
-		>
-			{children}
-			
-		</a>
 	);
 }
 

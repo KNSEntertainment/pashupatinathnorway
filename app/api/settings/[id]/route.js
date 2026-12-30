@@ -4,44 +4,75 @@ import connectDB from "@/lib/mongodb";
 import Setting from "@/models/Setting.Model";
 import { uploadToCloudinary, deleteFromCloudinary } from "@/utils/saveFileToCloudinaryUtils";
 import { requireWebContentAccess } from "@/lib/apiAuth";
+import { SETTING_ALLOWED_FIELDS, SOCIAL_PLATFORMS, validateSocialField } from "@/lib/socialLinks";
 
-export async function PUT(request) {
+function sanitizeSettingPayload(raw) {
+	const cleaned = {};
+	for (const field of SETTING_ALLOWED_FIELDS) {
+		if (Object.prototype.hasOwnProperty.call(raw, field) && raw[field] !== undefined) {
+			cleaned[field] = raw[field];
+		}
+	}
+
+	for (const platform of SOCIAL_PLATFORMS) {
+		if (Object.prototype.hasOwnProperty.call(cleaned, platform.key)) {
+			const check = validateSocialField(cleaned[platform.key], platform.label);
+			if (!check.valid) {
+				return { error: check.error };
+			}
+			cleaned[platform.key] = check.value;
+		}
+	}
+
+	return { data: cleaned };
+}
+
+export async function PUT(request, context) {
 	try {
 		const auth = await requireWebContentAccess();
 		if (auth.response) return auth.response;
 
 		await connectDB();
 
-		// Check if request is FormData (has file) or JSON
+		const params = context?.params ? await context.params : {};
 		const contentType = request.headers.get("content-type");
-		let data;
-
+		let rawData;
 		let oldCompanyLogo = null;
 
 		if (contentType && contentType.includes("multipart/form-data")) {
 			const formData = await request.formData();
-			data = Object.fromEntries(formData);
+			rawData = Object.fromEntries(formData);
 
-			if (data._id) {
-				const existingSetting = await Setting.findById(data._id);
+			const targetId = rawData._id || params?.id;
+			if (targetId) {
+				const existingSetting = await Setting.findById(targetId);
 				oldCompanyLogo = existingSetting?.companyLogo || null;
 			}
 
 			// Upload companyLogo to Cloudinary if present and is a file
-			if (data.companyLogo && data.companyLogo instanceof File) {
-				data.companyLogo = await uploadToCloudinary(data.companyLogo, "settings");
+			if (rawData.companyLogo && rawData.companyLogo instanceof File) {
+				rawData.companyLogo = await uploadToCloudinary(rawData.companyLogo, "settings");
 			}
 		} else {
-			data = await request.json();
+			rawData = await request.json();
 		}
 
-		const { _id, ...updateData } = data;
-		const updatedSetting = await Setting.findByIdAndUpdate(_id, updateData, { new: true });
+		const targetId = rawData?._id || params?.id;
+		if (!targetId) {
+			return NextResponse.json({ success: false, error: "Setting ID is required" }, { status: 400 });
+		}
+
+		const sanitized = sanitizeSettingPayload(rawData || {});
+		if (sanitized.error) {
+			return NextResponse.json({ success: false, error: sanitized.error }, { status: 400 });
+		}
+
+		const updatedSetting = await Setting.findByIdAndUpdate(targetId, sanitized.data, { new: true });
 		if (!updatedSetting) {
 			return NextResponse.json({ success: false, error: "Setting not found" }, { status: 404 });
 		}
 
-		if (oldCompanyLogo && updateData.companyLogo && oldCompanyLogo !== updateData.companyLogo) {
+		if (oldCompanyLogo && sanitized.data.companyLogo && oldCompanyLogo !== sanitized.data.companyLogo) {
 			try {
 				await deleteFromCloudinary(oldCompanyLogo, "image");
 			} catch (error) {

@@ -1,3 +1,5 @@
+export const YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@NepaliHinduSamfunn";
+
 export const VIDEO_GUIDE_CATEGORIES = [
 	"membership",
 	"dashboard",

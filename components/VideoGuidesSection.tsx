@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ExternalLink, Play } from "lucide-react";
+import { ExternalLink, Play, Youtube } from "lucide-react";
 import {
 	VIDEO_GUIDE_CATEGORY_LABELS,
 	getYouTubeEmbedUrl,
@@ -12,6 +12,7 @@ import {
 	type VideoGuideCategory,
 	type VideoGuidePublicItem,
 } from "@/lib/videoGuides";
+import { resolveYouTubeChannelUrl, type SocialSettingsInput } from "@/lib/socialLinks";
 
 function YouTubeThumbnail({
 	videoId,
@@ -57,7 +58,11 @@ function YouTubeThumbnail({
 	);
 }
 
-export default function VideoGuidesSection() {
+interface VideoGuidesSectionProps {
+	youtubeChannelUrl?: string;
+}
+
+export default function VideoGuidesSection({ youtubeChannelUrl }: VideoGuidesSectionProps = {}) {
 	const locale = useLocale();
 	const t = useTranslations("videoGuides");
 
@@ -66,6 +71,26 @@ export default function VideoGuidesSection() {
 	const [activeCategory, setActiveCategory] = useState<"all" | VideoGuideCategory>("all");
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [isPlaying, setIsPlaying] = useState(false);
+	const [channelUrl, setChannelUrl] = useState(() =>
+		resolveYouTubeChannelUrl(youtubeChannelUrl ? { youtube: youtubeChannelUrl } : null),
+	);
+
+	useEffect(() => {
+		setChannelUrl(
+			resolveYouTubeChannelUrl(youtubeChannelUrl ? { youtube: youtubeChannelUrl } : null),
+		);
+	}, [youtubeChannelUrl]);
+
+	useEffect(() => {
+		const handleSettingsUpdated = (event: Event) => {
+			const updated = (event as CustomEvent<SocialSettingsInput>).detail;
+			if (updated) {
+				setChannelUrl(resolveYouTubeChannelUrl(updated));
+			}
+		};
+		window.addEventListener("settings-updated", handleSettingsUpdated);
+		return () => window.removeEventListener("settings-updated", handleSettingsUpdated);
+	}, []);
 
 	useEffect(() => {
 		let active = true;
@@ -209,9 +234,20 @@ export default function VideoGuidesSection() {
 						</p>
 					</div>
 
-					<p className="text-sm text-stone-500 tabular-nums shrink-0">
-						{t("video_count", { count: videos.length })}
-					</p>
+					<div className="flex flex-wrap items-center gap-4 shrink-0">
+						<p className="text-sm text-stone-500 tabular-nums">
+							{t("video_count", { count: videos.length })}
+						</p>
+						<a
+							href={channelUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="inline-flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-800 shadow-sm hover:border-stone-300 hover:text-brand_secondary transition-colors"
+						>
+							<Youtube className="w-4 h-4 text-brand_secondary shrink-0" />
+							<span>{t("visit_channel")}</span>
+						</a>
+					</div>
 				</div>
 
 				{/* Clean Underline Category Tabs */}
